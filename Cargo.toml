@@ -6,7 +6,7 @@ members = ["crates/*", "test/e2e"]
 version = "0.0.0" # the real version comes from LANISTA_VERSION at build time
 edition = "2024"
 rust-version = "1.94"
-license = "MIT"
+license = "AGPL-3.0-only"
 repository = "https://github.com/haha150/lanista"
 
 [workspace.lints.rust]

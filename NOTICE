@@ -1,0 +1,13 @@
+Lanista
+https://github.com/haha150/lanista
+
+Copyright (C) 2026 the Lanista contributors
+Portions Copyright (C) Bad Sector Labs and contributors (https://gitlab.com/badsectorlabs)
+
+Lanista is a modified version of software by Bad Sector Labs. It has been changed by the Lanista contributors since
+2026, and large parts were rewritten in Rust. It is not affiliated with or endorsed by Bad Sector Labs.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+License, version 3, as published by the Free Software Foundation. It comes without any warranty. See the file LICENSE.
+
+The libraries in the programs have licenses of their own: see crates/*/THIRD_PARTY_NOTICES.md.

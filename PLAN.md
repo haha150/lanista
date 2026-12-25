@@ -1,9 +1,9 @@
 # Lanista: plan and status
 
-Lanista (https://github.com/haha150/lanista) is an open-source (MIT) system for building cyber ranges, where
+Lanista (https://github.com/haha150/lanista) is an open-source (AGPL-3.0) system for building cyber ranges, where
 **every feature, the installer and every Packer template can be tested easily and repeatably**.
 
-It started from an existing MIT project. This plan calls that project **upstream** and the code that came from it
+It started from an existing AGPL-3.0 project. This plan calls that project **upstream** and the code that came from it
 **inherited code**.
 
 Status legend: ⬜ not started · 🟨 in progress · ✅ done · ⏸ deferred

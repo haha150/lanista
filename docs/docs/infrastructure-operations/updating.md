@@ -45,7 +45,7 @@ It asks no questions:
 3. It installs the new version and the Ansible roles and tools that it needs. VMs keep running; the API and web UI are away until that is done.
 4. If the new version doesn't work, or a download fails, it puts the saved one back.
 
-`--to v1.0.0` installs that release instead of the newest. Older releases than the installed one are refused. The log is in `/opt/lanista/install/upgrade.log`.
+`--to v1.1.0` installs that release instead of the newest. Older releases than the installed one are refused. The log is in `/opt/lanista/install/upgrade.log`.
 
 To do it every Sunday at 4:00:
 
@@ -100,7 +100,7 @@ chmod +x install.sh
 Saved the installed version and its database in /opt/lanista/previous-versions/20261222-180000.000
 Extracting lanista to /opt/lanista...
 Lanista files extracted successfully
-Lanista updated to v1.0.0
+Lanista updated to v1.1.0
 ```
 
 :::warning
@@ -198,5 +198,5 @@ user@lanista:~$ sudo ./lanista-server --update
 Saved the installed version and its database in /opt/lanista/previous-versions/20261222-180000.000
 Extracting lanista to /opt/lanista...
 Lanista files extracted successfully
-Lanista updated to v1.0.0
+Lanista updated to v1.1.0
 ```
