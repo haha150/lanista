@@ -8,7 +8,7 @@ mod tests;
 use crate::app::App;
 use crate::http::{Answer, ApiError, Ctx, fail, failed, json, ok};
 use crate::models::{GoldenRange, Range, Table};
-use crate::{access, files, range_config_write, vms};
+use crate::{access, antisandbox, files, range_config_write, vms};
 use chrono::{TimeDelta, Utc};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -125,6 +125,14 @@ fn preflight(
     vms: &[GoldenVm],
 ) -> Result<Vec<templates::CopyVm>, ApiError> {
     let have = access::vms_for_range(app, range)?;
+    // Copies would have the same serial numbers, and no guest agent that gives them an address
+    let hidden = antisandbox::hidden_vms(app, range)?;
+    if !hidden.is_empty() {
+        return Err(fail(
+            StatusCode::CONFLICT,
+            format!("turn anti-sandbox off first: {}", hidden.join(", ")),
+        ));
+    }
     let ids: HashMap<_, _> = have.iter().map(|vm| (vm.name(), vm.proxmox_id())).collect();
     let all = templates::all(&app.root_proxmox()?)?;
     let mut copies = Vec::new();

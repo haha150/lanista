@@ -15,6 +15,7 @@ CREATE TABLE `golden_ranges` (`config` TEXT DEFAULT '' NOT NULL, `created` TEXT 
 CREATE TABLE `exercises` (`created` TEXT DEFAULT '' NOT NULL, `definition` JSON DEFAULT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `name` TEXT DEFAULT '' NOT NULL, `ranges` JSON DEFAULT '[]' NOT NULL, `updated` TEXT DEFAULT '' NOT NULL);
 CREATE TABLE `exercise_submissions` (`created` TEXT DEFAULT '' NOT NULL, `exercise` TEXT DEFAULT '' NOT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `kind` TEXT DEFAULT '' NOT NULL, `objective` TEXT DEFAULT '' NOT NULL, `range` TEXT DEFAULT '' NOT NULL, `updated` TEXT DEFAULT '' NOT NULL, `user` TEXT DEFAULT '' NOT NULL);
 CREATE TABLE `tailnets` (`api_key` TEXT DEFAULT '' NOT NULL, `created` TEXT DEFAULT '' NOT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `name` TEXT DEFAULT '' NOT NULL, `port` NUMERIC DEFAULT 0 NOT NULL, `ranges` JSON DEFAULT '[]' NOT NULL, `services` JSON DEFAULT NULL, `shared` BOOLEAN DEFAULT FALSE NOT NULL, `updated` TEXT DEFAULT '' NOT NULL, `url` TEXT DEFAULT '' NOT NULL);
+CREATE TABLE `antisandbox` (`created` TEXT DEFAULT '' NOT NULL, `error` TEXT DEFAULT '' NOT NULL, `hardware` TEXT DEFAULT '' NOT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `notes` JSON DEFAULT NULL, `profile` TEXT DEFAULT '' NOT NULL, `range` TEXT DEFAULT '' NOT NULL, `remaining` JSON DEFAULT NULL, `seed` NUMERIC DEFAULT 0 NOT NULL, `state` TEXT DEFAULT '' NOT NULL, `step` TEXT DEFAULT '' NOT NULL, `updated` TEXT DEFAULT '' NOT NULL, `vm` TEXT DEFAULT '' NOT NULL, `vmid` NUMERIC DEFAULT 0 NOT NULL);
 CREATE UNIQUE INDEX `idx_externalAuths_record_provider` ON `_externalAuths` (
   `collectionRef`,
   `recordRef`,
@@ -50,3 +51,4 @@ CREATE UNIQUE INDEX `idx_exercise_once` ON `exercise_submissions` (
 ) WHERE kind != 'wrong';
 CREATE UNIQUE INDEX `idx_tailnets_name` ON `tailnets` (`name`);
 CREATE UNIQUE INDEX `idx_tailnets_port` ON `tailnets` (`port`);
+CREATE UNIQUE INDEX `idx_antisandbox_vmid` ON `antisandbox` (`vmid`);

@@ -53,6 +53,7 @@ Add a line here when you add a feature. "Inside" means that the check runs in th
 | Tailnets run by Lanista, shared services | `TestE2ETailnet`; `make test-tailnet` | yes |
 | Tailscale with your own key | `TestE2ETailscale` (needs a key); L2 `tailscale` | yes |
 | SSH keys instead of passwords, Linux and Windows | `TestE2ECertAuthLinux`, `TestE2ECertAuthWindows`; L2 `cert-auth` | yes |
+| Anti-sandbox on Windows, and back | `TestE2EAntiSandbox` | no |
 | Golden ranges, also with a Windows domain | `TestE2EGolden`, `TestE2EGoldenDomain` | yes |
 | Auto-shutdown | `TestE2EAutoShutdown` | |
 | Users, groups, sharing, keys, admin port | `TestAPIAccess`, `TestAPIAdminPort` | |
@@ -146,7 +147,7 @@ test/lab/seed.sh destroy 9100
 | `LANISTA_SUDO` | `1` to run local host commands with sudo |
 | `LANISTA_KEEP` | `1` to keep users and ranges after tests |
 | `LANISTA_REUSE` | `1` to go on with a user and range that `LANISTA_KEEP` or a stopped test left, instead of starting over. They are kept |
-| `LANISTA_FEATURE` / `FEATURE` | Comma list of suites. L3: `access,quotas,exercises,blueprints`. L4: `addresses,provisioning,vms,baseline,routerroles,links,wireguard,tailnet,tailscale,certauth,certauth-windows,golden,golden-domain,autoshutdown`. Labs: `telemetry,goad`. L6: `templates,templates-ad` |
+| `LANISTA_FEATURE` / `FEATURE` | Comma list of suites. L3: `access,quotas,exercises,blueprints`. L4: `addresses,provisioning,vms,baseline,routerroles,links,wireguard,tailnet,tailscale,certauth,certauth-windows,golden,golden-domain,autoshutdown,antisandbox`. Labs: `telemetry,goad`. L6: `templates,templates-ad` |
 | `LANISTA_TEMPLATE` / `TEMPLATE` | Template(s) for L6, or `all` |
 | `LANISTA_INSTALL_HOST` | `root@<ip>` of a clean Debian VM for L5 |
 | `LANISTA_TAILSCALE_AUTHKEY` | Pre-authorized auth key for the `tailscale` suite (the suite skips without it) |

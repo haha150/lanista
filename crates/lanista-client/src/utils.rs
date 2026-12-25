@@ -302,7 +302,7 @@ static MISSING_ROLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"the role '([\w._-]+)'").expect("fixed pattern"));
 
 /// The errors in an Ansible log that Ansible did not ignore.
-fn fatal_errors(log: &str) -> Vec<&str> {
+pub fn fatal_errors(log: &str) -> Vec<&str> {
     // Promoting a second domain controller fails before the restart that it needs, without "...ignoring"
     const KNOWN: &str = "Unhandled exception while executing module: Verification of prerequisites for Domain Controller promotion failed. Role change is in progress or this computer needs to be restarted";
     let lines: Vec<&str> = log.lines().collect();

@@ -125,6 +125,7 @@ sso_require_existing_user: true  # Require SSO email to match an existing Lanist
 create_default_range: true       # Create a default range for each new user, including SSO users
 expose_admin_port: false          # Set this to true to expose the admin API globally
 check_router_addresses: false     # Set this to true to make the host check which addresses the routers of ranges use (see the security docs)
+router_dns_servers: []            # The DNS servers that the routers of ranges ask, example: [192.0.2.53]. Empty: Cloudflare over HTTPS (see the DNS docs)
 port: 8080                        # The TCP port the web UI and user-facing API listen on
 admin_port: 8081                  # The TCP port the admin API listens on (localhost only by default, all interfaces if expose_admin_port is true)
 reserved_range_numbers:           # An array of range numbers that should not be used by users (see networking docs for more info), example: [1,2,3,4]

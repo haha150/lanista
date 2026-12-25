@@ -1,6 +1,7 @@
 // Typed client for the Lanista (Lanista-compatible) REST API, base path /api/v2.
 // Auth is an API key sent as X-API-KEY, like the CLI (lanista-client/rest), or the token of a password sign-in.
 import type {
+  AntiSandbox,
   AnsibleItem,
   AccessibleRange,
   AddUserRequest,
@@ -737,6 +738,20 @@ export class LanistaClient {
 
   removeTailnetDevice(name: string, id: string): Promise<ResultMessage> {
     return this.request('DELETE', `/tailnets/${encodeURIComponent(name)}/devices/${encodeURIComponent(id)}`);
+  }
+
+  // --- anti-sandbox --------------------------------------------------------
+
+  antisandbox(): Promise<AntiSandbox> {
+    return this.request('GET', '/range/antisandbox', { scoped: true });
+  }
+
+  enableAntisandbox(json: { machines: string[]; profile?: string; owner: string; organization: string; dropFiles: boolean; browserData: boolean }): Promise<ResultMessage> {
+    return this.request('POST', '/range/antisandbox', { scoped: true, json });
+  }
+
+  disableAntisandbox(machines: string[]): Promise<ResultMessage> {
+    return this.request('POST', '/range/antisandbox/disable', { scoped: true, json: { machines } });
   }
 
   // --- golden ranges -------------------------------------------------------

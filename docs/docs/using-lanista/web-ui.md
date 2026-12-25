@@ -35,6 +35,7 @@ The three buttons at the bottom left set the theme: same as your computer, light
 | Roles | Add [Ansible roles](./roles.md) and collections from Ansible Galaxy, a Git URL, a folder or a file, share them with everyone (admins), and remove them |
 | Templates | Build and delete templates, [add your own](#add-your-own-template), read the logs of earlier builds, add and delete ISO files (admins) |
 | Snapshots | Create, roll back and remove [snapshots](./snapshots.md) of all or some VMs |
+| Anti-sandbox | Make Windows VMs [look like real PCs](./antisandbox.md) for malware analysis, and go back |
 | Golden, Exercises | [Golden ranges](./golden-ranges.md) and [exercises](./exercises.md) |
 | User | Your quota, WireGuard config, password and API key |
 | Groups, Admin | Users, groups and their [limits](#limit-what-people-use-admins), [Guacamole](../infrastructure-operations/guacamole.md) (admins only) |

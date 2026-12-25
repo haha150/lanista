@@ -6,7 +6,7 @@ use crate::http::Caller;
 use crate::log_history::{self, LogOf};
 use crate::models::{Range, Table};
 use crate::range_config::{self, RangeConfig, insert_range_id};
-use crate::{links, notifications, range_access, range_auth, sdn, sources, tailnets};
+use crate::{antisandbox, links, notifications, range_access, range_auth, sdn, sources, tailnets};
 use anyhow::{Context, bail};
 use chrono::Utc;
 use parking_lot::Mutex;
@@ -111,6 +111,21 @@ pub fn run_playbook(caller: &Caller, playbook: Playbook) -> Result<String, Ansib
     }
     files.extend(playbook.extra_vars_files.iter().map(|f| from_file(f)));
     let mut limit = playbook.limit;
+    if is_deployment && !is_root {
+        // Setting them up again would bring back what tells that they are VMs
+        let hidden = antisandbox::hidden_vms(app, range)
+            .context("unable to find out which VMs use anti-sandbox")?;
+        if !hidden.is_empty() {
+            if limit.is_empty() {
+                vars.insert("lanista_limit_is_automatic".into(), true.into());
+                limit = "all".into();
+            }
+            for vm in &hidden {
+                limit += &format!(",!{vm}");
+            }
+            vars.insert("lanista_hidden_vms".into(), hidden.into());
+        }
+    }
     if !limit.is_empty() && !limit.contains("localhost") {
         limit += ",localhost";
     }

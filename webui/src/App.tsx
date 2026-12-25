@@ -9,6 +9,7 @@ import { useAsync } from './hooks';
 import { Icon, Logo, type IconName } from './icons';
 import { THEMES, useTheme, type Theme } from './theme';
 import { AdminPage } from './pages/Admin';
+import { AntiSandboxPage } from './pages/AntiSandbox';
 import { BlueprintsPage } from './pages/Blueprints';
 import { BuilderPage } from './pages/Builder';
 import { ConfigPage } from './pages/Config';
@@ -50,6 +51,7 @@ const GROUPS: { label: string; pages: PageDef[] }[] = [
       { id: 'config', label: 'Config', about: 'The range as text, with every setting.', render: () => <ConfigPage /> },
       { id: 'network', label: 'Network', about: 'How the machines are connected, and links to other ranges.', render: () => <NetworkPage /> },
       { id: 'snapshots', label: 'Snapshots', about: 'Save the state of your machines, and go back to it.', render: () => <SnapshotsPage /> },
+      { id: 'antisandbox', label: 'Anti-sandbox', about: 'Make Windows machines look like real PCs, for malware analysis.', render: () => <AntiSandboxPage /> },
     ],
   },
   {

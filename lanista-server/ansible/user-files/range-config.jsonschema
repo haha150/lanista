@@ -724,6 +724,15 @@
                 "tailscale": {
                     "$ref": "#/definitions/Tailscale"
                 },
+                "dns_servers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "description": "The DNS servers that the router asks for names outside of the range: addresses, https:// (DNS over HTTPS) or tls:// (DNS over TLS), or [/corp.example/]192.0.2.53 for a single domain. Default: router_dns_servers of the server, or Cloudflare over HTTPS"
+                },
                 "iptables_commands": {
                     "description": "These commands are run after the firewall is configured. Make sure you understand what these commands do as they could allow traffic that should otherwise be blocked by Lanista features!",
                     "type": "array",

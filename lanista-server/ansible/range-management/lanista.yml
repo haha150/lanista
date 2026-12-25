@@ -371,6 +371,8 @@
   tags: [dns-rewrites]
   hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
   tasks:
+    - name: Set the DNS servers of the router
+      ansible.builtin.include_tasks: tasks/router/set-dns-servers.yml
     - name: Add host to router DNS
       ansible.builtin.include_tasks: tasks/router/add-host-to-router-dns.yml
 
@@ -496,7 +498,7 @@
         domain_fqdn: "{{ ((lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn) }}"
     - name: Set primary DC VM name fact
       ansible.builtin.set_fact:
-        dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+        dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'equalto', domain_fqdn) | selectattr('domain.role', 'equalto', 'primary-dc'))[0].vm_name }}"
     - name: Set primary DC IP fact
       ansible.builtin.set_fact:
         dc_ip: "{{ hostvars[dc_vm_name].ansible_host | default('FAIL') }}"
@@ -518,8 +520,8 @@
   vars:
     primary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).primary_dns_server | default('10.' + range_second_octet | string + '.' + (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan | string + '.254') }}"
     secondary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).secondary_dns_server | default(omit) }}"
-    netbios_name: "{{ (lanista | selectattr('vm_name', 'match', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
-    fqdn_tail: "{{ (lanista | selectattr('vm_name', 'match', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') }}"
+    netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
+    fqdn_tail: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') }}"
     domain_admin: "{{ defaults.ad_domain_admin }}"
     domain_admin_password: "{{ defaults.ad_domain_admin_password }}"
     domain_safe_mode_password: "{{ defaults.ad_domain_safe_mode_password }}"
@@ -868,7 +870,7 @@
 
     - name: Set lanista_dc_vm_name for the primary-dc with the same FQDN as this VM
       ansible.builtin.set_fact:
-        lanista_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', lanista_domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+        lanista_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'equalto', lanista_domain_fqdn) | selectattr('domain.role', 'equalto', 'primary-dc'))[0].vm_name }}"
       when:
         - lanista_domain_fqdn is defined
 
@@ -882,7 +884,7 @@
 
     - name: Set DC Hostname
       ansible.builtin.set_fact:
-        lanista_dc_hostname: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', lanista_domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].hostname }}"
+        lanista_dc_hostname: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'equalto', lanista_domain_fqdn) | selectattr('domain.role', 'equalto', 'primary-dc'))[0].hostname }}"
       when:
         - lanista_domain_fqdn is defined
     # End set standard Lanista variables
@@ -964,7 +966,7 @@
     lastname: "{{ last }}"
     password: "{{ pass }}"
     netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
-    ad_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+    ad_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'equalto', domain_fqdn) | selectattr('domain.role', 'equalto', 'primary-dc'))[0].vm_name }}"
 
 # ==========================================================
 # Nexus nuget cache
@@ -1297,9 +1299,22 @@
       # Skip this when doing a destroy-range, but run for every other tag
       when:
         - '"destroy-range" not in ansible_run_tags'
-        - ansible_limit is undefined
+        - ansible_limit is undefined or lanista_limit_is_automatic is defined
         - '"nexus" not in ansible_run_tags'
         - '"share" not in ansible_run_tags'
+
+# ==========================================================
+# VMs with anti-sandbox were not touched
+# ==========================================================
+- name: Check for VMs with anti-sandbox
+  tags: [always]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Say which VMs were left alone, because setting them up again would show that they are VMs
+      ansible.builtin.debug:
+        msg: "Left alone because of anti-sandbox: {{ lanista_hidden_vms | join(', ') }}. Turn it off to change them: lanista antisandbox disable"
+      when: lanista_hidden_vms is defined
 
 # ==========================================================
 # Alert the user on failed office install

@@ -4,9 +4,9 @@ use crate::app::App;
 use crate::models::{Table, User};
 use crate::sources::sync;
 use crate::{
-    address_check, auto_shutdown, default_roles, files, guacamole, host_users, inbound_wireguard,
-    log_history, processes, provisioning, proxmox, ranges, sdn, tailnets, templates, updates,
-    users,
+    address_check, antisandbox, auto_shutdown, default_roles, files, guacamole, host_users,
+    inbound_wireguard, log_history, processes, provisioning, proxmox, ranges, sdn, tailnets,
+    templates, updates, users,
 };
 use anyhow::{Context, bail, ensure};
 use lanista_core::crypto;
@@ -26,6 +26,7 @@ pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     updates::register_job(app);
     tailnets::register_job(app);
     guacamole::register_job(app);
+    antisandbox::register_job(app);
     inbound_wireguard::apply_port_forwards(app);
 
     if app.is_root {
@@ -56,6 +57,10 @@ pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
             (
                 "reconciling orphaned range states",
                 ranges::reconcile_at_start(app),
+            ),
+            (
+                "reconciling anti-sandbox states",
+                antisandbox::reconcile_at_start(app),
             ),
         ] {
             if let Err(e) = done {

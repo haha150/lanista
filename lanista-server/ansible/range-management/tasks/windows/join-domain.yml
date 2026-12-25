@@ -171,4 +171,4 @@
   ansible.windows.win_reboot:
   when:
     - domain_joined.reboot_required
-    - (lanista | selectattr('vm_name', 'match', dc_vm_name))[0].windows.gpos | default([]) | length > 0
+    - (lanista | selectattr('vm_name', 'equalto', dc_vm_name))[0].windows.gpos | default([]) | length > 0

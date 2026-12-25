@@ -111,13 +111,12 @@ pub fn insert_range_id(text: &str, range_id: &str) -> String {
     TEMPLATE.replace_all(text, NoExpand(range_id)).into_owned()
 }
 
-/// The address of a VM in the config of a range; `null` when it is not there or not fixed.
-pub fn ip_for_vm(app: &App, range: &Range, vm_name: &str) -> String {
+/// The address of a VM in the config of a range; `null` when it is not there or not `fixed`, which `force_ip` says too.
+pub fn ip_for_vm(app: &App, range: &Range, vm_name: &str, fixed: bool) -> String {
     let config = RangeConfig::of(app, range.range_id()).unwrap_or_default();
-    let vm = config
-        .lanista
-        .iter()
-        .find(|vm| vm.force_ip && insert_range_id(&vm.vm_name, range.range_id()) == vm_name);
+    let vm = config.lanista.iter().find(|vm| {
+        (fixed || vm.force_ip) && insert_range_id(&vm.vm_name, range.range_id()) == vm_name
+    });
     vm.map_or("null".into(), |vm| {
         format!(
             "10.{}.{}.{}",
@@ -520,12 +519,13 @@ mod tests {
             router_vm_name(&t, &range).unwrap(),
             "JD-router-debian13-x64"
         );
-        assert_eq!(ip_for_vm(&t, &range, "JD-a"), "null");
+        assert_eq!(ip_for_vm(&t, &range, "JD-a", false), "null");
+        assert_eq!(ip_for_vm(&t, &range, "JD-a", true), "null");
         std::fs::create_dir_all(t.path("ranges/JD")).unwrap();
         std::fs::write(path(&t, "JD"), config).unwrap();
         assert_eq!(router_vm_name(&t, &range).unwrap(), "JD-r");
-        assert_eq!(ip_for_vm(&t, &range, "JD-a"), "10.7.10.11");
-        assert_eq!(ip_for_vm(&t, &range, "JD-b"), "null");
+        assert_eq!(ip_for_vm(&t, &range, "JD-a", false), "10.7.10.11");
+        assert_eq!(ip_for_vm(&t, &range, "JD-b", false), "null");
     }
 
     /// All configs that people start from.

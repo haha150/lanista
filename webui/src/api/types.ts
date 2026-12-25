@@ -239,6 +239,22 @@ export interface GoldenRange {
   createdBy: string;
 }
 
+export interface HiddenMachine {
+  name: string;
+  proxmoxID: number;
+  state: string;
+  step: string;
+  error: string;
+  profile: string;
+  remaining: string[];
+  notes: string[];
+}
+
+export interface AntiSandbox {
+  machines: HiddenMachine[];
+  profiles: { name: string; description: string }[];
+}
+
 export interface ExerciseSummary {
   name: string;
   title: string;

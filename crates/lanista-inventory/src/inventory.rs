@@ -342,8 +342,22 @@ fn is_harmless(name: &str, value: &Value) -> bool {
             .any(|mark| name.contains(mark) || text.contains(mark))
 }
 
+/// Anti-sandbox has removed the guest agent of this VM, and marked it with a tag.
+fn is_hidden(vm: &Resource) -> bool {
+    let tags = vm
+        .fields
+        .get("tags")
+        .map(Value::display)
+        .unwrap_or_default();
+    tags.split([';', ',', ' ']).any(|tag| tag == "antisandbox")
+}
+
 fn add_agent_variables(proxmox: &Proxmox, range: &Range, vm: &Resource, variables: &mut Object) {
-    let addresses = proxmox.agent_addresses(vm).or_else(|_| {
+    let is_hidden = is_hidden(vm);
+    let addresses = proxmox.agent_addresses(vm).or_else(|error| {
+        if is_hidden {
+            return Err(error);
+        }
         thread::sleep(AGENT_RETRY_DELAY);
         proxmox.agent_addresses(vm)
     });
@@ -367,7 +381,7 @@ fn add_agent_variables(proxmox: &Proxmox, range: &Range, vm: &Resource, variable
 
     let mut addresses = addresses.unwrap_or_default();
     addresses.retain(|address| may_have(range, vm, address));
-    if let Some(address) = range.choose_address(&vm.name, &addresses) {
+    if let Some(address) = range.choose_address(&vm.name, &addresses, is_hidden) {
         variables.insert("ansible_host".into(), Value::String(address));
     }
 

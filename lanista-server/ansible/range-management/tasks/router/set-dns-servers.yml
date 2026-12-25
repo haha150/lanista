@@ -1,0 +1,25 @@
+# The servers that AdGuard Home asks for names outside of the range
+- name: Get the DNS servers of the router
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/control/dns_info
+    headers:
+      Authorization: Basic YWRtaW46cGFzc3dvcmQ=
+  register: router_dns
+
+- name: Set the DNS servers of the router
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/control/dns_config
+    method: POST
+    body_format: json
+    headers:
+      Authorization: Basic YWRtaW46cGFzc3dvcmQ=
+    body:
+      upstream_dns: "{{ wanted_dns }}"
+      # They look up the name in an address such as https://dns.example.com/dns-query
+      bootstrap_dns: "{{ (wanted_dns | select('match', '^[0-9.]+$') | list + ['1.1.1.1', '9.9.9.10', '149.112.112.10']) | unique }}"
+  when: router_dns.json.upstream_dns != wanted_dns
+  changed_when: true
+  vars:
+    wanted_dns: >-
+      {{ (router | default({}, true)).dns_servers | default(router_dns_servers | default([]), true)
+         | default(['https://1.1.1.1/dns-query'], true) }}

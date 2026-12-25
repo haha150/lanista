@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E: anti-sandbox on one Windows VM; the Linux VM looks at it from the network. Needs the built template win11-25h2-x64-pro.
+lanista:
+  - vm_name: "{{ range_id }}-e2e-pc"
+    hostname: "LAPTOP-7F3K2Q"
+    template: win11-25h2-x64-pro-template
+    vlan: 10
+    ip_last_octet: 21
+    ram_gb: 8
+    cpus: 4
+    windows:
+      sysprep: false
+
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-13-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true

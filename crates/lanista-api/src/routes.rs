@@ -2,10 +2,10 @@
 
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
-    auto_shutdown, blueprints, connect, console, diagnostics, exercises, golden, groups, guacamole,
-    guest, inbound_wireguard, info, isos, links, log_history, machine_credentials, plan, power,
-    quotas, ranges, records, remote, roles, sdn, snapshots, sources, tailnets, templates,
-    testing_mode, users, vms, webui,
+    antisandbox, auto_shutdown, blueprints, connect, console, diagnostics, exercises, golden,
+    groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
+    machine_credentials, plan, power, quotas, ranges, records, remote, roles, sdn, snapshots,
+    sources, tailnets, templates, testing_mode, users, vms, webui,
 };
 use http::{Method, StatusCode};
 use std::collections::HashMap;
@@ -26,6 +26,13 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
     (POST, "/range/abort", ranges::abort_ansible),
     (POST, "/templates/abort", templates::abort_packer),
     (POST, "/templates", templates::build_templates),
+    (GET, "/range/antisandbox", antisandbox::get_antisandbox),
+    (POST, "/range/antisandbox", antisandbox::enable_antisandbox),
+    (
+        POST,
+        "/range/antisandbox/disable",
+        antisandbox::disable_antisandbox,
+    ),
     (GET, "/golden", golden::list_golden),
     (POST, "/golden", golden::create_golden),
     (POST, "/golden/{name}/apply", golden::apply_golden),
@@ -482,5 +489,29 @@ mod tests {
                 a.1
             );
         }
+    }
+
+    /// The website and AI assistants (`lanista mcp`) know the API from its description.
+    #[test]
+    fn every_call_is_described() {
+        let text = include_str!("../../../docs/static/api/lanista.openapi.yaml");
+        let all: serde_json::Value = serde_yaml::from_str(text).unwrap();
+        let mut described = std::collections::BTreeMap::new();
+        for (path, calls) in all["paths"].as_object().unwrap() {
+            for (method, call) in calls.as_object().unwrap() {
+                let id = call["operationId"].as_str().unwrap_or_default().to_owned();
+                assert!(!id.is_empty(), "{method} {path} has no operationId");
+                let other = described.insert(id, format!("{} {path}", method.to_uppercase()));
+                assert_eq!(other, None, "two calls with the same operationId");
+            }
+        }
+        let mut described: Vec<String> = described.into_values().collect();
+        let mut routes: Vec<String> = ROUTES
+            .iter()
+            .map(|r| format!("{} {}", r.0, if r.1.is_empty() { "/" } else { r.1 }))
+            .collect();
+        described.sort();
+        routes.sort();
+        assert_eq!(routes, described);
     }
 }

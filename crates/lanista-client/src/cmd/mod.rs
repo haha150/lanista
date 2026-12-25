@@ -3,6 +3,7 @@
 use crate::cli::Command;
 
 mod ansible;
+mod antisandbox;
 mod apikey;
 mod blueprint;
 mod config_vm;
@@ -15,6 +16,7 @@ mod group;
 mod guacamole;
 mod iso;
 mod link;
+mod mcp;
 mod migrate;
 mod plan;
 mod power;
@@ -36,6 +38,7 @@ mod wireguard;
 /// "Did you mean this?" lists commands in this order. The second half adds to commands of the first.
 pub fn register(root: &mut Command) {
     ansible::register(root);
+    antisandbox::register(root);
     apikey::register(root);
     blueprint::register(root);
     diagnostics::register(root);
@@ -45,6 +48,7 @@ pub fn register(root: &mut Command) {
     golden::register(root);
     exercise::register(root);
     tailnet::register(root);
+    mcp::register(root);
     migrate::register(root);
     power::register(root);
     quota::register(root);

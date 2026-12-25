@@ -27,6 +27,29 @@ outside of its domain to the router.
 By default, the AdGuard Home instance includes but does not enable the [Windows Spy](https://github.com/crazy-max/WindowsSpyBlocker) list to block some requests to Microsoft Telemetry.
 This blocking is of uncertain value.
 
+## DNS servers
+
+For names outside of the range, the router asks Cloudflare over HTTPS (`https://1.1.1.1/dns-query`). If your network blocks
+that, or if VMs must find names of your own network, use other servers.
+
+For one range, in the range config:
+
+```yaml
+router:
+  dns_servers:
+    - 192.0.2.53                         # an address
+    - https://dns.example.com/dns-query  # DNS over HTTPS, or tls:// for DNS over TLS
+    - "[/corp.example/]192.0.2.54"       # only for this domain
+```
+
+For all ranges, in `/opt/lanista/config.yml` on the server. The setting of a range comes first:
+
+```yaml
+router_dns_servers: [192.0.2.53]
+```
+
+A deploy sets them, also on a router that exists already. `lanista range deploy -t dns-rewrites` does only that.
+
 ## Query Log
 
 The query log shows a log of all DNS queries made to the router VM.

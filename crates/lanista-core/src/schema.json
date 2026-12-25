@@ -205,5 +205,21 @@
     {"maxSize": 65536, "name": "services", "type": "json"},
     {"name": "created", "onCreate": true, "type": "autodate"},
     {"name": "updated", "onCreate": true, "onUpdate": true, "type": "autodate"}
+  ]},
+  {"name": "antisandbox", "id": "pbc_2719340586", "fields": [
+    {"max": 15, "min": 15, "name": "id", "pattern": "^[a-z0-9]+$", "required": true, "type": "text"},
+    {"cascadeDelete": true, "maxSelect": 1, "name": "range", "required": true, "type": "relation", "collection": "ranges"},
+    {"name": "vmid", "onlyInt": true, "required": true, "type": "number"},
+    {"name": "vm", "required": true, "type": "text"},
+    {"name": "state", "required": true, "type": "text"},
+    {"name": "step", "type": "text"},
+    {"max": 5000, "name": "error", "type": "text"},
+    {"name": "profile", "required": true, "type": "text"},
+    {"name": "seed", "onlyInt": true, "type": "number"},
+    {"name": "hardware", "type": "text"},
+    {"maxSize": 65536, "name": "remaining", "type": "json"},
+    {"maxSize": 65536, "name": "notes", "type": "json"},
+    {"name": "created", "onCreate": true, "type": "autodate"},
+    {"name": "updated", "onCreate": true, "onUpdate": true, "type": "autodate"}
   ]}
 ]

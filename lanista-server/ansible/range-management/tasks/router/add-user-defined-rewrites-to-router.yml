@@ -1,7 +1,7 @@
 - name: Set vars
   ansible.builtin.set_fact:
-    answer: "10.{{ range_second_octet }}.{{ (lanista | selectattr('vm_name', 'match', vm_name) | first).vlan }}.{{ (lanista | selectattr('vm_name', 'match', vm_name) | first).ip_last_octet }}"
-    rewrites: "{{ (lanista | selectattr('vm_name', 'match', vm_name) | first).dns_rewrites }}"
+    answer: "10.{{ range_second_octet }}.{{ (lanista | selectattr('vm_name', 'equalto', vm_name) | first).vlan }}.{{ (lanista | selectattr('vm_name', 'equalto', vm_name) | first).ip_last_octet }}"
+    rewrites: "{{ (lanista | selectattr('vm_name', 'equalto', vm_name) | first).dns_rewrites }}"
 
 - name: Add custom DNS rewrite rule
   ansible.builtin.uri:

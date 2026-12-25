@@ -4,6 +4,7 @@ pub mod access;
 pub mod address_check;
 pub mod ansible;
 pub mod ansible_inventory;
+pub mod antisandbox;
 pub mod app;
 pub mod archive;
 pub mod auto_shutdown;

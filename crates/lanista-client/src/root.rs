@@ -11,7 +11,7 @@ use crate::cli::{Command, Flag, Matches, UsageError, find};
 use crate::rest::{Client, Rejected, without_password};
 use crate::{cmd, completion, debug, keyring, log, out, utils};
 
-const API_BASE_PATH: &str = "/api/v2";
+pub const API_BASE_PATH: &str = "/api/v2";
 const KEYRING_SERVICE: &str = "lanista-api";
 
 const ABOUT: &str = "Lanista is a CLI application to control a Lanista server

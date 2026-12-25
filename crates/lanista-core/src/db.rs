@@ -95,10 +95,17 @@ impl Db {
     }
 
     /// Changes to the tables since the first release. Every step runs once, in this order; never change an old one.
-    const STEPS: &[(&str, &str)] = &[(
-        "rust_0001_settings",
-        "CREATE TABLE IF NOT EXISTS lanista_settings (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);",
-    )];
+    const STEPS: &[(&str, &str)] = &[
+        (
+            "rust_0001_settings",
+            "CREATE TABLE IF NOT EXISTS lanista_settings (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);",
+        ),
+        (
+            "rust_0002_antisandbox",
+            "CREATE TABLE IF NOT EXISTS `antisandbox` (`created` TEXT DEFAULT '' NOT NULL, `error` TEXT DEFAULT '' NOT NULL, `hardware` TEXT DEFAULT '' NOT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `notes` JSON DEFAULT NULL, `profile` TEXT DEFAULT '' NOT NULL, `range` TEXT DEFAULT '' NOT NULL, `remaining` JSON DEFAULT NULL, `seed` NUMERIC DEFAULT 0 NOT NULL, `state` TEXT DEFAULT '' NOT NULL, `step` TEXT DEFAULT '' NOT NULL, `updated` TEXT DEFAULT '' NOT NULL, `vm` TEXT DEFAULT '' NOT NULL, `vmid` NUMERIC DEFAULT 0 NOT NULL);
+             CREATE UNIQUE INDEX IF NOT EXISTS `idx_antisandbox_vmid` ON `antisandbox` (`vmid`);",
+        ),
+    ];
 
     fn migrate(&self) -> DbResult<()> {
         // Both services start at the same time: the second one waits here and then finds everything done

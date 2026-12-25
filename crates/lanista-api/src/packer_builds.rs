@@ -124,7 +124,7 @@ pub fn start(
 }
 
 /// Stops the builds of a user and empties their queue. Returns whether something was running.
-pub fn abort(app: &Arc<App>, user: &User) -> anyhow::Result<bool> {
+pub fn abort(app: &Arc<App>, user: &User) -> bool {
     let mut builds = Vec::new();
     app.state::<Builds>().0.lock().retain(|b| {
         let mine = b.user.id() == user.id();
@@ -136,26 +136,22 @@ pub fn abort(app: &Arc<App>, user: &User) -> anyhow::Result<bool> {
     // Before any process ends: its thread must know that this was not a failure, and must not start the next build
     builds.retain(|build| build.finish(app, "aborted"));
     let found = !builds.is_empty();
-    let mut result = Ok(());
     for build in builds {
-        let killed = app.state::<CommandManager>().kill(&build.id);
-        let what = || {
-            format!(
-                "Error killing packer command for template {}",
-                build.template
-            )
-        };
-        result = result.and(killed.with_context(what));
-        // The build may be between two commands, and start the next one just now
         let app = app.clone();
+        app.state::<CommandManager>().stop(&build.id);
+        // Packer deletes its VM now, which can take a while. Or the build is between two commands, and starts the next one
+        // just now.
         std::thread::spawn(move || {
-            for _ in 0..50 {
+            let mut quiet = 0;
+            while quiet < 50 {
                 std::thread::sleep(Duration::from_millis(100));
-                let _ = app.state::<CommandManager>().kill(&build.id);
+                if !app.state::<CommandManager>().stop(&build.id) {
+                    quiet += 1;
+                }
             }
         });
     }
-    result.map(|()| found)
+    found
 }
 
 impl Build {

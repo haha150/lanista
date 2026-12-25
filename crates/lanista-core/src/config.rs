@@ -204,6 +204,8 @@ config! {
     register_default_source: bool = false,
     sync_sources_on_startup: bool = true,
     default_roles: Vec<String> = Vec::new(),
+    /// For the playbooks: what the routers ask for names outside of their range.
+    router_dns_servers: Vec<String> = Vec::new(),
     check_for_updates: bool = true,
     port: i64 = DEFAULT_PORT,
     admin_port: i64 = DEFAULT_ADMIN_PORT,

@@ -86,8 +86,14 @@ impl Range {
     }
 
     /// Chooses the address for Ansible from those the guest reports: the one of the range config, one that WireGuard clients have
-    /// (192.0.2.0/24), or the first that is not local and not Docker's (172.16.0.0/12). `force_ip` uses the configured one unseen.
-    pub fn choose_address(&self, name: &str, addresses: &[String]) -> Option<String> {
+    /// (192.0.2.0/24), or the first that is not local and not Docker's (172.16.0.0/12). `force_ip` uses the configured one unseen,
+    /// and so does `is_hidden`: a VM with anti-sandbox has no guest agent.
+    pub fn choose_address(
+        &self,
+        name: &str,
+        addresses: &[String],
+        is_hidden: bool,
+    ) -> Option<String> {
         let vm = self.find_vm(name).filter(|_| !self.number.is_empty());
         let configured =
             vm.map(|vm| format!("10.{}.{}.{}", self.number, vm.vlan, vm.ip_last_octet));
@@ -110,7 +116,7 @@ impl Range {
             .find(|(_, address)| address.octets()[..3] == ROUTERS);
         match wireguard.or(usable.first()) {
             Some((text, _)) => Some((*text).clone()),
-            None => configured.filter(|_| vm.is_some_and(|vm| vm.force_ip)),
+            None => configured.filter(|_| is_hidden || vm.is_some_and(|vm| vm.force_ip)),
         }
     }
 }
@@ -260,7 +266,7 @@ mod tests {
 
     fn choose(range: &Range, name: &str, addresses: &[&str]) -> Option<String> {
         let addresses: Vec<_> = addresses.iter().map(ToString::to_string).collect();
-        range.choose_address(name, &addresses)
+        range.choose_address(name, &addresses, false)
     }
 
     #[test]
@@ -339,6 +345,8 @@ mod tests {
             Some("10.1.1.1")
         );
         assert_eq!(choose(&range(vm(false)), "TEST7-db", &local), None);
+        let hidden = range(vm(false)).choose_address("TEST7-db", &[], true);
+        assert_eq!(hidden.as_deref(), Some("10.7.20.9"));
     }
 
     #[test]

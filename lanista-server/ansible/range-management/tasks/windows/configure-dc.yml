@@ -33,10 +33,15 @@
     create_dns_delegation: false
     dns_domain_name: "{{ netbios_name }}.{{ fqdn_tail }}"
     domain_netbios_name: "{{ netbios_name[:15] }}" # NETBIOS names are limited to 15 characters
-    domain_mode: "{{ defaults.ad_domain_functional_level }}"
-    forest_mode: "{{ defaults.ad_forest_functional_level }}"
+    domain_mode: "{{ 'WinThreshold' if defaults.ad_domain_functional_level in too_old else defaults.ad_domain_functional_level }}"
+    forest_mode: "{{ 'WinThreshold' if defaults.ad_forest_functional_level in too_old else defaults.ad_forest_functional_level }}"
     safe_mode_password: "{{ defaults.ad_domain_safe_mode_password }}"
     install_dns: true
+  vars:
+    # Windows Server 2025 makes no new domains below the level of 2016, which is called WinThreshold
+    too_old: >-
+      {{ ['Win2003', 'Win2008', 'Win2008R2', 'Win2012', 'Win2012R2']
+         if ansible_facts.distribution_version is version('10.0.26100', '>=') else [] }}
   register: domain_creation
   failed_when:
     - domain_creation.failed

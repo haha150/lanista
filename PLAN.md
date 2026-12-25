@@ -40,7 +40,7 @@ Status legend: ⬜ not started · 🟨 in progress · ✅ done · ⏸ deferred
 
 ### Non-goals / explicitly out of scope
 - ❌ **Windows licensing / KMS** (`/kms/*`). Removed by decision. Templates take an optional product key (see Phase 1), and that's it.
-- ⏸ **Anti-sandbox** (custom QEMU/OVMF builds). Deferred: high effort, low priority.
+- ⏸ **Custom QEMU/OVMF builds for anti-sandbox**: high effort, and somebody has to keep them up to date. The rest of anti-sandbox is done, see section 8.
 - ⏸ **macOS.** Paused on 2026-12-22 (not a priority). The code that exists stays (SSH-key bootstrap for macOS guests), untested; no new macOS work and no macOS lab checks.
 - ❌ Copying closed or paid code or role content from anyone. We write our own versions.
 - ❌ A private role catalog. We use or write open roles (`source/`).
@@ -237,7 +237,7 @@ Tasks (see the tracker for the state of each):
 1. Removed the license and entitlement system: the license server, the license prompt in the installer, and the closed-plugin download. `GET /license` stays for old clients and always answers "active".
 2. Removed the Ansible `assert`s on entitlements. **Roles on the router** work, with `role_vars` and `depends_on`.
 3. Quotas are always enforced (the management handlers came in Phase 6).
-4. Removed the `/kms/*` and `/antisandbox/*` routes and the `kms`/`antisandbox` client commands (out of scope).
+4. Removed the `/kms/*` and `/antisandbox/*` routes and the `kms`/`antisandbox` client commands (out of scope then; anti-sandbox came back later as our own code).
 5. Removed the private role catalog. `/ansible/subscription-roles` stays for old clients and is always empty.
 
 **Tests:** L1 (no code path checks a license), L4 (router roles + `role_vars` deploy on a fixture range; deploy still works with no license key configured).
@@ -337,7 +337,7 @@ router:
 - Range "golden snapshots": save a deployed range and clone it in minutes.
 - Exercise layer: objectives, scoring, CTFd-style integration.
 - Telemetry pipeline built in (Elastic/Wazuh + Sysmon roles as a blueprint).
-- Anti-sandbox (deferred, see non-goals). If we ever do it, start with the guest-side items in an Ansible role.
+- Anti-sandbox: done per VM, without changes to the host (status table).
 - Custom provisioning credentials for templates: not planned for now; look at it together with SSH-key provisioning.
 
 ---
@@ -395,7 +395,8 @@ router:
 | 8 | Golden ranges | ✅ | `lanista golden create/list/apply/rm` + UI. VMs saved as templates, then the normal deploy path. Tests with a fake Proxmox; the copy itself and domain ranges need a lab. **Lab 2026-12-21:** saved a VM in under 4 minutes, deployed a copy, deletion refused while in use. Ranges with a domain not run. **Server 2026-12-23:** Linux range and Windows domain copied to another user (`golden`, `golden-domain`). |
 | 8 | Exercises | ✅ | Objectives, answers, hints, scoreboard, rate limit, CTFd CSV export; API, CLI, UI; DB-backed tests. **Lab 2026-12-21:** checked on a live server. |
 | 8 | Telemetry blueprint | ✅ | `source/`: `lanista-telemetry` (AD + Wazuh + Sysmon) and three roles. Agent role: L2 on Debian. **Server 2026-12-23:** the whole lab deployed; agents connected, Sysmon events arrive, network rules hold (`telemetry`). |
-| 8 | Anti-sandbox | ⏸ | Non-goal (section 1). |
+| 8 | Anti-sandbox | ✅ | `lanista antisandbox enable/status/disable/profiles` + UI, `/range/antisandbox`. Per Windows VM, no changes to the host: PC hardware (`crates/lanista-api/src/antisandbox`), scripts through the guest agent, which is removed at the end. A root job sets the QEMU arguments from fixed profiles, because Proxmox lets only root do it. The VM tag `antisandbox` marks the VMs: their address comes from the config, deploys leave them alone, golden ranges refuse them. Undo by snapshot. L1 with a pretended Proxmox, L4 suite `antisandbox`. |
+| 8 | MCP server | ✅ | `lanista mcp` in the client: seven general tools over the API description that the server serves, so new calls need no code (`every_call_is_described` keeps the description complete). Protocol 2026-07-28 and the older ones with a handshake. `--read-only`, `--allow-secrets`. |
 | 7 | Web UI | ✅ | `webui/` (React SPA, embedded at `/ui` with `-tags embedwebui`): range, config, network map + links, templates, snapshots, VNC console, quotas, auto-shutdown, groups, users. vitest + a Go contract test (every UI call must be a registered route) + embed test + a browser suite against a real server (`make test-browser`). **Lab 2026-12-21:** all pages and the VNC console checked in a browser against a live server. Remote desktop (IronRDP, relayed by `lanista_remote.go`), SSH (xterm.js) and all screens in the browser. |
 | 7 | New design and themes | ✅ | Sidebar with grouped pages, light / dark / same as computer (`webui/src/theme.ts`, every colour is a `light-dark()` pair in `styles.css`), phone menu. Text contrast is at least 4.5:1 on every page. |
 | 7 | Range builder | ✅ | `webui/src/builder.ts` + the Builder page: drag templates onto networks, dropdowns for system, CPU, RAM, AD role, Office, roles. Edits the config text in place, so comments and other settings stay. CLI: `lanista range config add-vm/edit-vm/rm-vm/traffic/router`. |

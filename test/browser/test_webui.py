@@ -28,7 +28,7 @@ CLI = os.environ.get("LANISTA_CLI") or str(ROOT / "dist/lanista")
 USER, EMAIL, PASSWORD = "E2EWEB", "e2eweb@example.com", "Test-pass-E2EWEB"
 DEPLOY = os.environ.get("DEPLOY", "") not in ("", "0")
 WINDOWS = os.environ.get("DEPLOY") == "windows"
-PAGES = "range connect screens ranges builder config network tailnets blueprints roles templates snapshots golden exercises user groups".split()
+PAGES = "range connect screens ranges builder config network tailnets blueprints roles templates snapshots antisandbox golden exercises user groups".split()
 
 # Every visible text whose contrast with what is behind it is below 4.5:1 (WCAG AA)
 CONTRAST = """()=>{const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});

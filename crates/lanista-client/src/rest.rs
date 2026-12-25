@@ -33,6 +33,18 @@ pub enum Body<'a> {
     None,
     /// With its content type.
     Data(&'a str, Vec<u8>),
+    /// The content type has the line between the parts in it.
+    Form(String, Vec<u8>),
+}
+
+impl Body<'_> {
+    fn parts(&self) -> Option<(&str, &[u8])> {
+        match self {
+            Body::None => None,
+            Body::Data(kind, data) => Some((kind, data)),
+            Body::Form(kind, data) => Some((kind, data)),
+        }
+    }
 }
 
 /// An answer, whatever its status.
@@ -181,25 +193,21 @@ impl Client {
                 format!("lanista-client/{}", root::full_version()),
             )
             .header("X-API-KEY", &self.api_key);
-        if let Body::Data(kind, _) = body {
-            request = request.header("Content-Type", *kind);
+        if let Some((kind, _)) = body.parts() {
+            request = request.header("Content-Type", kind);
         }
         if log::verbose() {
             log_request(&request, &url, body);
         }
         let started = Instant::now();
         let agent = agent(&url, &self.proxy, self.verify, self.timeout)?;
-        let sent = match body {
-            Body::None if method == "GET" => request
+        let sent = match body.parts() {
+            None if method == "GET" => request
                 .body(())
                 .map_err(ureq::Error::from)
                 .and_then(|r| agent.run(r)),
-            Body::None => request
-                .body(vec![])
-                .map_err(ureq::Error::from)
-                .and_then(|r| agent.run(r)),
-            Body::Data(_, data) => request
-                .body(data.clone())
+            data => request
+                .body(data.map_or(vec![], |(_, data)| data.to_vec()))
                 .map_err(ureq::Error::from)
                 .and_then(|r| agent.run(r)),
         };
@@ -262,7 +270,7 @@ impl Client {
         file: &Upload,
         fields: &[(&str, &str)],
     ) -> Result<Vec<u8>> {
-        let (kind, data) = multipart(file, fields, &boundary());
+        let (kind, data) = multipart(Some(file), fields, &boundary());
         self.request(method, path, &Body::Data(&kind, data))
     }
 
@@ -386,8 +394,8 @@ fn parse_url(address: &str) -> Result<Url, String> {
     }
 }
 
-/// A form with one file, and its content type.
-fn multipart(file: &Upload, fields: &[(&str, &str)], boundary: &str) -> (String, Vec<u8>) {
+/// A form and its content type.
+fn multipart(file: Option<&Upload>, fields: &[(&str, &str)], boundary: &str) -> (String, Vec<u8>) {
     let quote = |text: &str| {
         text.replace('\\', "\\\\")
             .replace('"', "\\\"")
@@ -402,20 +410,24 @@ fn multipart(file: &Upload, fields: &[(&str, &str)], boundary: &str) -> (String,
             quote(name)
         );
     }
-    let _ = write!(
-        form,
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\n\
-         Content-Type: application/octet-stream\r\n\r\n",
-        quote(file.field),
-        quote(file.name)
-    );
-    let data = [
-        form.as_bytes(),
-        file.data,
-        format!("\r\n--{boundary}--\r\n").as_bytes(),
-    ]
-    .concat();
+    let mut data = form.into_bytes();
+    if let Some(file) = file {
+        let head = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\n",
+            quote(file.field),
+            quote(file.name)
+        );
+        data.extend([head.as_bytes(), file.data, b"\r\n"].concat());
+    }
+    data.extend(format!("--{boundary}--\r\n").as_bytes());
     (format!("multipart/form-data; boundary={boundary}"), data)
+}
+
+/// A form with some fields, and a file if there is one.
+pub fn form(file: Option<&Upload>, fields: &[(&str, &str)]) -> Body<'static> {
+    let (kind, data) = multipart(file, fields, &boundary());
+    Body::Form(kind, data)
 }
 
 /// A line that does not occur in the uploaded file.
@@ -682,10 +694,8 @@ fn log_request(request: &http::request::Builder, url: &Url, body: &Body) {
         };
         let _ = writeln!(text, "\t{name}: {value}");
     }
-    let body = match body {
-        Body::None => readable("", &[]),
-        Body::Data(kind, data) => readable(kind, data),
-    };
+    let (kind, data) = body.parts().unwrap_or_default();
+    let body = readable(kind, data);
     log::stderr(&format!("{text}BODY   :\n{body}\n{}\n", "-".repeat(78)));
 }
 

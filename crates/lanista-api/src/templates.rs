@@ -314,9 +314,8 @@ pub fn get_packer_logs(ctx: &Ctx) -> Answer {
 pub fn abort_packer(ctx: &Ctx) -> Answer {
     let user = ctx.user()?;
     let error = |text| fail(StatusCode::INTERNAL_SERVER_ERROR, text);
-    let found = packer_builds::abort(&ctx.app, user).map_err(|e| error(format!("{e:#}")))?;
     let name = user.proxmox_username();
-    if !found {
+    if !packer_builds::abort(&ctx.app, user) {
         return Err(error(format!("No packer processes found for user {name}")));
     }
     ok(format!("Packer process(es) aborted for user {name}"))

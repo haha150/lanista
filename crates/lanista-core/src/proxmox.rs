@@ -919,6 +919,12 @@ impl Vm {
         self.status == "running" && (self.qmpstatus.is_empty() || self.qmpstatus == "running")
     }
 
+    /// Asks Proxmox again whether it is on.
+    pub fn is_on(&self) -> PveResult<bool> {
+        let now: Vm = self.client()?.get(&self.path("/status/current"))?;
+        Ok(now.status == "running")
+    }
+
     /// A setting as text; empty when it is not set.
     pub fn setting(&self, name: &str) -> String {
         match self.config.get(name) {
@@ -1021,6 +1027,14 @@ impl Vm {
         self.client()?
             .get::<Answer<T>>(&self.path(&format!("/agent/{question}")))
             .map(|a| a.result)
+    }
+
+    /// Writes a small file in the VM through the guest agent.
+    pub fn write_file(&self, path: &str, content: &str) -> PveResult<()> {
+        let data = json!({"file": path, "content": content});
+        self.client()?
+            .post::<Value>(&self.path("/agent/file-write"), data)
+            .map(drop)
     }
 
     /// Runs a program in the VM through the guest agent, and waits for its end.

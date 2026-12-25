@@ -1,6 +1,7 @@
 //! Testing mode: the range without the internet.
 
 use crate::ansible::{self, Playbook};
+use crate::antisandbox;
 use crate::app::App;
 use crate::certificates::{crl_domains_from_domain, ip_from_domain};
 use crate::dto::{
@@ -221,6 +222,11 @@ pub fn start_testing(ctx: &Ctx) -> Answer {
             return Err(conflict("Testing already enabled"));
         }
         check_idle(&range)?;
+        if antisandbox::is_working(db, &range)? {
+            return Err(conflict(
+                "Anti-sandbox is changing a VM of this range: wait until it is finished",
+            ));
+        }
         range.set("testingEnabled", true);
         db.save(&mut range)?;
         Ok(range)

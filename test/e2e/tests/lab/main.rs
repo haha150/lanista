@@ -1,6 +1,7 @@
 //! The suites for a real server; see test/README.md for how to run them and how to write one.
 
 mod addresses;
+mod antisandbox;
 mod api_access;
 mod autoshutdown;
 mod baseline;
@@ -31,6 +32,7 @@ const SUITES: &[Suite] = &[
         api_access::failures_exit_non_zero,
     ),
     ("TestE2EAddresses", addresses::addresses),
+    ("TestE2EAntiSandbox", antisandbox::antisandbox),
     ("TestE2EAutoShutdown", autoshutdown::auto_shutdown),
     ("TestAPISmoke", baseline::smoke),
     (

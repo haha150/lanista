@@ -9,8 +9,8 @@ use crate::range_access::{self, RouterPoweredOff};
 use crate::range_config_write::write_range_config;
 use crate::testing_mode::is_template;
 use crate::{
-    ansible, blueprints, default_range, dto, files, logs, network, processes, provisioning,
-    proxmox, quotas, range_config, records, vms,
+    ansible, antisandbox, blueprints, default_range, dto, files, logs, network, processes,
+    provisioning, proxmox, quotas, range_config, records, vms,
 };
 use anyhow::{Context, ensure};
 use chrono::Utc;
@@ -28,8 +28,8 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-const DEPLOYING: &str = "DEPLOYING";
-const DESTROYING: &str = "DESTROYING";
+pub(crate) const DEPLOYING: &str = "DEPLOYING";
+pub(crate) const DESTROYING: &str = "DESTROYING";
 const ERROR: &str = "ERROR";
 const ABORTED: &str = "ABORTED";
 
@@ -257,6 +257,9 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
             }
             _ if range.testing_enabled() => {
                 "Testing enabled; deploy requires internet access to succeed; run with --force if you really want to try a deploy with testing enabled"
+            }
+            _ if antisandbox::is_working(&ctx.app.db, range)? => {
+                "Anti-sandbox is changing a VM of this range. Wait until `antisandbox status` says that it is finished"
             }
             _ => return Ok(()),
         };

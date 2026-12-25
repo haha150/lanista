@@ -25,6 +25,13 @@ tags:
   - name: Blueprint Management
   - name: Quota Management
   - name: Sources
+  - name: Exercises
+  - name: Golden Ranges
+  - name: Range Links
+  - name: Remote Access
+  - name: Guacamole
+  - name: Tailnets
+  - name: Anti-Sandbox
 paths:
   /:
     get:
@@ -3689,7 +3696,7 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
-  /template/{name}:
+  /template/{templateName}:
     delete:
       summary: Delete a template
       deprecated: false
@@ -3698,7 +3705,7 @@ paths:
       tags:
         - Template Management
       parameters:
-        - name: name
+        - name: templateName
           in: path
           description: The name of the template to delete
           required: true
@@ -4637,6 +4644,7 @@ paths:
         - ApiKeyAuth: []
   /migrate/sdn/status:
     get:
+      operationId: getMigrateSdnStatus
       summary: SDN Migration Status
       deprecated: false
       description: ''
@@ -4691,6 +4699,7 @@ paths:
         - ApiKeyAuth: []
   /migrate/sdn:
     post:
+      operationId: postMigrateSdn
       summary: Migrate to SDN networking
       deprecated: false
       description: >-
@@ -6310,6 +6319,2650 @@ paths:
                 required:
                   - error
           headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises:
+    get:
+      summary: List exercises
+      description: The exercises that ranges of the caller play. Admins see all.
+      operationId: listExercises
+      tags:
+        - Exercises
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List exercises
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    title:
+                      type: string
+                    description:
+                      type: string
+                    objectives:
+                      type: integer
+                    points:
+                      type: integer
+                    ranges:
+                      type: array
+                      items:
+                        type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}:
+    get:
+      summary: Show an exercise and the progress of a range
+      description: The objectives, revealed hints and points. Never contains answers.
+      operationId: getExercise
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show an exercise and the progress of a range
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  rangeID:
+                    type: string
+                  points:
+                    type: integer
+                  solved:
+                    type: integer
+                  objectives:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        title:
+                          type: string
+                        description:
+                          type: string
+                        category:
+                          type: string
+                        points:
+                          type: integer
+                        hints:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              cost:
+                                type: integer
+                              text:
+                                type: string
+                                description: Only after the hint was revealed
+                        solved:
+                          type: boolean
+                        solvedBy:
+                          type: string
+        '403':
+          description: The range does not play this exercise
+        '404':
+          description: No such exercise
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    put:
+      summary: Create or replace an exercise (admin only)
+      description: Takes the exercise file as text. Scores are kept.
+      operationId: putExercise
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                definition:
+                  type: string
+                  description: 'The YAML of the exercise file: title, description and
+                    objectives with id, title, points, answers and hints'
+              required:
+                - definition
+      responses:
+        '200':
+          description: Create or replace an exercise (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '400':
+          description: A mistake in the file
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Delete an exercise with its scores (admin only)
+      description: Cannot be undone.
+      operationId: deleteExercise
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Delete an exercise with its scores (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}/ranges:
+    post:
+      summary: Set which ranges play an exercise (admin only)
+      description: Replaces the list.
+      operationId: setExerciseRanges
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rangeIDs:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - rangeIDs
+      responses:
+        '200':
+          description: Set which ranges play an exercise (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}/submit:
+    post:
+      summary: Answer an objective
+      description: Only a few wrong answers per minute are allowed.
+      operationId: submitExercise
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                objective:
+                  type: string
+                  description: The ID of the objective
+                answer:
+                  type: string
+              required:
+                - objective
+                - answer
+      responses:
+        '200':
+          description: Answer an objective
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  correct:
+                    type: boolean
+                  result:
+                    type: string
+        '429':
+          description: Too many wrong answers
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}/hint:
+    post:
+      summary: Reveal a hint
+      description: Its cost is taken from the points of the range, once.
+      operationId: revealExerciseHint
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                objective:
+                  type: string
+                  description: The ID of the objective
+                hint:
+                  type: integer
+                  description: The first hint is 1
+              required:
+                - objective
+                - hint
+      responses:
+        '200':
+          description: Reveal a hint
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  cost:
+                    type: integer
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}/scoreboard:
+    get:
+      summary: Show the scoreboard
+      description: The ranges that play the exercise, best first.
+      operationId: getExerciseScoreboard
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show the scoreboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rank:
+                      type: integer
+                    rangeID:
+                      type: string
+                    points:
+                      type: integer
+                    solved:
+                      type: integer
+                    lastSolve:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /exercises/{name}/ctfd:
+    get:
+      summary: Export an exercise for CTFd (admin only)
+      description: A CSV file with the objectives and their answers.
+      operationId: exportExerciseCtfd
+      tags:
+        - Exercises
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the exercise
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Export an exercise for CTFd (admin only)
+          content:
+            text/csv:
+              schema:
+                type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /golden:
+    get:
+      summary: List golden ranges
+      description: Saved copies of finished ranges.
+      operationId: listGoldenRanges
+      tags:
+        - Golden Ranges
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List golden ranges
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    description:
+                      type: string
+                    sourceRange:
+                      type: string
+                    status:
+                      type: string
+                    error:
+                      type: string
+                    warnings:
+                      type: array
+                      items:
+                        type: string
+                    vms:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          vm:
+                            type: string
+                          template:
+                            type: string
+                    createdBy:
+                      type: string
+                    created:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Save a deployed range as a golden range
+      description: Turns copies of its VMs into templates. Runs in the background; the
+        VMs are off meanwhile.
+      operationId: createGoldenRange
+      tags:
+        - Golden Ranges
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+              required:
+                - name
+      responses:
+        '202':
+          description: Save a deployed range as a golden range
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /golden/{name}/apply:
+    post:
+      summary: Set the config of a range to that of a golden range
+      description: Replaces the config of the range. Deploy it afterwards.
+      operationId: applyGoldenRange
+      tags:
+        - Golden Ranges
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the golden range
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Set the config of a range to that of a golden range
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /golden/{name}:
+    delete:
+      summary: Delete a golden range and its templates
+      description: Fails while VMs still use its templates.
+      operationId: deleteGoldenRange
+      tags:
+        - Golden Ranges
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the golden range
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Delete a golden range and its templates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /links:
+    get:
+      summary: List the links of a range
+      description: Links allow chosen traffic between two ranges.
+      operationId: listRangeLinks
+      tags:
+        - Range Links
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List the links of a range
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    rangeA:
+                      type: string
+                    rangeB:
+                      type: string
+                    rangeANumber:
+                      type: integer
+                    rangeBNumber:
+                      type: integer
+                    rules:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          from:
+                            type: string
+                            description: The side that opens connections
+                            enum:
+                              - a
+                              - b
+                          vlanSrc:
+                            type: string
+                            description: 2-255 or all
+                          vlanDst:
+                            type: string
+                            description: 2-255 or all
+                          protocol:
+                            type: string
+                            description: 'Default: all'
+                            enum:
+                              - tcp
+                              - udp
+                              - icmp
+                              - all
+                          ports:
+                            type: string
+                            description: 22, 80,443 or 8000:8100; only with tcp and
+                              udp
+                        required:
+                          - from
+                          - vlanSrc
+                          - vlanDst
+                    allowInTesting:
+                      type: boolean
+                    approvedA:
+                      type: boolean
+                    approvedB:
+                      type: boolean
+                    status:
+                      type: string
+                      description: ''
+                      enum:
+                        - active
+                        - pending
+                    description:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Link two ranges
+      description: Side a is the range of the request, side b is peerRangeID. The link
+        works once people with access to both ranges have approved it.
+      operationId: createRangeLink
+      tags:
+        - Range Links
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                peerRangeID:
+                  type: string
+                rules:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      from:
+                        type: string
+                        description: The side that opens connections
+                        enum:
+                          - a
+                          - b
+                      vlanSrc:
+                        type: string
+                        description: 2-255 or all
+                      vlanDst:
+                        type: string
+                        description: 2-255 or all
+                      protocol:
+                        type: string
+                        description: 'Default: all'
+                        enum:
+                          - tcp
+                          - udp
+                          - icmp
+                          - all
+                      ports:
+                        type: string
+                        description: 22, 80,443 or 8000:8100; only with tcp and udp
+                    required:
+                      - from
+                      - vlanSrc
+                      - vlanDst
+                allowInTesting:
+                  type: boolean
+                  description: Keep the link in testing mode
+                description:
+                  type: string
+              required:
+                - peerRangeID
+                - rules
+      responses:
+        '201':
+          description: Link two ranges
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      rangeA:
+                        type: string
+                      rangeB:
+                        type: string
+                      rangeANumber:
+                        type: integer
+                      rangeBNumber:
+                        type: integer
+                      rules:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            from:
+                              type: string
+                              description: The side that opens connections
+                              enum:
+                                - a
+                                - b
+                            vlanSrc:
+                              type: string
+                              description: 2-255 or all
+                            vlanDst:
+                              type: string
+                              description: 2-255 or all
+                            protocol:
+                              type: string
+                              description: 'Default: all'
+                              enum:
+                                - tcp
+                                - udp
+                                - icmp
+                                - all
+                            ports:
+                              type: string
+                              description: 22, 80,443 or 8000:8100; only with tcp and
+                                udp
+                          required:
+                            - from
+                            - vlanSrc
+                            - vlanDst
+                      allowInTesting:
+                        type: boolean
+                      approvedA:
+                        type: boolean
+                      approvedB:
+                        type: boolean
+                      status:
+                        type: string
+                        description: ''
+                        enum:
+                          - active
+                          - pending
+                      description:
+                        type: string
+                  apply:
+                    type: array
+                    items:
+                      type: string
+                    description: What happened to the router of each range
+        '409':
+          description: The ranges are linked already
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /links/{id}/approve:
+    post:
+      summary: Approve a link
+      description: For the side(s) the caller has access to.
+      operationId: approveRangeLink
+      tags:
+        - Range Links
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the link
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Approve a link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      rangeA:
+                        type: string
+                      rangeB:
+                        type: string
+                      rangeANumber:
+                        type: integer
+                      rangeBNumber:
+                        type: integer
+                      rules:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            from:
+                              type: string
+                              description: The side that opens connections
+                              enum:
+                                - a
+                                - b
+                            vlanSrc:
+                              type: string
+                              description: 2-255 or all
+                            vlanDst:
+                              type: string
+                              description: 2-255 or all
+                            protocol:
+                              type: string
+                              description: 'Default: all'
+                              enum:
+                                - tcp
+                                - udp
+                                - icmp
+                                - all
+                            ports:
+                              type: string
+                              description: 22, 80,443 or 8000:8100; only with tcp and
+                                udp
+                          required:
+                            - from
+                            - vlanSrc
+                            - vlanDst
+                      allowInTesting:
+                        type: boolean
+                      approvedA:
+                        type: boolean
+                      approvedB:
+                        type: boolean
+                      status:
+                        type: string
+                        description: ''
+                        enum:
+                          - active
+                          - pending
+                      description:
+                        type: string
+                  apply:
+                    type: array
+                    items:
+                      type: string
+                    description: What happened to the router of each range
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /links/{id}:
+    delete:
+      summary: Remove a link
+      description: Also from the routers.
+      operationId: deleteRangeLink
+      tags:
+        - Range Links
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the link
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Remove a link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                  apply:
+                    type: array
+                    items:
+                      type: string
+                    description: What happened to the router of each range
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /links/{id}/test:
+    post:
+      summary: Try the traffic of a link
+      description: Opens connections between running VMs of both ranges and compares
+        the results with the rules.
+      operationId: testRangeLink
+      tags:
+        - Range Links
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the link
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Try the traffic of a link
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                    to:
+                      type: string
+                    toIP:
+                      type: string
+                    protocol:
+                      type: string
+                    port:
+                      type: integer
+                    expected:
+                      type: string
+                    got:
+                      type: string
+                    ok:
+                      type: boolean
+                    note:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /links/apply:
+    post:
+      summary: Write the links of a range to its router again
+      operationId: applyRangeLinks
+      tags:
+        - Range Links
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Write the links of a range to its router again
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apply:
+                    type: array
+                    items:
+                      type: string
+                    description: What happened to the router of each range
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/connect:
+    get:
+      summary: Show how to reach the VMs of a range
+      description: Addresses, logins, SSH targets and .rdp files. Contains passwords.
+      operationId: getRangeConnect
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show how to reach the VMs of a range
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rangeID:
+                    type: string
+                  network:
+                    type: string
+                  tailnet:
+                    type: string
+                  usesKeys:
+                    type: boolean
+                  machines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        proxmoxID:
+                          type: integer
+                        ip:
+                          type: string
+                        poweredOn:
+                          type: boolean
+                        os:
+                          type: string
+                        logins:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              user:
+                                type: string
+                              password:
+                                type: string
+                        ssh:
+                          type: string
+                        rdpFile:
+                          type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Get a ticket for a remote desktop or terminal in the browser
+      description: The ticket works once, for a WebSocket.
+      operationId: openRangeConnection
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                proxmoxID:
+                  type: integer
+                kind:
+                  type: string
+                  description: ''
+                  enum:
+                    - rdp
+                    - ssh
+                user:
+                  type: string
+                  description: Needed for ssh
+                password:
+                  type: string
+                  description: 'Empty: the SSH key of the range'
+              required:
+                - proxmoxID
+                - kind
+      responses:
+        '200':
+          description: Get a ticket for a remote desktop or terminal in the browser
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/tailscale:
+    get:
+      summary: Show what the router says about Tailscale
+      operationId: getRangeTailscale
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show what the router says about Tailscale
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configured:
+                    type: boolean
+                  state:
+                    type: string
+                  hostName:
+                    type: string
+                  ips:
+                    type: array
+                    items:
+                      type: string
+                  advertisedRoutes:
+                    type: array
+                    items:
+                      type: string
+                  approvedRoutes:
+                    type: array
+                    items:
+                      type: string
+                  exitNode:
+                    type: boolean
+                  health:
+                    type: array
+                    items:
+                      type: string
+        '409':
+          description: The router is powered off
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/wireguard:
+    get:
+      summary: List the inbound WireGuard clients of a range
+      operationId: listRangeWireguard
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List the inbound WireGuard clients of a range
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: object
+                    properties:
+                      rangeID:
+                        type: string
+                      clients:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            client:
+                              type: integer
+                            address:
+                              type: string
+                            endpoint:
+                              type: string
+                            allowedIPs:
+                              type: string
+                            serverPublicKey:
+                              type: string
+        '404':
+          description: router.inbound_wireguard is not enabled or not deployed
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Get the config of an inbound WireGuard client
+      description: Contains a private key.
+      operationId: getRangeWireguardConfig
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client:
+                  type: integer
+                  description: '1 to 250. Default: 1'
+      responses:
+        '200':
+          description: Get the config of an inbound WireGuard client
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: object
+                    properties:
+                      rangeID:
+                        type: string
+                      client:
+                        type: integer
+                      wireGuardConfig:
+                        type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/machine-credentials:
+    get:
+      summary: Download the SSH key and certificates of a range
+      description: 'A ZIP file. Only for ranges with defaults.use_cert_auth: true.'
+      operationId: getMachineCredentials
+      tags:
+        - Remote Access
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Download the SSH key and certificates of a range
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole:
+    get:
+      summary: Show the state of Guacamole
+      description: Guacamole opens remote desktops and terminals in the browser.
+      operationId: getGuacamole
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show the state of Guacamole
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    description: ''
+                    enum:
+                      - absent
+                      - deploying
+                      - running
+                      - failed
+                  version:
+                    type: string
+                  error:
+                    type: string
+                  lastSync:
+                    type: string
+                  connections:
+                    type: integer
+                  settings:
+                    type: object
+                    properties:
+                      fileTransfer:
+                        type: boolean
+                      clipboard:
+                        type: boolean
+                      sharing:
+                        type: boolean
+                      recording:
+                        type: boolean
+                      recordingDays:
+                        type: integer
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole/logs:
+    get:
+      summary: Show the log of the last deployment of Guacamole (admin only)
+      operationId: getGuacamoleLogs
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show the log of the last deployment of Guacamole (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole/deploy:
+    post:
+      summary: Create, update or repair the VM of Guacamole (admin only)
+      description: Runs in the background.
+      operationId: deployGuacamole
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '202':
+          description: Create, update or repair the VM of Guacamole (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Remove Guacamole and its recordings (admin only)
+      description: Cannot be undone.
+      operationId: removeGuacamole
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Remove Guacamole and its recordings (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole/settings:
+    put:
+      summary: Change the settings of Guacamole (admin only)
+      description: Settings that are missing stay as they are.
+      operationId: putGuacamoleSettings
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileTransfer:
+                  type: boolean
+                clipboard:
+                  type: boolean
+                sharing:
+                  type: boolean
+                recording:
+                  type: boolean
+                recordingDays:
+                  type: integer
+                  description: 1 to 3650
+      responses:
+        '200':
+          description: Change the settings of Guacamole (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fileTransfer:
+                    type: boolean
+                  clipboard:
+                    type: boolean
+                  sharing:
+                    type: boolean
+                  recording:
+                    type: boolean
+                  recordingDays:
+                    type: integer
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole/sync:
+    post:
+      summary: Bring the machines and permissions in Guacamole up to date (admin only)
+      operationId: syncGuacamole
+      tags:
+        - Guacamole
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Bring the machines and permissions in Guacamole up to date (admin
+            only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connections:
+                    type: integer
+                  lastSync:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /guacamole/open:
+    post:
+      summary: Get an address that opens a machine in Guacamole
+      description: Without a machine it opens the list. The address signs in and works
+        once.
+      operationId: openGuacamole
+      tags:
+        - Guacamole
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                proxmoxID:
+                  type: integer
+                user:
+                  type: string
+                  description: 'Which login. Default: the first'
+      responses:
+        '200':
+          description: Get an address that opens a machine in Guacamole
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/plan:
+    post:
+      summary: Show what a deploy would change
+      description: Changes nothing. Compares a config with the VMs, and checks validation,
+        quotas and testing mode. A deploy would be refused when there are problems.
+      operationId: planRange
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                config:
+                  type: string
+                  description: 'A range config to look at. Default: the saved one'
+      responses:
+        '200':
+          description: Show what a deploy would change
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rangeID:
+                    type: string
+                  vms:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        action:
+                          type: string
+                          description: ''
+                          enum:
+                            - create
+                            - configure
+                            - leftover
+                        template:
+                          type: string
+                        ip:
+                          type: string
+                        cpus:
+                          type: integer
+                        ram:
+                          type: integer
+                        notes:
+                          type: array
+                          items:
+                            type: string
+                  summary:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                  problems:
+                    type: array
+                    items:
+                      type: string
+                  warnings:
+                    type: array
+                    items:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /tailnets:
+    get:
+      summary: List the tailnets the caller may use
+      description: Private networks (Headscale) that connect devices and ranges.
+      operationId: listTailnets
+      tags:
+        - Tailnets
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List the tailnets the caller may use
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    url:
+                      type: string
+                    shared:
+                      type: boolean
+                      description: All users and ranges may use it
+                    rangeIDs:
+                      type: array
+                      items:
+                        type: string
+                    services:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          protocol:
+                            type: string
+                            description: ''
+                            enum:
+                              - tcp
+                              - udp
+                          ports:
+                            type: string
+                            description: 445, 80,443 or 8000:8100
+                          allowInTesting:
+                            type: boolean
+                        required:
+                          - name
+                          - protocol
+                          - ports
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Create a tailnet (admin only)
+      operationId: createTailnet
+      tags:
+        - Tailnets
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: 2-20 lowercase letters, digits and dashes
+                shared:
+                  type: boolean
+                url:
+                  type: string
+                  description: The address devices use, if a reverse proxy is in front
+                    of it
+              required:
+                - name
+      responses:
+        '201':
+          description: Create a tailnet (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  shared:
+                    type: boolean
+                    description: All users and ranges may use it
+                  rangeIDs:
+                    type: array
+                    items:
+                      type: string
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        protocol:
+                          type: string
+                          description: ''
+                          enum:
+                            - tcp
+                            - udp
+                        ports:
+                          type: string
+                          description: 445, 80,443 or 8000:8100
+                        allowInTesting:
+                          type: boolean
+                      required:
+                        - name
+                        - protocol
+                        - ports
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /tailnets/{name}:
+    put:
+      summary: Replace the settings of a tailnet (admin only)
+      description: 'Give all of them: what is missing is reset.'
+      operationId: updateTailnet
+      tags:
+        - Tailnets
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the tailnet
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shared:
+                  type: boolean
+                rangeIDs:
+                  type: array
+                  items:
+                    type: string
+                services:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      protocol:
+                        type: string
+                        description: ''
+                        enum:
+                          - tcp
+                          - udp
+                      ports:
+                        type: string
+                        description: 445, 80,443 or 8000:8100
+                      allowInTesting:
+                        type: boolean
+                    required:
+                      - name
+                      - protocol
+                      - ports
+      responses:
+        '200':
+          description: Replace the settings of a tailnet (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  shared:
+                    type: boolean
+                    description: All users and ranges may use it
+                  rangeIDs:
+                    type: array
+                    items:
+                      type: string
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        protocol:
+                          type: string
+                          description: ''
+                          enum:
+                            - tcp
+                            - udp
+                        ports:
+                          type: string
+                          description: 445, 80,443 or 8000:8100
+                        allowInTesting:
+                          type: boolean
+                      required:
+                        - name
+                        - protocol
+                        - ports
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Delete a tailnet (admin only)
+      description: Disconnects all of its devices.
+      operationId: deleteTailnet
+      tags:
+        - Tailnets
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the tailnet
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Delete a tailnet (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /tailnets/{name}/join:
+    post:
+      summary: Get the command that adds a device
+      description: Contains a key that works once.
+      operationId: joinTailnet
+      tags:
+        - Tailnets
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the tailnet
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                service:
+                  type: string
+                  description: Join as this service (admin only) instead of as a device
+                    of the user
+      responses:
+        '200':
+          description: Get the command that adds a device
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  loginServer:
+                    type: string
+                  authKey:
+                    type: string
+                  command:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /tailnets/{name}/devices:
+    get:
+      summary: List the devices of a tailnet
+      description: The caller's own and the services; admins see all.
+      operationId: listTailnetDevices
+      tags:
+        - Tailnets
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the tailnet
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List the devices of a tailnet
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    kind:
+                      type: string
+                      description: ''
+                      enum:
+                        - user
+                        - range
+                        - service
+                    owner:
+                      type: string
+                    ips:
+                      type: array
+                      items:
+                        type: string
+                    online:
+                      type: boolean
+                    lastSeen:
+                      type: string
+                    routes:
+                      type: array
+                      items:
+                        type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /tailnets/{name}/devices/{id}:
+    delete:
+      summary: Remove a device from a tailnet
+      operationId: removeTailnetDevice
+      tags:
+        - Tailnets
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the tailnet
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the device
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Remove a device from a tailnet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /templates/isos:
+    get:
+      summary: List the ISO files templates can use
+      operationId: listISOs
+      tags:
+        - Template Management
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List the ISO files templates can use
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    size:
+                      type: integer
+                    volid:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /templates/isos/download:
+    post:
+      summary: Let Proxmox download an ISO file (admin only)
+      description: Runs in the background.
+      operationId: downloadISO
+      tags:
+        - Template Management
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                name:
+                  type: string
+                  description: 'Default: the last part of the address'
+                checksum:
+                  type: string
+                checksum_algorithm:
+                  type: string
+                  description: 'Default: sha256'
+              required:
+                - url
+      responses:
+        '200':
+          description: Let Proxmox download an ISO file (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /templates/isos/{name}:
+    put:
+      summary: Upload a part of an ISO file (admin only)
+      description: The body is the data. An offset of -1 asks how much is there already.
+      operationId: uploadISOChunk
+      tags:
+        - Template Management
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the file, such as Win11.iso
+        - name: offset
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Where the part belongs
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Upload a part of an ISO file (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  size:
+                    type: integer
+                  error:
+                    type: string
+        '409':
+          description: The offset is not where the file ends
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+    delete:
+      summary: Delete an ISO file (admin only)
+      operationId: deleteISO
+      tags:
+        - Template Management
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the file, such as Win11.iso
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Delete an ISO file (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /templates/isos/{name}/complete:
+    post:
+      summary: Finish the upload of an ISO file (admin only)
+      description: Give the checksum or the size of the whole file.
+      operationId: completeISOUpload
+      tags:
+        - Template Management
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The name of the file, such as Win11.iso
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sha256:
+                  type: string
+                size:
+                  type: integer
+      responses:
+        '200':
+          description: Finish the upload of an ISO file (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /ansible/subscription-roles:
+    get:
+      summary: List subscription roles
+      description: 'Always empty: Lanista has no paid roles.'
+      operationId: getSubscriptionRoles
+      tags:
+        - Ansible Management
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: List subscription roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Install subscription roles
+      description: 'Always fails: Lanista has no paid roles.'
+      operationId: installSubscriptionRoles
+      tags:
+        - Ansible Management
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '404':
+          description: Install subscription roles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /sdn/setup:
+    post:
+      summary: Prepare the networks of a cluster (admin only, admin API)
+      description: The SDN zone must exist already.
+      operationId: setupSDN
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: Prepare the networks of a cluster (admin only, admin API)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /user/provision-oauth2:
+    post:
+      summary: Create the account of a new user from a sign-in service (internal)
+      description: Only the main service uses this, from the server itself.
+      operationId: provisionOAuth2User
+      tags:
+        - User Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                userID:
+                  type: string
+                password:
+                  type: string
+                proxmoxUsername:
+                  type: string
+              required:
+                - name
+                - email
+                - userID
+                - password
+                - proxmoxUsername
+      responses:
+        '200':
+          description: Create the account of a new user from a sign-in service (internal)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/antisandbox:
+    get:
+      summary: Show which VMs look like real PCs
+      description: The state of every VM of the range apart from its router, and the
+        PCs that a VM can look like.
+      operationId: getAntisandbox
+      tags:
+        - Anti-Sandbox
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show which VMs look like real PCs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        proxmoxID:
+                          type: integer
+                        state:
+                          type: string
+                          description: ''
+                          enum:
+                            - 'off'
+                            - working
+                            - 'on'
+                            - error
+                        step:
+                          type: string
+                          description: What is being done now
+                        error:
+                          type: string
+                        profile:
+                          type: string
+                        remaining:
+                          type: array
+                          items:
+                            type: string
+                          description: What software in the VM can still notice
+                        notes:
+                          type: array
+                          items:
+                            type: string
+                          description: What did not work, but was not important enough
+                            to stop
+                  profiles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        description:
+                          type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      summary: Make Windows VMs look like real PCs
+      description: 'For malware analysis: gives the VMs the hardware of a PC and removes
+        the drivers and programs of a VM, at the end also the guest agent. Takes a snapshot
+        first. Runs in the background for some minutes, the VMs restart several times.
+        When it fails, the VM goes back to the snapshot.'
+      operationId: enableAntisandbox
+      tags:
+        - Anti-Sandbox
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                machines:
+                  type: array
+                  items:
+                    type: string
+                  description: Names or Proxmox IDs of VMs of the range
+                profile:
+                  type: string
+                  description: 'The PC, default: dell-optiplex'
+                owner:
+                  type: string
+                  description: 'Who Windows is registered to, default: a made-up name'
+                organization:
+                  type: string
+                dropFiles:
+                  type: boolean
+                  description: Also make documents and pictures as on a used PC
+                browserData:
+                  type: boolean
+                  description: Also fill the history and favorites of the browser
+              required:
+                - machines
+      responses:
+        '202':
+          description: Make Windows VMs look like real PCs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '400':
+          description: No such VM or profile
+        '409':
+          description: The range is busy or in testing mode, or the VM is changed already
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/antisandbox/disable:
+    post:
+      summary: Turn anti-sandbox off
+      description: 'Goes back to the snapshot from before: everything that happened
+        in the VMs since then is lost.'
+      operationId: disableAntisandbox
+      tags:
+        - Anti-Sandbox
+      parameters:
+        - name: rangeID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'The range. Default: the user''s default range.'
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                machines:
+                  type: array
+                  items:
+                    type: string
+                  description: Names or Proxmox IDs of VMs of the range
+              required:
+                - machines
+      responses:
+        '200':
+          description: Turn anti-sandbox off
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '409':
+          description: The range is busy or in testing mode, or a VM is not hidden
       security:
         - JWT: []
         - ApiKeyAuth: []

@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::http::{Answer, Ctx, fail, failed, ok};
 use crate::models::{Range, RangeVm, Table};
-use crate::{proxmox, range_config};
+use crate::{antisandbox, proxmox, range_config};
 use http::{Method, StatusCode};
 use lanista_core::proxmox::{Interface, Resource, Vm};
 use lanista_core::{DbResult, Proxmox};
@@ -75,10 +75,14 @@ pub fn update_range_vm_data(ctx: &Ctx, range: &mut Range) -> anyhow::Result<()> 
     // Without its name, no VM is the router
     let router = range_config::router_vm_name(&ctx.app, range).unwrap_or_default();
     let new: &Range = range;
+    let hidden = antisandbox::hidden_ids(&ctx.app.db, new)?;
     let vms = at_once(&resources, 16, |r| {
         let ip = address_in_range(&proxmox, r, new.range_number())
-            // The config knows it when the VM uses force_ip
-            .unwrap_or_else(|| range_config::ip_for_vm(&ctx.app, new, &r.name));
+            // The config knows it when the VM uses force_ip, or has no guest agent any more
+            .unwrap_or_else(|| {
+                let hidden = hidden.contains(&r.vmid);
+                range_config::ip_for_vm(&ctx.app, new, &r.name, hidden)
+            });
         let mut vm = RangeVm::create();
         vm.set("proxmoxID", r.vmid)
             .set("range", new.id())

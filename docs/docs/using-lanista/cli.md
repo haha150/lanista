@@ -22,6 +22,7 @@ Usage:
 
 Available Commands:
   ansible     Perform actions related to ansible roles and collections
+  antisandbox Make Windows VMs look like real PCs, for malware analysis
   apikey      Store your Lanista API key in the system keyring
   blueprint   Perform actions related to blueprints
   completion  Generate the autocompletion script for the specified shell
@@ -31,6 +32,7 @@ Available Commands:
   golden      Save a deployed range and deploy copies of it in minutes
   groups      Perform actions related to groups
   guacamole   All your machines in the browser, with one optional VM for the whole server
+  mcp         Let an AI assistant use Lanista (MCP server)
   migrate     Migration commands
   power       Control the power state of range VMs
   quotas      Perform actions related to quotas
@@ -218,6 +220,93 @@ Usage:
 Flags:
   -c, --copy   copy the role instead of moving it (keeps the source)
   -h, --help   help for scope
+```
+
+### `lanista antisandbox`
+
+```text
+Some malware does nothing when it notices that it runs in a VM. These commands give Windows VMs the
+hardware of a real PC and remove the drivers and programs of a VM, also the guest agent.
+
+Do it last, when the VMs have everything they need: deploys leave these VMs alone afterwards. Only a
+custom build of QEMU could hide everything; `lanista antisandbox status` lists what is still visible.
+
+Usage:
+  lanista antisandbox [command]
+
+Aliases:
+  antisandbox, anti-sandbox
+
+Available Commands:
+  disable     Go back to the snapshot from before (what happened in the VMs since then is lost)
+  enable      Make VMs look like real PCs (a few minutes, they restart several times)
+  profiles    List the PCs that a VM can look like
+  status      Show which VMs look like real PCs, and what is still visible
+
+Flags:
+  -h, --help   help for antisandbox
+```
+
+#### `lanista antisandbox disable`
+
+```text
+Go back to the snapshot from before (what happened in the VMs since then is lost)
+
+Usage:
+  lanista antisandbox disable [flags]
+
+Flags:
+  -h, --help          help for disable
+  -n, --name string   names or IDs of the VMs, separated by commas
+      --no-prompt     skip the confirmation prompt
+```
+
+#### `lanista antisandbox enable`
+
+```text
+Make VMs look like real PCs (a few minutes, they restart several times)
+
+Usage:
+  lanista antisandbox enable [flags]
+
+Examples:
+  lanista antisandbox enable -n JD-win11 --drop-files --browser-data
+  lanista antisandbox status --follow
+  lanista testing start
+
+Flags:
+      --browser-data                           also fill the history and favorites of Edge and Chrome
+      --drop-files                             also make documents and pictures, as on a used PC
+  -h, --help                                   help for enable
+  -n, --name string                            names or IDs of the VMs, separated by commas
+      --org string                             the organization that Windows is registered to
+      --owner string                           who Windows is registered to (default: a made-up name)
+      --profile lanista antisandbox profiles   the PC that they look like, see lanista antisandbox profiles (default "dell-optiplex")
+```
+
+#### `lanista antisandbox profiles`
+
+```text
+List the PCs that a VM can look like
+
+Usage:
+  lanista antisandbox profiles [flags]
+
+Flags:
+  -h, --help   help for profiles
+```
+
+#### `lanista antisandbox status`
+
+```text
+Show which VMs look like real PCs, and what is still visible
+
+Usage:
+  lanista antisandbox status [flags]
+
+Flags:
+  -f, --follow   wait until all VMs are finished
+  -h, --help     help for status
 ```
 
 ### `lanista apikey`
@@ -1158,6 +1247,37 @@ Usage:
 
 Flags:
   -h, --help   help for sync
+```
+
+### `lanista mcp`
+
+```text
+Runs a server for the Model Context Protocol on standard input and output. AI assistants such as
+Claude Code, Claude Desktop, Codex and Cursor start this command themselves: add it to their
+settings instead of running it by hand.
+
+The assistant gets the rights of your API key, which is read from the keyring like for every
+other command. Give it a Lanista user of its own to limit what it can reach, or --read-only so
+that it can look but not change anything. Passwords and keys of Lanista users stay hidden from
+it unless you add --allow-secrets.
+
+Usage:
+  lanista mcp [flags]
+
+Examples:
+  # Claude Code
+  claude mcp add lanista -- lanista mcp
+
+  # Codex
+  codex mcp add lanista -- lanista mcp
+
+  # Other programs: their list of MCP servers
+  {"mcpServers": {"lanista": {"command": "lanista", "args": ["mcp"]}}}
+
+Flags:
+      --allow-secrets   let the assistant read and reset the API keys, passwords and VPN keys of Lanista users
+  -h, --help            help for mcp
+      --read-only       only offer tools that change nothing
 ```
 
 ### `lanista migrate`

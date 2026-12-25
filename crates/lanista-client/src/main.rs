@@ -6,6 +6,7 @@ mod completion;
 mod editor;
 mod keyring;
 mod log;
+mod mcp;
 mod models;
 mod release;
 mod rest;

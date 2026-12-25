@@ -38,6 +38,8 @@ your first range. To update later, see [Updating](docs/docs/infrastructure-opera
   between two ranges.
 - **`range plan`:** see what a deploy would change before running it.
 - **[Golden ranges](docs/docs/using-lanista/golden-ranges.md):** save a deployed range and deploy copies of it in minutes.
+- **[Anti-sandbox](docs/docs/using-lanista/antisandbox.md):** make Windows VMs look like real PCs, for malware that hides from VMs.
+- **[AI assistants](docs/docs/using-lanista/mcp.md):** let Claude, Codex or Cursor build and run ranges for you, with `lanista mcp`.
 - **[Exercises](docs/docs/using-lanista/exercises.md):** objectives, hints and a scoreboard, with export to CTFd.
 - **[Guacamole](docs/docs/infrastructure-operations/guacamole.md):** optional; all your machines in the browser, with file transfer
   and shared sessions. One command deploys it for the whole server, and nobody needs another password.
