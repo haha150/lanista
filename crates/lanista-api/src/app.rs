@@ -17,7 +17,7 @@ pub const INSTALL_PATH: &str = "/opt/lanista";
 
 pub struct App {
     pub db: Db,
-    /// With the commit: `v0.12.0+abc1234`.
+    /// With the commit: `v1.0.0+abc1234`.
     pub version: String,
     /// The service that runs as root (`lanista-admin`), or the one everybody talks to?
     pub is_root: bool,

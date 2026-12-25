@@ -94,7 +94,7 @@ irm https://raw.githubusercontent.com/haha150/lanista/main/install.ps1 | iex
 
 # terminal-command-powershell
 lanista
-Lanista client v0.12.0
+Lanista client v1.0.0
 
 Lanista is a CLI application to control a Lanista server
 This application can manage users as well as ranges.
