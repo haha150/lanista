@@ -1,0 +1,36 @@
+---
+# lanista (PLAN.md Phase 6, F7): make sure the SSH provisioning account exists in the destination domain
+# before an additional DC is promoted. A promoted DC drops its local accounts, so afterwards only the
+# domain account (a member of BUILTIN\Administrators) can use the key in administrators_authorized_keys.
+# Included by tasks/windows/configure-additional-dc.yml with delegate_to the primary DC.
+# Inputs: lanista_windows_domain_ssh_user, lanista_windows_domain_ssh_allow_create, dc_vm_name.
+- name: Record the domain provisioning account
+  ansible.builtin.set_fact:
+    lanista_cw_key_hash: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | hash('sha256') }}"
+
+- name: Validate the domain provisioning account name
+  ansible.builtin.assert:
+    that: lanista_windows_domain_ssh_user is match('^[A-Za-z0-9._-]{1,20}$')
+    fail_msg: "Windows SSH accounts must be unqualified SAM account names, got '{{ lanista_windows_domain_ssh_user }}'."
+    quiet: true
+
+- name: Check that the primary DC is a domain controller
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Result = @{ is_dc = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4 }
+      $Ansible.Changed = $false
+  register: lanista_cw_pdc_role
+
+- name: The account must be created in the domain, not on a standalone server
+  ansible.builtin.assert:
+    that: lanista_cw_pdc_role.result.is_dc
+    fail_msg: "{{ dc_vm_name }} is not a domain controller yet; configure the primary DC first."
+    quiet: true
+
+- name: Ensure the provisioning account in the domain of {{ dc_vm_name }}
+  ansible.builtin.include_tasks: windows-ssh-account.yml
+  vars:
+    lanista_cw_account: "{{ lanista_windows_domain_ssh_user }}"
+    lanista_cw_allow_create: "{{ lanista_windows_domain_ssh_allow_create | bool }}"
+    lanista_cw_local_scope: "{{ dc_vm_name }}"
+    lanista_cw_domain_scope: "{{ dc_vm_name }}"

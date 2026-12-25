@@ -1,0 +1,52 @@
+# Rules for the Rust libraries, checked by `make lint-licenses`
+
+[graph]
+# the platforms Lanista is built for; a library only for others does not count
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "armv7-unknown-linux-musleabihf",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-gnullvm",
+    "i686-pc-windows-gnullvm",
+    "aarch64-pc-windows-gnullvm",
+]
+all-features = true
+
+[licenses]
+# All of these may be part of a program under AGPL-3.0. A new one: check that first
+# (https://www.gnu.org/licenses/license-list.html), then add it.
+allow = [
+    "AGPL-3.0-only", # Lanista itself
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0", # the list of certificate authorities in webpki-roots: data, not code
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+unused-allowed-license = "allow"
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+# TLS is rustls with ring, so that the programs are static and build for every platform with one compiler
+deny = [
+    { crate = "aws-lc-sys", reason = "TLS is rustls with ring: turn off the default features of the library that wants it" },
+    { crate = "openssl-sys", reason = "TLS is rustls with ring" },
+    { crate = "native-tls", reason = "TLS is rustls with ring" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

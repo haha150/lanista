@@ -1,0 +1,17 @@
+- name: Verify the variables of community roles, without a domain
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  tasks:
+    - name: Set what lanista.yml sets for every VM
+      ansible.builtin.set_fact:
+        lanista_dns_server: 10.2.10.254
+
+    - name: The variables of the domain are undefined, as they were
+      ansible.builtin.assert:
+        that:
+          - ludus_dns_server == '10.2.10.254'
+          - ludus_domain_fqdn is undefined
+          - ludus_dc_ip is not defined
+          - ludus_dc_hostname | default('none') == 'none'
+          - ludus_extensions is undefined

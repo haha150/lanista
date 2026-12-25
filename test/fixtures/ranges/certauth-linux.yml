@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E (Phase 6, F7): SSH-key provisioning on Linux and the router. VM a keeps nothing of the template:
+# root is the provisioning account, so the template account "debian" is removed everywhere.
+defaults:
+  use_cert_auth: true
+  cert_auth_linux_user: root
+
+lanista:
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true

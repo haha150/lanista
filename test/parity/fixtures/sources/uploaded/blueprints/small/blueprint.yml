@@ -1,0 +1,8 @@
+manifest_version: 1
+id: small
+name: Small
+description: The blueprint Small
+version: 1.2.0
+tags: [linux, parity]
+config: range-config.yml
+thumbnail_path: icon.png

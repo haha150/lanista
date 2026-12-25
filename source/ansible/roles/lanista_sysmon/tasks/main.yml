@@ -1,0 +1,57 @@
+---
+- name: Create the Sysmon directory
+  ansible.windows.win_file:
+    path: "{{ lanista_sysmon_dir }}"
+    state: directory
+
+- name: Download Sysmon
+  ansible.windows.win_get_url:
+    url: "{{ lanista_sysmon_url }}"
+    dest: "{{ lanista_sysmon_dir }}\\Sysmon.zip"
+    force: false
+
+- name: Unpack Sysmon
+  ansible.windows.win_powershell:
+    parameters:
+      Dir: "{{ lanista_sysmon_dir }}"
+    script: |
+      param([string]$Dir)
+      $ErrorActionPreference = 'Stop'
+      $exe = Join-Path $Dir 'Sysmon64.exe'
+      $Ansible.Changed = -not (Test-Path -LiteralPath $exe)
+      if ($Ansible.Changed) { Expand-Archive -LiteralPath (Join-Path $Dir 'Sysmon.zip') -DestinationPath $Dir -Force }
+      if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'Valid') {
+        Remove-Item -LiteralPath $exe
+        throw 'Sysmon64.exe has no valid Microsoft signature'
+      }
+
+- name: Write the Sysmon configuration
+  ansible.windows.win_template:
+    src: "{{ lanista_sysmon_config_file if lanista_sysmon_config_file | length > 0 else 'sysmon.xml.j2' }}"
+    dest: "{{ lanista_sysmon_dir }}\\sysmon.xml"
+  register: lanista_sysmon_config
+
+- name: Install Sysmon or load the new configuration
+  ansible.windows.win_powershell:
+    parameters:
+      Dir: "{{ lanista_sysmon_dir }}"
+      ConfigChanged: "{{ lanista_sysmon_config is changed }}"
+    script: |
+      param([string]$Dir, [bool]$ConfigChanged)
+      $exe = Join-Path $Dir 'Sysmon64.exe'
+      $config = Join-Path $Dir 'sysmon.xml'
+      $Ansible.Changed = $false
+      if (-not (Get-Service -Name Sysmon64 -ErrorAction SilentlyContinue)) {
+        $out = & $exe -accepteula -i $config 2>&1
+        $Ansible.Changed = $true
+      } elseif ($ConfigChanged) {
+        $out = & $exe -c $config 2>&1
+        $Ansible.Changed = $true
+      }
+      if ($Ansible.Changed -and $LASTEXITCODE -ne 0) { throw "Sysmon failed ($LASTEXITCODE): $out" }
+
+- name: Run Sysmon
+  ansible.windows.win_service:
+    name: Sysmon64
+    state: started
+    start_mode: auto

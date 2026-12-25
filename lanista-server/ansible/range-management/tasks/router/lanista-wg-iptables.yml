@@ -1,0 +1,67 @@
+# Lanista: idempotent management of our own iptables chains, then persist the ruleset.
+#
+# Input:
+#   lanista_wg_chains: list of {table, chain, parent, position, rules: [ "<iptables args without -A CHAIN>" ]}
+#     rules must not contain arguments with spaces (each rule is split on whitespace).
+#   lanista_wg_chains_state: present (default) | absent
+#
+# present: the chain exists, holds exactly `rules` (in order when (re)written) and is jumped to from `parent`.
+#          The chain is rewritten only when its content differs, so a second run reports no change.
+# absent:  the jump and the chain are removed.
+- name: Reconcile Lanista iptables chains ({{ lanista_wg_chains_state | default('present') }})
+  ansible.builtin.shell: |
+    set -euo pipefail
+    t={{ item.table | quote }}; c={{ item.chain | quote }}; p={{ item.parent | quote }}
+    changed=0
+    ipt() { iptables -w -t "$t" "$@"; }
+    {% if (lanista_wg_chains_state | default('present')) == 'present' %}
+    if ! ipt -S "$c" >/dev/null 2>&1; then ipt -N "$c"; changed=1; fi
+    rules=({% for r in item.rules %} {{ r | quote }}{% endfor %} )
+    have=$(ipt -S "$c" | grep -c '^-A' || true)
+    ok=1; want=0
+    for r in "${rules[@]}"; do
+      want=$((want + 1))
+      read -ra a <<< "$r"
+      ipt -C "$c" "${a[@]}" 2>/dev/null || ok=0
+    done
+    [ "$have" -eq "$want" ] || ok=0
+    if [ "$ok" -eq 0 ]; then
+      ipt -F "$c"
+      for r in "${rules[@]}"; do
+        read -ra a <<< "$r"
+        ipt -A "$c" "${a[@]}"
+      done
+      changed=1
+    fi
+    if ! ipt -C "$p" -j "$c" 2>/dev/null; then ipt -I "$p" {{ item.position | default(1) }} -j "$c"; changed=1; fi
+    {% else %}
+    while ipt -C "$p" -j "$c" 2>/dev/null; do ipt -D "$p" -j "$c"; changed=1; done
+    if ipt -S "$c" >/dev/null 2>&1; then ipt -F "$c"; ipt -X "$c"; changed=1; fi
+    {% endif %}
+    echo "changed=$changed"
+  args:
+    executable: /bin/bash
+  loop: "{{ lanista_wg_chains }}"
+  loop_control:
+    label: "{{ item.table }}/{{ item.chain }}"
+  register: lanista_wg_chains_result
+  changed_when: "'changed=1' in lanista_wg_chains_result.stdout"
+
+# Same file the stock firewall tasks write (community.general.iptables_state), restored at boot by
+# iptables-persistent. Counters and the timestamp header are ignored when comparing, so an unchanged
+# ruleset reports no change.
+- name: Persist the iptables ruleset
+  ansible.builtin.shell: |
+    set -euo pipefail
+    norm() { sed -e '/^#/d' -e 's/\[[0-9]*:[0-9]*\]/[0:0]/'; }
+    new=$(iptables-save | norm)
+    old=$( [ -f /etc/iptables/rules.v4 ] && norm < /etc/iptables/rules.v4 || true)
+    if [ "$new" != "$old" ]; then
+      mkdir -p /etc/iptables
+      printf '%s\n' "$new" > /etc/iptables/rules.v4
+      echo saved
+    fi
+  args:
+    executable: /bin/bash
+  register: lanista_wg_save
+  changed_when: "'saved' in lanista_wg_save.stdout"

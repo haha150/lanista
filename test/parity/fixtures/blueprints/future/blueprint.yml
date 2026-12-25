@@ -1,0 +1,5 @@
+manifest_version: 9
+id: future
+name: Future
+version: 1.0.0
+config: range-config.yml

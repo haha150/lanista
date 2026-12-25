@@ -1,0 +1,36 @@
+{
+  "sourceID": "community", "sourceName": "Community", "sourceType": "git",
+  "description": "Blueprints and templates that people share.",
+  "blueprints": {
+    "items": [
+      {"id": "goad", "name": "GOAD", "description": "Game of Active Directory", "version": "3.0.0", "state": "not_installed",
+       "requiredTemplates": ["win2019"], "requiredLocalRoles": ["ad_setup"], "requiredCollections": ["community.windows", "own.tools"]},
+      {"id": "elk", "name": "Elastic", "version": "1.2.0", "state": "upgrade_available", "installedVersion": "1.1.0"},
+      {"id": "mini", "name": "Mini lab", "version": "", "state": "installed"}
+    ],
+    "requiredRoles": [
+      {"name": "geerlingguy.docker", "state": "upgrade_available", "requiredBy": ["goad", "elk"],
+       "versionByBlueprint": {"goad": "7.0.0", "elk": "6.0.0"},
+       "scopes": [{"scope": "user", "version": "6.0.0", "state": "upgrade_available"}]}
+    ],
+    "requiredCollections": [
+      {"name": "https://example.com/x.git", "fqcn": "community.windows", "state": "not_installed", "requiredBy": ["goad"]}
+    ],
+    "subscriptionRoles": [
+      {"name": "paid.role", "state": "installed", "requiredBy": ["mini"]},
+      {"name": "unused.role", "state": "installed", "requiredBy": ["none"]}
+    ]
+  },
+  "templates": [
+    {"name": "win2019", "state": "not_installed", "requiredBy": ["goad"]},
+    {"name": "ubuntu", "state": "installed"}
+  ],
+  "localRoles": [
+    {"name": "ad_setup", "version": "1.0", "state": "installed", "description": "Prepares a domain",
+     "scopes": [{"scope": "global", "version": "1.6.0", "state": "installed"}, {"scope": "user", "version": "1.5.0", "state": "upgrade_available"}]}
+  ],
+  "localCollections": [
+    {"name": "own.tools", "version": "2.0.0", "state": "not_installed"},
+    {"name": "own.more", "state": "not_installed"}
+  ]
+}

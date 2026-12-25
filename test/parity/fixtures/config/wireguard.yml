@@ -1,0 +1,17 @@
+lanista:
+  - vm_name: "{{ range_id }}-a"
+    hostname: "{{ range_id }}-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+router:
+  inbound_wireguard:
+    enabled: true
+    server_cidr: 10.254.254.0/24
+    port: 51820
+    allowed_vlans:
+      - 10
+    clients: 2

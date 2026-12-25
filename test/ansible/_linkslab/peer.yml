@@ -1,0 +1,23 @@
+# Applies the shipped links script to router B (netns rb): same template, B's view of the link.
+# Input: linkslab_b_links (list), linkslab_b_testing (bool, default false)
+- name: Render router B's script
+  ansible.builtin.template:
+    src: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/templates/lanista-links.sh.j2"
+    dest: /tmp/links-b.sh
+    mode: "0755"
+  vars:
+    lanista_links: "{{ linkslab_b_links }}"
+    range_second_octet: 3
+    lanista_links_wan: w3
+  changed_when: false
+
+- name: Run it in router B's namespace with its own state files
+  ansible.builtin.shell: |
+    set -euo pipefail
+    sed -i -e 's#^TESTING_FLAG=.*#TESTING_FLAG=/tmp/b-testing#' -e 's#^ROUTES_STATE=.*#ROUTES_STATE=/tmp/b-routes#' /tmp/links-b.sh
+    rm -f /tmp/b-testing
+    {{ 'touch /tmp/b-testing' if linkslab_b_testing | default(false) else ':' }}
+    ip netns exec rb /tmp/links-b.sh --no-save
+  args:
+    executable: /bin/bash
+  changed_when: false

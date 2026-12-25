@@ -1,0 +1,7 @@
+- name: Converge - Tailscale on the router
+  hosts: localhost
+  gather_facts: true
+  vars_files: [vars.yml]
+  tasks:
+    - name: Apply the Lanista tailscale setup tasks
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-setup.yml"

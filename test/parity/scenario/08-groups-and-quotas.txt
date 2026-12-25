@@ -1,0 +1,103 @@
+# Groups: MG manages RED. Then quotas.
+admin POST /api/v2/groups {"name": "RED", "description": "The red team"}
+admin POST /api/v2/groups {"name": "BLUE"}
+admin POST /api/v2/groups {"name": "RED"}
+admin POST /api/v2/groups {"name": "bad name!"}
+admin POST /api/v2/groups {}
+admin POST /api/v2/groups not JSON
+alice POST /api/v2/groups {"name": "MINE"}
+nobody POST /api/v2/groups {"name": "MINE"}
+admin GET /api/v2/groups
+alice GET /api/v2/groups
+nobody GET /api/v2/groups
+
+admin POST /api/v2/groups/RED/users {"userIDs": ["MG", "AL"], "managers": ["MG"]}
+mgr POST /api/v2/groups/RED/users {"userIDs": ["BO", "GHOST", "AL"]}
+alice POST /api/v2/groups/RED/users {"userIDs": ["NR"]}
+admin POST /api/v2/groups/RED/users {"userIDs": []}
+admin POST /api/v2/groups/GREEN/users {"userIDs": ["AL"]}
+nobody POST /api/v2/groups/RED/users {"userIDs": ["AL"]}
+mgr GET /api/v2/groups/RED/users
+alice GET /api/v2/groups/RED/users
+nora GET /api/v2/groups/RED/users
+admin GET /api/v2/groups/GREEN/users
+nobody GET /api/v2/groups/RED/users
+mgr GET /api/v2/groups
+alice GET /api/v2/user/memberships
+
+admin POST /api/v2/groups/RED/ranges {"rangeIDs": ["ALPHA", "NOWHERE"]}
+mgr POST /api/v2/groups/RED/ranges {"rangeIDs": ["MG"]}
+admin POST /api/v2/groups/RED/ranges {"rangeIDs": ["ALPHA"]}
+alice POST /api/v2/groups/RED/ranges {"rangeIDs": ["AL"]}
+admin POST /api/v2/groups/RED/ranges {}
+admin POST /api/v2/groups/GREEN/ranges {"rangeIDs": ["ALPHA"]}
+nobody POST /api/v2/groups/RED/ranges {"rangeIDs": ["ALPHA"]}
+admin GET /api/v2/groups/RED/ranges
+mgr GET /api/v2/groups/RED/ranges
+nora GET /api/v2/groups/RED/ranges
+admin GET /api/v2/groups/GREEN/ranges
+nobody GET /api/v2/groups/RED/ranges
+bob GET /api/v2/range?rangeID=ALPHA
+bob GET /api/v2/ranges/accessible
+bob GET /api/v2/ranges/ALPHA/users
+admin DELETE /api/v2/ranges/revoke/BO/ALPHA
+
+mgr DELETE /api/v2/groups/RED/ranges {"rangeIDs": ["MG", "NOWHERE"]}
+alice DELETE /api/v2/groups/RED/ranges {"rangeIDs": ["ALPHA"]}
+admin DELETE /api/v2/groups/GREEN/ranges {"rangeIDs": ["ALPHA"]}
+admin DELETE /api/v2/groups/RED/ranges {}
+nobody DELETE /api/v2/groups/RED/ranges {"rangeIDs": ["ALPHA"]}
+mgr DELETE /api/v2/groups/RED/users {"userIDs": ["BO", "GHOST", "NR"]}
+alice DELETE /api/v2/groups/RED/users {"userIDs": ["MG"]}
+admin DELETE /api/v2/groups/GREEN/users {"userIDs": ["AL"]}
+admin DELETE /api/v2/groups/RED/users {}
+nobody DELETE /api/v2/groups/RED/users {"userIDs": ["AL"]}
+bob GET /api/v2/range?rangeID=ALPHA
+pve fail {"method": "PUT", "path": "^/access/users/", "code": 500, "message": "no such group", "times": 1}
+admin POST /api/v2/groups/BLUE/users {"userIDs": ["BO"]}
+pve fail-none
+admin GET /api/v2/groups/BLUE/users
+
+# quotas
+alice GET /api/v2/user/quotas
+admin GET /api/v2/user/quotas?userID=AL
+nobody GET /api/v2/user/quotas
+admin GET /api/v2/user/quotas/all
+alice GET /api/v2/user/quotas/all
+nobody GET /api/v2/user/quotas/all
+admin GET /api/v2/user/quotas/defaults
+alice GET /api/v2/user/quotas/defaults
+nobody GET /api/v2/user/quotas/defaults
+admin PUT /api/v2/user/quotas {"userIDs": ["AL"], "quotaRAM": 4, "quotaCPU": 3, "quotaVMs": 3, "quotaRanges": 4}
+admin PUT /api/v2/user/quotas {"userIDs": ["BO", "GHOST"], "quotaVMs": 1}
+admin PUT /api/v2/user/quotas {"userIDs": ["AL"], "quotaRAM": -1}
+admin PUT /api/v2/user/quotas {"userIDs": []}
+admin PUT /api/v2/user/quotas {"userIDs": ["AL"]}
+admin PUT /api/v2/user/quotas not JSON
+alice PUT /api/v2/user/quotas {"userIDs": ["AL"], "quotaRAM": 400}
+nobody PUT /api/v2/user/quotas {"userIDs": ["AL"], "quotaRAM": 400}
+alice GET /api/v2/user/quotas
+admin GET /api/v2/groups/quotas
+alice GET /api/v2/groups/quotas
+nobody GET /api/v2/groups/quotas
+admin PUT /api/v2/groups/quotas {"groupNames": ["RED"], "defaultQuotaRAM": 8, "defaultQuotaCPU": 8, "defaultQuotaVMs": 8, "defaultQuotaRanges": 2}
+admin PUT /api/v2/groups/quotas {"groupNames": ["GREEN"], "defaultQuotaRAM": 8}
+admin PUT /api/v2/groups/quotas {"groupNames": []}
+alice PUT /api/v2/groups/quotas {"groupNames": ["RED"], "defaultQuotaRAM": 800}
+nobody PUT /api/v2/groups/quotas {"groupNames": ["RED"], "defaultQuotaRAM": 800}
+admin GET /api/v2/groups/quotas
+mgr GET /api/v2/user/quotas
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/bigger.yml
+alice POST /api/v2/range/plan?rangeID=ALPHA {}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+mgr POST /api/v2/ranges/create {"rangeID": "MGTWO", "name": "Second"}
+mgr POST /api/v2/ranges/create {"rangeID": "MGTHREE", "name": "Third"}
+admin PUT /api/v2/user/quotas {"userIDs": ["AL", "BO"], "quotaRAM": 0, "quotaCPU": 0, "quotaVMs": 0, "quotaRanges": 0}
+
+admin DELETE /api/v2/groups/BLUE
+admin DELETE /api/v2/groups/BLUE
+alice DELETE /api/v2/groups/RED
+nobody DELETE /api/v2/groups/RED
+admin GET /api/v2/groups

@@ -1,0 +1,47 @@
+- name: Initialize an empty list for our vmids
+  ansible.builtin.set_fact:
+    vm_names_to_change: []
+    vmids_to_change: []
+
+- name: Append hostnames to list
+  ansible.builtin.set_fact:
+    vm_names_to_change: "{{ vm_names_to_change + [item] }}"
+  loop: "{{ groups[vm_group_to_change] }}"
+
+- name: Get a JSON blob of vmids and vm names
+  ansible.builtin.include_tasks: api-get.yml
+  vars:
+    api_path: /cluster/resources?type=vm
+    # Proxmox leaves out the name of a VM until its statistics are updated; such a VM would be skipped below
+    api_filter: 'if any(.data[]; .type == "qemu" and .name == null) then empty else . end'
+    api_wait: true
+
+- name: Keep the answer
+  ansible.builtin.set_fact:
+    all_vms: "{{ api_result.stdout | from_json }}"
+
+- name: Parse vmids from JSON and append to list
+  ansible.builtin.set_fact:
+    vmids_to_change: "{{ vmids_to_change + all_vms | json_query(query_string) }}"
+  loop: "{{ vm_names_to_change }}"
+  vars:
+    query_string: "data[?name=='{{ item }}' && pool=='{{ vm_group_to_change }}'].vmid"
+
+- name: Configure VM state
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    node: "{{ vm_target_nodes[vm_name] | default(range_default_target_node) | default(node_name) }}"
+    state: "{{ new_vm_state }}"
+    vmid: "{{ item }}"
+    force: "{{ true if new_vm_state == 'stopped' or new_vm_state == 'absent' else omit }}"
+    timeout: "{{ 120 if new_vm_state != 'stopped' else 30 }}"
+  with_items:
+    - "{{ vmids_to_change }}"
+  # Sometimes the proxmox module fails changing vm state and reports errors
+  retries: 3
+  delay: 5
+  timeout: "{{ 240 if new_vm_state != 'stopped' else 60 }}"

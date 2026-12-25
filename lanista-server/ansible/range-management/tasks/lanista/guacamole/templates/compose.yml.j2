@@ -1,0 +1,46 @@
+# Written by Lanista. All containers use the VM's network; its firewall (/etc/nftables.conf) decides who gets in.
+name: guacamole
+services:
+  postgres:
+    image: {{ guacamole_images.postgres }}
+    restart: always
+    network_mode: host
+    command: [postgres, -c, listen_addresses=127.0.0.1]
+    env_file: postgres.env
+    environment:
+      POSTGRES_USER: guacamole
+      POSTGRES_DB: guacamole
+      POSTGRES_INITDB_ARGS: --auth-local=trust --auth-host=scram-sha-256
+    volumes:
+      - /var/lib/guacamole/db:/var/lib/postgresql/data
+
+  guacd:
+    image: {{ guacamole_images.guacd }}
+    restart: always
+    network_mode: host
+    command: [-b, 127.0.0.1] # the image puts "-b 0.0.0.0" before it; the last one counts
+    volumes:
+      - /var/lib/guacamole/recordings:/var/lib/guacamole/recordings
+      - /var/lib/guacamole/drive:/var/lib/guacamole/drive
+
+  web:
+    image: {{ guacamole_images.web }}
+    restart: always
+    network_mode: host
+    env_file: web.env
+    environment:
+      GUACD_HOSTNAME: 127.0.0.1
+      GUACD_PORT: "4822"
+      HTTP_AUTH_ENABLED: "true"
+      POSTGRESQL_ENABLED: "true"
+      POSTGRESQL_HOSTNAME: 127.0.0.1
+      POSTGRESQL_DATABASE: guacamole
+      POSTGRESQL_USERNAME: guacamole
+      POSTGRESQL_DEFAULT_MAX_CONNECTIONS_PER_USER: "0" # the default 1 stops a user from opening a machine in two tabs
+      RECORDING_ENABLED: "true"
+      RECORDING_SEARCH_PATH: /var/lib/guacamole/recordings
+      BAN_ENABLED: "false" # all users come from Lanista's address: a few bad logins would lock out everybody
+      REMOTE_IP_VALVE_ENABLED: "true" # the user's address from Lanista's X-Forwarded-For
+      REMOTE_IP_VALVE_INTERNAL_PROXIES: '192\.0\.2\.254'
+    volumes:
+      - /var/lib/guacamole/recordings:/var/lib/guacamole/recordings:ro

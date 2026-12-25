@@ -1,0 +1,15 @@
+title: Two objectives
+description: Find both
+objectives:
+  - id: first
+    title: First flag
+    points: 100
+    answers: ["FLAG{one}"]
+    hints:
+      - {text: "Count to one", cost: 10}
+      - {text: "It is one", cost: 20}
+  - id: second
+    title: A password
+    points: 300
+    answers: ["Summer2026!"]
+    case_sensitive: true

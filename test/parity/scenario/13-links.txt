@@ -1,0 +1,24 @@
+# One rule between two users' default ranges. Only the peer can complete approval.
+alice GET /api/v2/links?rangeID=AL
+nobody GET /api/v2/links
+alice POST /api/v2/links?rangeID=AL {"peerRangeID":"BO","rules":[]}
+alice POST /api/v2/links?rangeID=AL {"peerRangeID":"AL","rules":[{"from":"a"}]}
+alice POST /api/v2/links?rangeID=AL {"peerRangeID":"NOWHERE","rules":[{"from":"a"}]}
+nobody POST /api/v2/links {}
+alice POST /api/v2/links?rangeID=AL {"peerRangeID":"BO","rules":[{"from":"a","vlanSrc":"10","vlanDst":"20","protocol":"tcp","ports":"443"}]}
+  save peer = link.id
+bob GET /api/v2/links?rangeID=BO
+mgr POST /api/v2/links/${peer}/approve?rangeID=MG
+bob POST /api/v2/links/missing/approve?rangeID=BO
+bob POST /api/v2/links/${peer}/approve?rangeID=BO
+alice GET /api/v2/links?rangeID=AL
+alice POST /api/v2/links/apply?rangeID=AL
+alice POST /api/v2/links/apply?rangeID=NOWHERE
+nobody POST /api/v2/links/apply
+alice POST /api/v2/links/${peer}/test?rangeID=AL
+alice POST /api/v2/links/missing/test?rangeID=AL
+nobody POST /api/v2/links/${peer}/test
+mgr DELETE /api/v2/links/${peer}?rangeID=MG
+alice DELETE /api/v2/links/${peer}?rangeID=AL
+alice DELETE /api/v2/links/${peer}?rangeID=AL
+bob GET /api/v2/links?rangeID=BO

@@ -1,0 +1,103 @@
+- name: Delete previous RDP files and archive
+  ansible.builtin.file:
+    state: absent
+    path: "{{ item }}"
+  loop:
+    - "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/"
+    - "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp.zip"
+  ignore_errors: true
+
+- name: Create rdp directory for this range
+  ansible.builtin.file:
+    path: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp"
+    state: directory
+    mode: '0770'
+
+- name: Create RDP files for each Windows host for domainuser
+  ansible.builtin.template:
+    src: RDP.j2
+    dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/{{ item }}-domainuser.rdp"
+  with_inventory_hostnames:
+    - all
+  when:
+    - hostvars[item]['proxmox_os_id'] is defined
+    - hostvars[item]['proxmox_os_id'] == "windows"
+    - (lanista | selectattr('vm_name', 'match', item))[0].domain is defined
+  vars:
+    rdp_host: "{{ hostvars[item]['ansible_host'] }}"
+    rdp_domain: >-
+      {{
+        (lanista | selectattr('vm_name', 'match', item))[0].domain.fqdn.split('.')[0]
+        if (lanista | selectattr('vm_name', 'match', item))[0].domain is defined
+        else ''
+      }}
+    rdp_username: "{{ defaults.ad_domain_user }}"
+
+- name: Create RDP files for each Windows host for autologon_user
+  ansible.builtin.template:
+    src: RDP.j2
+    dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/{{ item }}-{{ rdp_username }}.rdp"
+  with_inventory_hostnames:
+    - all
+  when:
+    - hostvars[item]['proxmox_os_id'] is defined
+    - hostvars[item]['proxmox_os_id'] == "windows"
+    - (lanista | selectattr('vm_name', 'match', item))[0].windows.autologon_user is defined
+  vars:
+    rdp_host: "{{ hostvars[item]['ansible_host'] }}"
+    rdp_domain: >-
+      {{
+        (lanista | selectattr('vm_name', 'match', item))[0].domain.fqdn.split('.')[0]
+        if (lanista | selectattr('vm_name', 'match', item))[0].domain is defined
+        else ''
+      }}
+    rdp_username: "{{ (lanista | selectattr('vm_name', 'match', item))[0].windows.autologon_user | default('') }}"
+
+- name: Create RDP files for each Windows host for domainadmin
+  ansible.builtin.template:
+    src: RDP.j2
+    dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/{{ item }}-domainadmin.rdp"
+  with_inventory_hostnames:
+    - all
+  when:
+    - hostvars[item]['proxmox_os_id'] is defined
+    - hostvars[item]['proxmox_os_id'] == "windows"
+    - (lanista | selectattr('vm_name', 'match', item))[0].domain is defined
+  vars:
+    rdp_host: "{{ hostvars[item]['ansible_host'] }}"
+    rdp_domain: >-
+      {{
+        (lanista | selectattr('vm_name', 'match', item))[0].domain.fqdn.split('.')[0]
+        if (lanista | selectattr('vm_name', 'match', item))[0].domain is defined
+        else ''
+      }}
+    rdp_username: "{{ defaults.ad_domain_admin }}"
+
+- name: Create RDP files for each Windows host for localuser
+  ansible.builtin.template:
+    src: RDP.j2
+    dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/{{ item }}-localuser.rdp"
+  with_inventory_hostnames:
+    - all
+  when:
+    - hostvars[item]['proxmox_os_id'] is defined
+    - hostvars[item]['proxmox_os_id'] == "windows"
+    - not defaults.use_cert_auth | default(false)
+  vars:
+    rdp_host: "{{ hostvars[item]['ansible_host'] }}"
+    rdp_domain: "{{ item }}"
+    rdp_username: localuser
+
+- name: Find RDP files to zip
+  ansible.builtin.find:
+    paths: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp"
+    patterns: "*.rdp"
+  register: rdp_files_found
+
+- name: Zip up the RDP files
+  community.general.archive:
+    format: zip
+    path:
+      - "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp/*"
+    dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/rdp.zip"
+  when: rdp_files_found.files | length > 0

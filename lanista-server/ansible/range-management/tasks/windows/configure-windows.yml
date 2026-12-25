@@ -1,0 +1,236 @@
+- name: Check if files have been copied
+  ansible.windows.win_stat:
+    path: C:\lanista\scripts
+  register: file_check
+
+- name: Create C:\lanista directory
+  ansible.windows.win_file:
+    path: C:\lanista
+    state: directory
+  when: not file_check.stat.exists
+
+- name: Copy windows scripts to host
+  ansible.windows.win_copy:
+    src: windows/scripts/
+    dest: C:\lanista\scripts
+  when: not file_check.stat.exists
+
+- name: Copy windows resources to host
+  ansible.windows.win_copy:
+    src: windows/background/
+    dest: C:\lanista\background
+  when: not file_check.stat.exists
+
+- name: Eject any isos
+  ansible.windows.win_powershell:
+    script: |
+      $sh = New-Object -ComObject "Shell.Application"
+      $sh.Namespace(17).Items() | Where-Object { $_.Type -eq "CD Drive" } | foreach { $_.InvokeVerb("Eject") }
+
+# See https://github.com/PowerShell/PowerShell/issues/2138 for more info
+- name: Disable the Invoke-WebRequest download progress bar globally for speed improvements
+  ansible.windows.win_powershell:
+    script: |
+      New-Item -Path $ProfilePath | Out-Null
+      If (!(Get-Content $Profilepath| % { $_ -match "SilentlyContinue" } )) {
+        Add-Content -Path $ProfilePath -Value "$ProgressPreference = 'SilentlyContinue'"
+      }
+
+# https://support.microsoft.com/en-gb/help/929852/guidance-for-configuring-ipv6-in-windows-for-advanced-users
+# - name: Disable IPv6 for all interfaces
+#   ansible.windows.win_powershell:
+#     script: |
+#       Get-NetAdapterBinding -ComponentID ms_tcpip6 | ForEach-Object {Disable-NetAdapterBinding -Name $_.Name -ComponentID ms_tcpip6}
+#       reg add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters" /v DisabledComponents /t REG_DWORD /d 255 /f
+
+- name: Check if machine is domain joined
+  ansible.windows.win_shell: |
+    (Get-WmiObject -Class Win32_ComputerSystem).PartOfDomain
+  register: domain_check
+  when: primary_dns_server is defined
+
+- name: Set DNS skip_dns_change fact
+  ansible.builtin.set_fact:
+    skip_dns_change: "{{ domain_check.stdout | trim == 'True' }}"
+  when: primary_dns_server is defined
+
+- name: Debug DNS server
+  ansible.builtin.debug:
+    var: primary_dns_server
+
+- name: Debug secondary DNS server
+  ansible.builtin.debug:
+    var: secondary_dns_server
+
+# We only set the DNS server is not domain joined as things like GOAD set up domains outside of Lanista
+- name: Set DNS if not domain joined
+  ansible.windows.win_dns_client:
+    adapter_names: '*'
+    dns_servers: "{{ [primary_dns_server] + ([secondary_dns_server | default(omit)] | reject('equalto', omit) | list) }}"
+  when:
+    - primary_dns_server is defined
+    - not skip_dns_change
+
+- name: Get bginfo.exe if needed
+  run_once: true
+  block:
+    - name: "Create {{ lanista_install_path }}/resources/windows directory if it doesn't exist"
+      ansible.builtin.file:
+        path: "{{ lanista_install_path }}/resources/windows"
+        state: directory
+        recurse: true
+      delegate_to: localhost
+
+    - name: Check if bginfo.exe exists
+      ansible.builtin.stat:
+        path: "{{ lanista_install_path }}/resources/windows/bginfo.exe"
+      delegate_to: localhost
+      register: bginfo_exists
+
+    - name: Download bginfo.exe
+      ansible.builtin.get_url:
+        url: https://live.sysinternals.com/bginfo.exe
+        dest: "{{ lanista_install_path }}/resources/windows/bginfo.exe"
+      delegate_to: localhost
+      when: not bginfo_exists.stat.exists
+
+- name: Check if bginfo.exe exists
+  ansible.windows.win_stat:
+    path: C:\lanista\background\bginfo.exe
+  register: bginfo_stat
+
+- name: Create C:\lanista\background directory
+  ansible.windows.win_file:
+    path: C:\lanista\background
+    state: directory
+    recursive: true
+  when: not bginfo_stat.stat.exists
+
+- name: Copy bginfo.exe to windows host
+  ansible.windows.win_copy:
+    src: "{{ lanista_install_path }}/resources/windows/bginfo.exe"
+    dest: C:\lanista\background\bginfo.exe
+  when: not bginfo_stat.stat.exists
+
+- name: Check Run key for background script
+  ansible.windows.win_reg_stat:
+    path: HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+    name: bginfo
+  register: bginfo_run_key_stat
+
+- name: Install bginfo Run key (if key does not exist)
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+    name: bginfo
+    data: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy Bypass -NonInteractive -File "C:\lanista\background\set-bg.ps1"'
+    state: present
+  when: not bginfo_run_key_stat.exists and defaults.enable_dynamic_wallpaper | default(true)
+
+- name: Set desktop wallpaper settings (if key does not exist)
+  ansible.windows.win_regedit:
+    path: HKCU:\Control Panel\Desktop
+    name: TileWallpaper
+    data: '0'
+    state: present
+  when: not bginfo_run_key_stat.exists and defaults.enable_dynamic_wallpaper | default(true)
+
+- name: Set desktop wallpaper style (if key does not exist)
+  ansible.windows.win_regedit:
+    path: HKCU:\Control Panel\Desktop
+    name: WallpaperStyle
+    data: '10'
+    state: present
+  when: not bginfo_run_key_stat.exists and defaults.enable_dynamic_wallpaper | default(true)
+
+# Now that we have GPO for this, we shouldn't do this by default
+# - name: Disable Telemetry
+#   ansible.windows.win_shell: ".\\disable-telemetry.ps1"
+#   args:
+#     chdir: 'c:\lanista\scripts'
+#   register: disable_telemetry
+
+- name: Create Microsoft Edge Policies registry key
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Microsoft\Edge
+    state: present
+
+- name: Disable Microsoft Edge First Run window
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Microsoft\Edge
+    name: HideFirstRunExperience
+    data: 1
+    type: dword
+    state: present
+
+# Disable Chrome first run popup
+- name: Create Google Chrome Policies registry key
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    state: present
+
+- name: Disable Chrome promotional tabs
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PromotionalTabsEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Disable Chrome promotions
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PromotionsEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Disable Chrome Privacy Sandbox prompt
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PrivacySandboxPromptEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Disable Chrome Privacy Sandbox ad measurement
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PrivacySandboxAdMeasurementEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Disable Chrome Privacy Sandbox ad topics
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PrivacySandboxAdTopicsEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Disable Chrome Privacy Sandbox site enabled ads
+  ansible.windows.win_regedit:
+    path: HKLM:\SOFTWARE\Policies\Google\Chrome
+    name: PrivacySandboxSiteEnabledAdsEnabled
+    data: 0
+    type: dword
+    state: present
+
+- name: Gather BUILTIN\Users group name by SID (multilingual)
+  ansible.windows.win_shell: |
+    (Get-WmiObject win32_group -Filter "SID='S-1-5-32-545'").Name
+  register: builtin_users_group_name_command
+
+- name: Set the BUILTIN\Users group name
+  ansible.builtin.set_fact:
+    builtin_users_group_name: "{{ builtin_users_group_name_command.stdout | trim }}"
+
+- name: Ensure BUILTIN\Users can read and execute C:\lanista
+  ansible.windows.win_acl:
+    path: C:\lanista
+    user: "{{ builtin_users_group_name }}"
+    rights: ReadAndExecute
+    type: allow
+    inherit: ContainerInherit,ObjectInherit
+    propagation: None
+    state: present

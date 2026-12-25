@@ -1,0 +1,174 @@
+- name: Set dns server
+  ansible.windows.win_dns_client:
+    adapter_names: '*'
+    dns_servers:
+      - "{{ dc_ip }}"
+
+
+# A freshly promoted DC answers ADWS locally before its DNS Server service has loaded the
+# zone and Netlogon has registered the SRV records, and before it serves LDAP to remote
+# subnets. Joining through that window fails with "The specified domain either does not
+# exist or could not be contacted". Probe the client-side discovery path (SRV lookup
+# against the DC, then LDAP reachability) until it works.
+- name: Wait for the DC to answer SRV queries and LDAP from this host
+  ansible.windows.win_shell: |
+    Resolve-DnsName -Name "_ldap._tcp.{{ netbios_name }}.{{ fqdn_tail }}" -Type SRV -DnsOnly -Server "{{ dc_ip }}" -ErrorAction Stop | Out-Null
+    if (-not (Test-NetConnection -ComputerName "{{ dc_ip }}" -RemotePort 389 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+      throw "TCP 389 to DC {{ dc_ip }} failed"
+    }
+  register: dc_ready
+  until: dc_ready is succeeded
+  retries: 20
+  delay: 15
+  changed_when: false
+
+
+- name: Join the domain
+  microsoft.ad.membership:
+    dns_domain_name: "{{ netbios_name }}.{{ fqdn_tail }}"
+    domain_admin_user: "{{ netbios_name }}.{{ fqdn_tail }}\\{{ domain_admin }}"
+    domain_admin_password: "{{ domain_admin_password }}"
+    domain_ou_path: "ou={{ ou_name }},DC={{ netbios_name }},DC={{ fqdn_tail.split('.') | join(',DC=') }}"
+    state: domain
+  register: domain_joined
+  until: domain_joined is succeeded
+  retries: 10
+  delay: 30
+
+- name: Set autologin entries
+  ansible.builtin.include_tasks: tasks/windows/configure-autologon.yml
+
+- name: Reboot after domain join
+  ansible.windows.win_reboot:
+  when: domain_joined.reboot_required
+
+- name: Sync time with the DC
+  block:
+    - name: Sync time with the DC
+      ansible.windows.win_shell: "w32tm /resync"
+      register: time_sync_command
+  rescue:
+    - name: Start Windows Time service
+      ansible.windows.win_service:
+        name: w32time
+        state: started
+      when: "'The service has not been started' in (time_sync_command.stdout | default(''))"
+
+    - name: Retry syncing time with the DC
+      ansible.windows.win_shell: "w32tm /resync"
+      when: "'The service has not been started' in (time_sync_command.stdout | default(''))"
+
+    - name: Fail time sync for unhandled errors
+      ansible.builtin.fail:
+        msg: "{{ time_sync_command.stderr | default(time_sync_command.stdout) }}"
+      when: "'The service has not been started' not in (time_sync_command.stdout | default(''))"
+
+# A successful join/reboot does not guarantee that AD and SYSVOL have converged.
+# Require policy application to succeed; persistent failures still stop deployment.
+- name: Update group policy
+  ansible.windows.win_shell: "gpupdate /force"
+  register: group_policy_update
+  until: group_policy_update is succeeded
+  retries: 20
+  delay: 15
+
+- name: Gather Remote Desktop Users group name (multilingual)
+  ansible.windows.win_shell: |
+    (Get-WmiObject win32_group -Filter "SID='S-1-5-32-555'").Name
+  register: rdp_users_group_name_command
+
+- name: Set the Remote Desktop Users group name
+  ansible.builtin.set_fact:
+    rdp_users_group_name: "{{ rdp_users_group_name_command.stdout | trim }}"
+
+# Well known SIDs
+# https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-identifiers
+#
+#   Domain Users: {{ domain_sid }}-513
+
+# This is a bit wild but since we don't have Get-ADDomain on clients, we can get the SID of the krbtgt account then just take the first part of the SID
+- name: Get the domain SID for this domain (modern PowerShell)
+  ansible.windows.win_shell: |
+    [System.Security.Principal.NTAccount]::new((Get-WmiObject Win32_ComputerSystem).Domain, "krbtgt").Translate([System.Security.Principal.SecurityIdentifier]).Value
+  register: domain_sid_command
+  ignore_errors: true
+
+- name: Get the domain SID for this domain (PowerShell <5.0 fallback)
+  ansible.windows.win_shell: |
+    (New-Object System.Security.Principal.NTAccount -ArgumentList (Get-WmiObject Win32_ComputerSystem).Domain, "krbtgt").Translate([System.Security.Principal.SecurityIdentifier]).Value
+  register: domain_sid_command_fallback
+  when: domain_sid_command is failed
+
+- name: Set the domain SID
+  ansible.builtin.set_fact:
+    domain_sid: >-
+      {{ (domain_sid_command.stdout | default('') | trim | regex_replace('-502', '')) if (domain_sid_command is not failed) else (domain_sid_command_fallback.stdout | default('') | trim | regex_replace('-502', '')) }}
+
+# Ansible is fun sometimes.
+- name: Set a backslash
+  ansible.builtin.set_fact:
+    backslash: '\'
+
+# WMI can return no domain group without failing, including on routed members.
+# Translate the SID directly to retain localized names without WMI enumeration.
+- name: Gather Domain Users group name by SID (multilingual)
+  ansible.windows.win_shell: |
+    ([System.Security.Principal.SecurityIdentifier]'{{ domain_sid }}-513').Translate([System.Security.Principal.NTAccount]).Value.Split([char]92)[-1]
+  register: domain_users_group_name_command_autologon
+  # Treat empty output as a lookup failure, not an invalid DOMAIN\ membership.
+  failed_when: >-
+    domain_users_group_name_command_autologon is failed or
+    (domain_users_group_name_command_autologon.stdout | default('') | trim | length == 0)
+  # We must run as the domain/autologon to get the domain group info. Assumes the autologon user is a domain user.
+  vars:
+    ansible_become: true
+    ansible_become_method: runas
+    ansible_become_user: '{{ autologon_user if backslash in autologon_user else netbios_name + backslash + autologon_user }}'
+    ansible_become_password: '{{ autologon_password }}'
+    ansible_become_flags: "logon_type=interactive logon_flags=with_profile"
+  ignore_errors: true
+
+- name: Gather Domain Users group name as domain admin if the autologon lookup failed (possibly not created in the domain yet)
+  ansible.windows.win_shell: |
+    ([System.Security.Principal.SecurityIdentifier]'{{ domain_sid }}-513').Translate([System.Security.Principal.NTAccount]).Value.Split([char]92)[-1]
+  register: domain_users_group_name_command_domain_admin
+  failed_when: >-
+    domain_users_group_name_command_domain_admin is failed or
+    (domain_users_group_name_command_domain_admin.stdout | default('') | trim | length == 0)
+  when: domain_users_group_name_command_autologon is failed
+  vars:
+    ansible_become: true
+    ansible_become_method: runas
+    ansible_become_user: '{{ netbios_name }}\{{ domain_admin }}'
+    ansible_become_password: '{{ domain_admin_password }}'
+    ansible_become_flags: "logon_type=interactive logon_flags=with_profile"
+
+- name: Set the Domain Users group name from autologon
+  ansible.builtin.set_fact:
+    domain_users_group_name: "{{ domain_users_group_name_command_autologon.stdout | trim }}"
+  when: domain_users_group_name_command_autologon is not failed
+
+- name: Set the Domain Users group name from DA
+  ansible.builtin.set_fact:
+    domain_users_group_name: "{{ domain_users_group_name_command_domain_admin.stdout | trim }}"
+  when: domain_users_group_name_command_domain_admin is not skipped
+
+# "The users have to be part of the RDusers group locally on the server you want to login via RDP, not only in the AD."
+# https://serverfault.com/questions/265531/members-of-remote-desktop-users-group-cannot-login
+- name: Allow any domain users to RDP by adding the domain group to the  RDUsers group
+  ansible.windows.win_group_membership:
+    name: "{{ rdp_users_group_name }}"           # Remote Desktop Users
+    members:
+      - "{{ netbios_name }}\\{{ domain_users_group_name }}"
+    state: present
+
+- name: Set DNS search domain to include domain
+  ansible.windows.win_powershell:
+    script: |
+      Set-DnsClientGlobalSetting -SuffixSearchList @("{{ netbios_name }}.{{ fqdn_tail }}","home.arpa")
+
+- name: Reboot after domain join (again) to apply group policy (if GPOs are enabled)
+  ansible.windows.win_reboot:
+  when:
+    - domain_joined.reboot_required
+    - (lanista | selectattr('vm_name', 'match', dc_vm_name))[0].windows.gpos | default([]) | length > 0

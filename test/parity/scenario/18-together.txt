@@ -1,0 +1,42 @@
+# Requests at the same time: every user and every range must get its own number.
+parallel
+  admin POST /api/v2/user {"name": "Together Ann", "userID": "TANN", "email": "ann@parity.example", "password": "together-ann"}
+  admin POST /api/v2/user {"name": "Together Ben", "userID": "TBEN", "email": "ben@parity.example", "password": "together-ben"}
+  admin2 POST /api/v2/user {"name": "Together Cat", "userID": "TCAT", "email": "cat@parity.example", "password": "together-cat"}
+  alice POST /api/v2/ranges/create {"rangeID": "TONE", "name": "Together one"}
+  bob POST /api/v2/ranges/create {"rangeID": "TTWO", "name": "Together two"}
+  alice GET /api/v2/range/all
+wait
+sql_check SELECT count(*) = count(DISTINCT userNumber) FROM users
+sql_check SELECT count(*) = count(DISTINCT rangeNumber) FROM ranges
+sql_check SELECT group_concat(rangeID) FROM (SELECT rangeID FROM ranges WHERE rangeID LIKE 'T%' ORDER BY rangeID)
+
+# The same name twice at once: one of them must lose.
+parallel
+  alice POST /api/v2/ranges/create {"rangeID": "TSAME", "name": "Same"}
+  alice POST /api/v2/ranges/create {"rangeID": "TSAME", "name": "Same"}
+wait
+sql_check SELECT count(*) FROM ranges WHERE rangeID = 'TSAME'
+parallel
+  alice GET /api/v2/range
+  alice GET /api/v2/range?rangeID=ALPHA
+  bob GET /api/v2/range
+  mgr GET /api/v2/groups
+  admin GET /api/v2/user/all
+  admin GET /api/v2/range/all
+  nora GET /api/v2/templates
+
+# The numbers above depend on who came first, so nothing of it stays.
+admin DELETE /api/v2/user/TANN?deleteRange=true
+  racy
+admin DELETE /api/v2/user/TBEN?deleteRange=true
+  racy
+admin DELETE /api/v2/user/TCAT?deleteRange=true
+  racy
+admin DELETE /api/v2/range?rangeID=TONE
+  racy
+admin DELETE /api/v2/range?rangeID=TTWO
+  racy
+admin DELETE /api/v2/range?rangeID=TSAME
+  racy
+wait

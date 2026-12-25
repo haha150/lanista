@@ -1,0 +1,45 @@
+# L2: outbound and inbound WireGuard together on one router, in lanista.yml order (outbound play, then inbound play).
+# The interaction that matters: replies from an outbound-routed VLAN to inbound clients must not enter the tunnel.
+- name: Converge outbound + inbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../_wglab/vars.yml
+  vars:
+    lanista_inbound_wg_endpoint: 192.0.2.102:51820
+    router:
+      outbound_wireguard_vlans: [10, 20]
+      outbound_wireguard_config: |-
+        [Interface]
+        PrivateKey = {{ lookup('ansible.builtin.file', '/tmp/wglab/router.key') }}
+        Address = 10.99.0.2/32
+
+        [Peer]
+        PublicKey = {{ lookup('ansible.builtin.file', '/tmp/wglab/peer.pub') }}
+        AllowedIPs = 0.0.0.0/0
+        Endpoint = 192.0.2.254:51820
+      inbound_wireguard:
+        enabled: true
+  tasks:
+    - name: Build the lab
+      ansible.builtin.include_tasks: ../_wglab/lab.yml
+    - name: Clear outbound
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-outbound-wireguard.yml"
+    - name: Setup outbound
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/setup-outbound-wireguard.yml"
+    - name: Clear inbound
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-inbound-wireguard.yml"
+    - name: Setup inbound
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/setup-inbound-wireguard.yml"
+    # lanista.yml runs the links play after both WireGuard plays
+    - name: Link to range 3
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/links-apply.yml"
+      vars:
+        lanista_links:
+          - link_id: L1
+            peer_number: 3
+            peer_cidr: 10.3.0.0/16
+            peer_wan: 192.0.2.103
+            allow_in_testing: false
+            rules:
+              - {direction: out, src: 10.2.10.0/24, dst: 10.3.0.0/16, protocol: all, ports: ""}

@@ -1,0 +1,135 @@
+---
+# lanista (PLAN.md Phase 6, F7): move a Windows VM from password WinRM to key-only PowerShell over SSH.
+#
+# Included by lanista.yml (serial: 1, any_errors_fatal, gather_facts: false) for every managed Windows VM
+# when defaults.use_cert_auth is true. group_vars/windows.yml already selects SSH with the range key
+# and the provisioning account (defaults.cert_auth_windows_user or the template user).
+#   1. If the range key already works (re-deploy), everything below runs over SSH.
+#   2. Otherwise connect over HTTPS WinRM with the template credentials, run Sysprep first when the VM
+#      asks for it (the Sysprep play skips cert-auth ranges; Sysprep after key provisioning would undo it),
+#      install/enable OpenSSH Server and make PowerShell its default shell.
+#   3. Ensure the provisioning account (local; domain account on a DC), create/enable it only with
+#      defaults.cert_auth_create_accounts, and make it an administrator.
+#   4. Authorize the range key in administrators_authorized_keys (Administrators/SYSTEM-only ACL).
+#   5. Verify a fresh key login, then disable SSH password logins and verify again.
+# The template credentials stay valid until finalize-windows-ssh-key.yml, which runs after EVERY Windows
+# VM is bootstrapped: on domain controllers the template account is a domain account that other VMs'
+# WinRM bootstraps still log in with.
+
+- name: Record Windows SSH-key provisioning settings
+  ansible.builtin.set_fact:
+    # group_vars resolve ansible_user to the provisioning account while use_cert_auth is on
+    lanista_cw_user: "{{ ansible_user }}"
+    lanista_cw_template_user: "{{ lanista_template_user }}"
+    lanista_cw_template_password: "{{ lanista_template_password }}"
+    lanista_cw_create_accounts: "{{ defaults.cert_auth_create_accounts | default(false) | bool }}"
+    lanista_cw_public_key: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | trim }}"
+    lanista_cw_key_hash: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | hash('sha256') }}"
+    lanista_cw_target_host: "{{ ansible_host | default(inventory_hostname) }}"
+    lanista_cw_vm: "{{ lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first }}"
+  no_log: true
+
+- name: Find the primary DC of this VM's domain (scope of saved domain passwords)
+  ansible.builtin.set_fact:
+    lanista_cw_domain_scope: >-
+      {{ (lanista | selectattr('domain', 'defined') | selectattr('domain.role', 'equalto', 'primary-dc')
+          | selectattr('domain.fqdn', 'equalto', lanista_cw_vm.domain.fqdn | default(''))
+          | map(attribute='vm_name') | list + ['']) | first }}
+
+- name: Validate the Windows account names
+  ansible.builtin.assert:
+    that:
+      - lanista_cw_user is match('^[A-Za-z0-9._-]{1,20}$')
+      - lanista_cw_template_user is match('^[A-Za-z0-9._-]{1,20}$')
+    fail_msg: >-
+      Windows SSH accounts must be unqualified SAM account names (letters, digits, '.', '_', '-'; at most 20).
+      Got '{{ lanista_cw_user }}' and template account '{{ lanista_cw_template_user }}'.
+    quiet: true
+
+- name: Check whether the range key already works
+  ansible.windows.win_ping:
+  register: lanista_cw_probe
+  failed_when: false
+  ignore_errors: true
+  ignore_unreachable: true
+
+- name: Choose the bootstrap connection
+  ansible.builtin.set_fact:
+    lanista_cw_key_ok: "{{ not (lanista_cw_probe.unreachable | default(false)) and lanista_cw_probe.ping | default('') == 'pong' }}"
+
+- name: Warn about Sysprep requested after SSH-key provisioning
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }} already uses SSH-key provisioning, so windows.sysprep is ignored.
+      Sysprep must run before keys are installed: recreate the VM to sysprep it.
+  when:
+    - lanista_cw_key_ok
+    - lanista_cw_vm.windows.sysprep | default(false)
+
+- name: Wait for WinRM with the template credentials
+  ansible.builtin.wait_for:
+    host: "{{ lanista_cw_target_host }}"
+    port: 5986
+    delay: 3
+    timeout: 900
+  delegate_to: localhost
+  become: false
+  when: not lanista_cw_key_ok
+
+- name: Provision OpenSSH, the account and the key
+  vars:
+    ansible_connection: "{{ 'ssh' if lanista_cw_key_ok else 'winrm' }}"
+    ansible_user: "{{ lanista_cw_user if lanista_cw_key_ok else lanista_cw_template_user }}"
+    ansible_password: "{{ none if lanista_cw_key_ok else lanista_cw_template_password }}"
+    ansible_ssh_pass: "{{ none }}"
+  block:
+    - name: Check for an earlier Sysprep
+      ansible.windows.win_stat:
+        path: C:\Windows\System32\Sysprep\Sysprep_succeeded.tag
+      register: lanista_cw_sysprep_tag
+      when:
+        - not lanista_cw_key_ok
+        - lanista_cw_vm.windows.sysprep | default(false)
+
+    - name: Sysprep before installing keys
+      ansible.builtin.include_tasks: tasks/windows/sysprep.yml
+      vars:
+        vm_hostname: "{{ lanista_cw_vm.hostname }}"
+      when:
+        - not lanista_cw_key_ok
+        - lanista_cw_vm.windows.sysprep | default(false)
+        - not lanista_cw_sysprep_tag.stat.exists
+
+    - name: Ensure the provisioning account
+      ansible.builtin.include_tasks: windows-ssh-account.yml
+      vars:
+        lanista_cw_account: "{{ lanista_cw_user }}"
+        lanista_cw_allow_create: "{{ lanista_cw_create_accounts }}"
+        lanista_cw_local_scope: "{{ inventory_hostname }}"
+
+    - name: Install and configure OpenSSH Server
+      ansible.builtin.include_tasks: windows-sshd.yml
+      vars:
+        lanista_cw_disable_passwords: "{{ lanista_cw_key_ok }}"
+        lanista_cw_over_ssh: "{{ lanista_cw_key_ok }}"
+
+- name: Verify the range key
+  ansible.builtin.include_tasks: verify-windows-ssh-key-login.yml
+
+- name: Disable SSH password logins over WinRM, now that the key is verified
+  when: not lanista_cw_key_ok
+  vars:
+    ansible_connection: winrm
+    ansible_user: "{{ lanista_cw_template_user }}"
+    ansible_password: "{{ lanista_cw_template_password }}"
+    ansible_ssh_pass: "{{ none }}"
+  block:
+    - name: Harden sshd
+      ansible.builtin.include_tasks: windows-sshd.yml
+      vars:
+        lanista_cw_disable_passwords: true
+        lanista_cw_over_ssh: false
+
+- name: Verify the range key after hardening sshd
+  ansible.builtin.include_tasks: verify-windows-ssh-key-login.yml
+  when: not lanista_cw_key_ok

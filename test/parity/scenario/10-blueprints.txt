@@ -1,0 +1,90 @@
+# RED is created in 08. Check access before, during and after sharing.
+alice GET /api/v2/blueprints
+nobody GET /api/v2/blueprints
+alice POST /api/v2/blueprints {"blueprintID":"starter","name":"Starter"}
+alice POST /api/v2/blueprints {"blueprintID":"starter"}
+alice POST /api/v2/blueprints {"blueprintID":"bad id!"}
+nobody POST /api/v2/blueprints {}
+alice GET /api/v2/blueprints/starter
+alice GET /api/v2/blueprints/missing
+bob GET /api/v2/blueprints/starter
+alice GET /api/v2/blueprints/starter/config
+alice GET /api/v2/blueprints/missing/config
+bob GET /api/v2/blueprints/starter/config
+alice PUT /api/v2/blueprints/starter/config {"config":""}
+alice PUT /api/v2/blueprints/starter/config {"config":"lanista:\n  - {vm_name: '{{ range_id }}-a', hostname: '{{ range_id }}-a', template: debian-12-x64-server-template, vlan: 10, ip_last_octet: 10, ram_gb: 1, cpus: 1, linux: true}\n"}
+alice GET /api/v2/blueprints/starter/config
+alice POST /api/v2/blueprints/starter/share/users {"userIDs":["BO"]}
+alice POST /api/v2/blueprints/starter/share/users {"userIDs":["GHOST"]}
+alice POST /api/v2/blueprints/starter/share/groups {"groupNames":["RED"]}
+alice POST /api/v2/blueprints/starter/share/groups {"groupNames":["GREEN"]}
+alice GET /api/v2/blueprints/starter/access/users
+alice GET /api/v2/blueprints/starter/access/groups
+bob GET /api/v2/blueprints/starter
+mgr GET /api/v2/blueprints/starter
+bob POST /api/v2/blueprints/starter/share/users {"userIDs":["NR"]}
+bob POST /api/v2/blueprints/starter/share/groups {"groupNames":["RED"]}
+bob PUT /api/v2/blueprints/starter/config {"config":"lanista: []"}
+bob DELETE /api/v2/blueprints/starter
+
+# Alice manages no group with bob or RED in it, so the steps above are refused. An admin may share.
+admin POST /api/v2/blueprints/starter/share/users {"userIDs":["BO"]}
+admin POST /api/v2/blueprints/starter/share/users {"userIDs":["BO"]}
+admin POST /api/v2/blueprints/starter/share/groups {"groupNames":["RED"]}
+bob GET /api/v2/blueprints/starter
+bob GET /api/v2/blueprints/starter/config
+bob POST /api/v2/blueprints/starter/copy {"blueprintID":"bobs-copy","name":"Copy of bob"}
+bob DELETE /api/v2/blueprints/bobs-copy
+bob PUT /api/v2/blueprints/starter/config {"config":"lanista: []"}
+bob DELETE /api/v2/blueprints/starter
+mgr GET /api/v2/blueprints/starter
+mgr GET /api/v2/blueprints
+alice GET /api/v2/blueprints/starter/access/users
+alice GET /api/v2/blueprints/starter/access/groups
+admin DELETE /api/v2/blueprints/starter/share/users {"userIDs":["GHOST"]}
+
+alice DELETE /api/v2/blueprints/starter/share/users {"userIDs":["BO"]}
+alice DELETE /api/v2/blueprints/starter/share/groups {"groupNames":["RED"]}
+alice DELETE /api/v2/blueprints/starter/share/users {"userIDs":[]}
+alice DELETE /api/v2/blueprints/starter/share/groups {"groupNames":[]}
+bob GET /api/v2/blueprints/starter
+mgr GET /api/v2/blueprints/starter
+nobody GET /api/v2/blueprints/starter/access/users
+nobody GET /api/v2/blueprints/starter/access/groups
+alice POST /api/v2/blueprints/starter/copy {"blueprintID":"duplicate","name":"Copy"}
+alice POST /api/v2/blueprints/starter/copy {"blueprintID":"starter"}
+nobody POST /api/v2/blueprints/starter/copy {}
+alice GET /api/v2/blueprints/starter/export
+alice GET /api/v2/blueprints/missing/export
+alice GET /api/v2/blueprints/starter/config?download=true
+nobody GET /api/v2/blueprints/starter/export
+alice POST /api/v2/blueprints/starter/apply?rangeID=AL {"force":true}
+alice POST /api/v2/blueprints/missing/apply?rangeID=AL {}
+bob POST /api/v2/blueprints/starter/apply?rangeID=AL {}
+alice POST /api/v2/blueprints/from-range?rangeID=AL {"rangeID":"AL","blueprintID":"from-al","name":"From AL"}
+alice POST /api/v2/blueprints/from-range?rangeID=NOWHERE {}
+nobody POST /api/v2/blueprints/from-range {}
+
+# 04 leaves by-hand-template built. Keep starter's missing-template case above.
+alice PUT /api/v2/blueprints/duplicate/config {"config":"lanista:\n  - {vm_name: '{{ range_id }}-a', hostname: '{{ range_id }}-a', template: by-hand-template, vlan: 10, ip_last_octet: 10, ram_gb: 1, cpus: 1, linux: true}\n"}
+alice POST /api/v2/blueprints/duplicate/apply {"rangeID":"AL","force":true}
+alice GET /api/v2/range/config?rangeID=AL
+
+alice POST /api/v2/blueprints/import
+  file archive = contents:blueprints/imported as imported.tar.gz
+  form id = imported
+alice POST /api/v2/blueprints/import
+  file archive = contents:blueprints/no-config as incomplete.tar.gz
+alice POST /api/v2/blueprints/import
+  file archive = contents:blueprints/bad-version as invalid.tar.gz
+alice POST /api/v2/blueprints/import
+  file archive = outside:blueprints/imported as outside.tar.gz
+alice POST /api/v2/blueprints/import
+  file archive = link:blueprints/imported as link.tar.gz
+nobody POST /api/v2/blueprints/import
+alice POST /api/v2/blueprints/imported/install {}
+alice POST /api/v2/blueprints/missing/install {}
+nobody POST /api/v2/blueprints/imported/install {}
+alice GET /api/v2/blueprints
+alice DELETE /api/v2/blueprints/duplicate
+alice DELETE /api/v2/blueprints/duplicate

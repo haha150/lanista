@@ -1,0 +1,10 @@
+# L2: the telemetry source's Wazuh agent role on Debian (installs the real package; needs internet).
+- name: Install the Wazuh agent
+  hosts: localhost
+  gather_facts: true
+  vars:
+    lanista_wazuh_manager: 10.2.20.10
+  tasks:
+    - name: Apply the role
+      ansible.builtin.include_role:
+        name: "{{ lanista_repo }}/source/ansible/roles/lanista_wazuh_agent"

@@ -1,0 +1,9 @@
+# The firewall tasks write all rules again in every run, so verify.yml runs them, and this only builds the lab.
+- name: Converge - firewall of the router
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Build the lab
+      ansible.builtin.command: bash {{ lanista_repo }}/test/ansible/router-firewall/lab.sh
+      register: lab
+      changed_when: "'built' in lab.stdout"

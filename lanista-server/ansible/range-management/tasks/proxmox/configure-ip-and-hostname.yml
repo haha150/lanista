@@ -1,0 +1,14 @@
+- name: Include tasks for Darwin
+  ansible.builtin.include_tasks:
+    file: configure-ip-and-hostname-macos.yml
+  when: ansible_system == 'Darwin'
+
+- name: Include tasks for Linux
+  ansible.builtin.include_tasks:
+    file: configure-ip-and-hostname-linux.yml
+  when: ansible_system == 'Linux'
+
+- name: Include tasks for Windows
+  ansible.builtin.include_tasks:
+    file: configure-ip-and-hostname-windows.yml
+  when: ansible_system == 'Win32NT'

@@ -1,0 +1,8 @@
+manifest_version: 1
+id: imported
+name: Imported
+description: The blueprint Imported
+version: 1.2.0
+tags: [linux, parity]
+config: range-config.yml
+thumbnail_path: icon.png

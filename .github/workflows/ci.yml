@@ -1,0 +1,112 @@
+# Fast checks on every push and pull request (PLAN.md §4.4, levels L0-L2).
+# Lab levels (L3-L6) run on the self-hosted runner: see lab.yml.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: L0 lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Cache tooling
+        uses: actions/cache@v6
+        with:
+          path: |
+            .venv
+            .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('test/tools/requirements.txt', 'Makefile') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # the libraries, compiled; not our own crates
+      - run: make tools
+      - run: make lint
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }} # without it GitHub refuses plugin downloads at busy times
+
+  unit:
+    name: L1 unit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # the libraries, compiled; not our own crates
+      - run: make test-unit
+      - run: make test-tailnet
+
+  windows:
+    name: L1 Windows client install
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Windows PowerShell 5
+        shell: powershell
+        run: test/install/test_install_script.ps1
+      - name: PowerShell 7
+        shell: pwsh
+        run: test/install/test_install_script.ps1
+
+  webui:
+    name: L1 web UI
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+      - run: make test-webui
+
+  ansible:
+    name: L2 ansible
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-ansible
+
+  guacamole:
+    name: L2 guacamole
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # the libraries, compiled; not our own crates
+      - run: make test-guacamole
+
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-directories: .tools
+      - run: make release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lanista-${{ github.sha }}
+          path: dist/
+          retention-days: 7
+      # here, because these need the client, and it is built now
+      - run: make test-install-script
+      - run: make test-docs
+
+  clients:
+    name: L1 client on
+    needs: build
+    uses: ./.github/workflows/clients.yml
+    with:
+      artifact: lanista-${{ github.sha }}

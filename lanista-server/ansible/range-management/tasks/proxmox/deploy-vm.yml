@@ -1,0 +1,289 @@
+# community.proxmox clones again when a VM with this name exists already, so look first.
+- name: Look for an existing VM with this name
+  ansible.builtin.include_tasks: api-get.yml
+  vars:
+    api_path: /cluster/resources?type=vm
+    # Proxmox leaves out the name of a VM until its statistics are updated, up to 20 seconds on a busy server
+    api_filter: 'if any(.data[]; .type == "qemu" and .name == null) then empty else . end'
+    api_wait: true
+
+- name: Set the ids of the existing VMs with this name
+  ansible.builtin.set_fact:
+    existing_vm_ids: "{{ (api_result.stdout | from_json).data | selectattr('name', 'defined') | selectattr('name', 'equalto', vm_name) | map(attribute='vmid') | list }}"
+
+- name: Stop if several VMs have this name
+  ansible.builtin.assert:
+    that: existing_vm_ids | length < 2
+    fail_msg: "Several VMs are named {{ vm_name }} (ids {{ existing_vm_ids | join(', ') }}). Remove the ones that should not be there."
+    quiet: true
+
+- name: Create a VM from a template
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    node: "{{ node_name }}"
+    # Node selection priority (computed by Go backend):
+    # 1. vm_target_nodes[vm_name] - per-VM target node
+    # 2. range_default_target_node - range-level default
+    # 3. node_name - original single-node fallback
+    target: "{{ vm_target_nodes[vm_name] | default(range_default_target_node) | default(node_name) }}"
+    clone: "{{ template_vm_name }}"
+    name: "{{ vm_name }}"
+    pool: "{{ vm_pool | default(range_id) }}"
+    full: "{{ true if (full_clone is defined and full_clone) else false }}"
+    format: "{{ 'unspecified' if (full_clone is not defined or (full_clone is defined and not full_clone)) else proxmox_vm_storage_format }}" # proxmox_vm_storage_format comes from /opt/lanista/config.yml
+    storage: "{{ proxmox_vm_storage_pool if (full_clone is defined and full_clone) else omit }}" # proxmox_vm_storage_pool comes from /opt/lanista/config.yml
+    timeout: 500
+  register: clone_vm
+  when: existing_vm_ids | length == 0
+
+# A fresh clone can reuse template account SIDs, but not its predecessor's state.
+- name: Clear controller credentials and retirement records for a newly cloned VM
+  ansible.builtin.file:
+    path: "{{ lanista_machine_credentials_dir }}/{{ lanista_credential_state }}/{{ lookup('file', lanista_ssh_public_key_path) | hash('sha256') }}/{{ vm_name }}"
+    state: absent
+  become: false
+  loop: [passwords, windows-retirement]
+  loop_control:
+    loop_var: lanista_credential_state
+  when:
+    - clone_vm is changed
+    - defaults.use_cert_auth | default(false)
+
+- name: Pause for 5 seconds to allow the vmid to populate
+  ansible.builtin.pause:
+    seconds: 5
+  when: clone_vm is changed
+
+- name: Set the vm_id
+  ansible.builtin.set_fact:
+    vm_id: "{{ existing_vm_ids[0] | default(clone_vm.vmid) }}"
+  when: clone_vm is successful
+  until: vm_id != -1
+
+- name: Set the effective target node for this VM
+  ansible.builtin.set_fact:
+    effective_target_node: "{{ vm_target_nodes[vm_name] | default(range_default_target_node) | default(node_name) }}"
+
+- name: Update the VM description by vmid
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    node: "{{ effective_target_node }}"
+    vmid: "{{ vm_id }}"
+    description: '{ "groups": [{{ vm_groups }}] }'
+    # This must be set to update the config
+    update: true
+  when: clone_vm is changed and clone_vm.vmid != -1
+  register: update_desc
+
+- name: Update the VM description by name
+  when: clone_vm is changed and update_desc is skipped
+  block:
+    - name: Update the VM description by name (take 1)
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ effective_target_node }}"
+        name: "{{ vm_name }}"
+        description: '{ "groups": [{{ vm_groups }}] }'
+        update: true
+  rescue:
+    - name: Pause a little more to allow the vmid to become populated
+      ansible.builtin.pause:
+        seconds: 5
+    - name: Set the vm_id
+      ansible.builtin.set_fact:
+        vm_id: "{{ clone_vm.vmid }}"
+    - name: Update the VM description by name (take 2)
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ effective_target_node }}"
+        name: "{{ vm_name }}"
+        description: '{ "groups": [{{ vm_groups }}] }'
+        update: true
+
+- name: Update the VM's options
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    node: "{{ effective_target_node }}"
+    vmid: "{{ vm_id }}"
+    bootdisk: "{{ boot_disk | default('sata0') }}" # Boot from sata0 unless specified
+    balloon: "{{ ((balloon_size | default('0') | float) * 1024) | int }}" # Default to no balloon
+    ide: {} # remove install CD
+    tablet: "{{ use_tablet_pointer | default('false') }}" # Set this to 'true' for windows and macOS VMs
+    memory: "{{ ((ram | default('8') | float) * 1024) | int }}"
+    cores: "{{ cpu_cores | default('4') }}" # how how many host threads each socket should be allocated
+    vcpus: "{{ num_vcpus | default('4') }}" # how many virtual CPUs are presented to the VM
+    update: true
+  when: clone_vm is changed
+
+- name: Update the VM network interfaces
+  community.proxmox.proxmox_nic:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    vmid: "{{ vm_id }}"
+    interface: net0
+    # In cluster mode: use range_bridge_name (e.g., 'r1')
+    # In non-cluster mode with vmbr_number: use 'vmbr{vmbr_number}'
+    # Otherwise: use bridge_interface (nat_bridge_name)
+    bridge: "{{ range_bridge_name if (range_bridge_name is defined and vmbr_number is defined) else ('vmbr' + (vmbr_number | string) if vmbr_number is defined else (bridge_interface | default(nat_bridge_name))) }}"
+    tag: "{{ vlan | default(1) }}"
+    model: "{{'e1000' if 'antisandbox' in template_vm_name else 'virtio' }}" # Use virtio unless the template has 'antisandbox' in the name, then use e1000 (no driver required)
+  when: clone_vm is changed
+  register: network_change
+
+- name: Start the VM
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    node: "{{ effective_target_node }}"
+    vmid: "{{ vm_id }}"
+    state: started
+  # This is required or ansible will attempt to start a VM that doesn't exist
+  when: clone_vm is successful
+  # But sometimes it fails anyway?
+  retries: 3
+  delay: 5
+
+- name: Wait for VM to be running, and try to start it if not running after 20 seconds
+  block:
+    - name: Check VM running status
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ effective_target_node }}"
+        vmid: "{{ vm_id }}"
+        state: current
+      register: result
+      until: result.status.find("running") != -1
+      retries: 2
+      delay: 5
+  rescue:
+    - name: Start the VM
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ effective_target_node }}"
+        vmid: "{{ vm_id }}"
+        state: started
+
+- name: Note the address of a VM from a golden range
+  ansible.builtin.set_fact:
+    golden_ip: "{{ '10.' ~ range_second_octet ~ '.' ~ item.vlan ~ '.' ~ item.ip_last_octet if template_vm_name.startswith('golden-') and not unmanaged else '' }}"
+
+- name: Give a copy of a golden range an address in this range
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/lanista/golden-network.yml"
+  when: clone_vm is changed and golden_ip != ''
+  vars:
+    golden_agent_url: "https://127.0.0.1:8006/api2/json/nodes/{{ effective_target_node }}/qemu/{{ vm_id }}/agent"
+    golden_headers:
+      Authorization: "PVEAPIToken={{ hostvars['localhost']['proxmox_full_token_id'] }}={{ hostvars['localhost']['proxmox_token_secret'] }}"
+
+# The 'until' is a way to fail if the VM has a self-assigned 169.254.0.0/16 or a Docker 172.17.0.0/16 IP
+# Since all VMs are created with DHCP, we need to check that the last octet of the IP address is >= 100 if it starts with 10
+# If the IP starts with 192, we accept the IP as valid as it is the router WAN network and a user can't force that IP
+# If the user has specified force_ip, the inventory will return the config IP if the VM is still booting and hasn't DHCP'd yet
+- name: Wait for VM to acquire an IP address
+  delegate_to: localhost
+  ansible.builtin.command:
+    argv:
+      - ansible-inventory
+      - -i
+      - "{{ lanista_install_path }}/ansible/range-management/dynamic-inventory"
+      - --host
+      - "{{ vm_name }}"
+  register: nodecheck
+  changed_when: false
+  # ansible-inventory can return empty/non-JSON stdout while the VM is still
+  # registering; from_json would raise and abort the retry loop.
+  failed_when: false
+  until: >
+    nodecheck.stdout | default('') | regex_search('^\s*\{') is not none
+    and
+    nodecheck.stdout | from_json | json_query('ansible_host') | default('') |
+      regex_search('^(?!169\.254|172\.17)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$') is not none
+    and
+    (
+      (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[0] | int == 192
+      or
+      (
+        (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[-1] | int >= 100
+        and
+        (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[0] | int == 10
+      )
+      or
+      (golden_ip != '' and nodecheck.stdout | from_json | json_query('ansible_host') | default('') == golden_ip)
+    )
+  retries: 30
+  delay: 5
+  when: clone_vm is changed and not unmanaged
+
+- name: Save off the IP for use with checking on the WinRM/SSH connectivity
+  ansible.builtin.set_fact:
+    last_deployed_ip: "{{ (nodecheck.stdout | from_json).ansible_host | default('') | ansible.utils.ipaddr }}"
+  when: clone_vm is changed and not unmanaged
+
+# The VM interface update changes the IP of the VM with DHCP, without this the inventory has the old IP still
+- name: Refresh inventory if needed
+  ansible.builtin.include_tasks: refresh_inventory.yml
+  when: clone_vm is changed and not unmanaged
+
+- name: Show last_deployed_ip
+  ansible.builtin.debug:
+    var: last_deployed_ip
+
+- name: Wait for the host's control interface (WinRM via HTTPS) to come up
+  ansible.builtin.wait_for:
+    host: "{{ last_deployed_ip }}"
+    port: 5986
+    delay: 3
+    state: started
+    timeout: 900 # Slower CPU hosts can take longer to start
+  delegate_to: localhost
+  register: wait_result
+  when: is_windows is defined and is_windows and clone_vm is changed and not unmanaged and not defaults.use_cert_auth | default(false)
+
+- name: Wait for the host's control interface (SSH) to come up
+  ansible.builtin.wait_for:
+    host: "{{ last_deployed_ip }}"
+    port: 22
+    delay: 3
+    state: started
+  delegate_to: localhost
+  register: wait_result
+  when: ((is_linux is defined and is_linux) or (is_macos is defined and is_macos)) and clone_vm is changed and not unmanaged
+
+- name: Set a fact to indicate that this VM was just cloned, so wait-for-vm-availability-linux.yml can be skipped
+  ansible.builtin.set_fact:
+    cloned_vms: "{{ (cloned_vms | default([])) + [vm_name] }}"
+  when: clone_vm is changed and not unmanaged

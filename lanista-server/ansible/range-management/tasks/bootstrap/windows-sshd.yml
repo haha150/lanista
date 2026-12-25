@@ -1,0 +1,170 @@
+---
+# lanista (F7): install and configure Win32-OpenSSH Server for key-only provisioning.
+# Follows Microsoft's OpenSSH-for-Windows key rules: administrators log in with
+# %ProgramData%\ssh\administrators_authorized_keys, which must be owned by and only accessible to
+# Administrators and SYSTEM (inheritance removed), and is used through "Match Group administrators".
+# Inputs: lanista_cw_public_key, lanista_cw_disable_passwords (bool), lanista_cw_over_ssh (bool: restart sshd
+#         through a scheduled task instead of killing the session that runs this task)
+- name: Install OpenSSH Server and make PowerShell its default shell
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $changed = $false
+      $svc = Get-Service -Name sshd -ErrorAction SilentlyContinue
+      if (-not $svc) {
+        $cap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'OpenSSH.Server*' } | Select-Object -First 1
+        if (-not $cap) { throw 'The OpenSSH Server capability is not offered by this Windows build. Preinstall OpenSSH 7.9 or later in the template.' }
+        $wu = Get-Service -Name wuauserv
+        $wuStart = $wu.StartType
+        if ($wuStart -eq 'Disabled') { Set-Service -Name wuauserv -StartupType Manual }
+        try {
+          Add-WindowsCapability -Online -Name $cap.Name | Out-Null
+        } finally {
+          if ($wuStart -eq 'Disabled') {
+            Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
+            Set-Service -Name wuauserv -StartupType Disabled
+          }
+        }
+        $changed = $true
+        $svc = Get-Service -Name sshd
+      }
+      $binary = (Get-CimInstance -ClassName Win32_Service -Filter "Name='sshd'").PathName.Trim('"')
+      $version = (Get-Item -LiteralPath $binary).VersionInfo
+      $parsed = [version]('{0}.{1}' -f $version.FileMajorPart, $version.FileMinorPart)
+      if ($parsed -lt [version]'7.9') { throw "OpenSSH $parsed is too old; 7.9 or later is required. Preinstall a newer OpenSSH in the template." }
+      if ($svc.StartType -ne 'Automatic') { Set-Service -Name sshd -StartupType Automatic; $changed = $true }
+
+      $shell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+      $current = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -ErrorAction SilentlyContinue).DefaultShell
+      if ($current -ne $shell) {
+        New-Item -Path 'HKLM:\SOFTWARE\OpenSSH' -Force | Out-Null
+        New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value $shell -PropertyType String -Force | Out-Null
+        $changed = $true
+      }
+
+      # Administrators must get a full token over the network (also needed by WinRM).
+      $policy = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+      if ((Get-ItemProperty -Path $policy -Name LocalAccountTokenFilterPolicy -ErrorAction SilentlyContinue).LocalAccountTokenFilterPolicy -ne 1) {
+        New-ItemProperty -Path $policy -Name LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
+        $changed = $true
+      }
+
+      $rule = Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP', 'OpenSSH-Server' -ErrorAction SilentlyContinue | Select-Object -First 1
+      if (-not $rule) {
+        New-NetFirewallRule -Name 'OpenSSH-Server' -DisplayName 'OpenSSH Server' -Enabled True -Direction Inbound `
+          -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
+        $changed = $true
+      } elseif ($rule.Enabled -ne 'True') {
+        Enable-NetFirewallRule -Name $rule.Name
+        $changed = $true
+      }
+
+      # The first start generates the host keys and %ProgramData%\ssh\sshd_config.
+      if ((Get-Service -Name sshd).Status -ne 'Running') { Start-Service -Name sshd; $changed = $true }
+      $Ansible.Changed = $changed
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+
+- name: Authorize the range key for administrators and write the managed sshd_config block
+  ansible.windows.win_powershell:
+    parameters:
+      PublicKey: "{{ lanista_cw_public_key }}"
+      DisablePasswords: "{{ lanista_cw_disable_passwords | bool }}"
+    script: |
+      param([string]$PublicKey, [bool]$DisablePasswords)
+      $ErrorActionPreference = 'Stop'
+      $changed = $false
+      $restart = $false
+      $utf8 = New-Object System.Text.UTF8Encoding($false)
+      $sshDir = Join-Path $env:ProgramData 'ssh'
+
+      $keys = Join-Path $sshDir 'administrators_authorized_keys'
+      $lines = @()
+      if (Test-Path -LiteralPath $keys) { $lines = @([IO.File]::ReadAllLines($keys) | Where-Object { $_.Trim() }) }
+      if ($lines -notcontains $PublicKey) {
+        [IO.File]::WriteAllLines($keys, [string[]]($lines + $PublicKey), $utf8)
+        $changed = $true
+      }
+      # Owner Administrators; full control for SYSTEM and Administrators only; no inheritance.
+      $wanted = 'O:BAD:PAI(A;;FA;;;SY)(A;;FA;;;BA)'
+      $acl = Get-Acl -LiteralPath $keys
+      if ($acl.GetSecurityDescriptorSddlForm('Owner, Access') -ne $wanted) {
+        $acl.SetSecurityDescriptorSddlForm($wanted)
+        Set-Acl -LiteralPath $keys -AclObject $acl
+        $changed = $true
+      }
+
+      $config = Join-Path $sshDir 'sshd_config'
+      $text = [IO.File]::ReadAllText($config)
+      $begin = '# BEGIN SSH KEY AUTH'
+      $end = '# END SSH KEY AUTH'
+      $body = $text -replace "(?s)$([regex]::Escape($begin)).*?$([regex]::Escape($end))\r?\n?", ''
+      $settings = @('PubkeyAuthentication yes')
+      if ($DisablePasswords) { $settings += @('PasswordAuthentication no', 'KbdInteractiveAuthentication no') }
+      # sshd uses the first value it reads: global settings go before everything else.
+      $new = (@($begin) + $settings + @($end) -join "`r`n") + "`r`n" + $body
+      if ($body -notmatch '(?mi)^\s*Match\s+Group\s+administrators\s*$') {
+        $new = $new.TrimEnd() + "`r`n`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
+      }
+      if ($new -ne $text) {
+        $candidate = Join-Path $sshDir 'sshd_config.provisioning-candidate'
+        [IO.File]::WriteAllText($candidate, $new, $utf8)
+        $binary = (Get-CimInstance -ClassName Win32_Service -Filter "Name='sshd'").PathName.Trim('"')
+        $check = & $binary -t -f $candidate 2>&1
+        if ($LASTEXITCODE -ne 0) {
+          Remove-Item -LiteralPath $candidate -Force
+          throw "sshd rejected the new configuration: $check"
+        }
+        Copy-Item -LiteralPath $candidate -Destination $config -Force
+        Remove-Item -LiteralPath $candidate -Force
+        $changed = $true
+        $restart = $true
+      }
+      $Ansible.Result = @{ restart = $restart }
+      $Ansible.Changed = $changed
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  register: lanista_cw_sshd_config
+
+- name: Restart sshd directly (WinRM session)
+  ansible.windows.win_service:
+    name: sshd
+    state: restarted
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  when:
+    - lanista_cw_sshd_config.result.restart | default(false)
+    - not lanista_cw_over_ssh | bool
+
+- name: Restart sshd from a scheduled task (SSH session)
+  when:
+    - lanista_cw_sshd_config.result.restart | default(false)
+    - lanista_cw_over_ssh | bool
+  block:
+    - name: Schedule the OpenSSH-Reload task
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $command = 'Start-Sleep -Seconds 3; Restart-Service -Name sshd -Force; Unregister-ScheduledTask -TaskName OpenSSH-Reload -Confirm:$false'
+          $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -Command `"$command`""
+          $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+          Register-ScheduledTask -TaskName 'OpenSSH-Reload' -Action $action -Principal $principal -Force | Out-Null
+          Start-ScheduledTask -TaskName 'OpenSSH-Reload'
+      become: true
+      become_method: runas
+      become_user: SYSTEM
+
+    - name: Wait for sshd to restart
+      ansible.builtin.pause:
+        seconds: 15
+
+    - name: Drop the SSH connection to the old sshd
+      ansible.builtin.meta: reset_connection
+
+    - name: Wait for the new sshd
+      ansible.builtin.wait_for_connection:
+        delay: 2
+        timeout: 300

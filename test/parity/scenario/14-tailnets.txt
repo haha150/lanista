@@ -1,0 +1,24 @@
+# Avoid the Headscale installer. Seed only the record that connects to services.py.
+admin POST /api/v2/tailnets {"name":"bad name!"}
+alice POST /api/v2/tailnets {"name":"private"}
+nobody POST /api/v2/tailnets {}
+sql INSERT INTO tailnets (id,name,port,url,api_key,shared,ranges,services) VALUES ('parityfixture01','local',8480,'http://127.0.0.1:8480',encrypt('parity-headscale'),0,'[]','[]')
+admin GET /api/v2/tailnets
+alice GET /api/v2/tailnets
+nobody GET /api/v2/tailnets
+admin PUT /api/v2/tailnets/missing {}
+alice PUT /api/v2/tailnets/local {"shared":true}
+admin PUT /api/v2/tailnets/local {"shared":true,"rangeIDs":["AL"],"services":[]}
+alice POST /api/v2/tailnets/local/join {"service":""}
+alice POST /api/v2/tailnets/local/join {"service":"missing"}
+nobody POST /api/v2/tailnets/local/join {}
+admin GET /api/v2/tailnets/local/devices
+admin GET /api/v2/tailnets/missing/devices
+nobody GET /api/v2/tailnets/local/devices
+admin DELETE /api/v2/tailnets/local/devices/999
+admin DELETE /api/v2/tailnets/local/devices/42
+admin GET /api/v2/tailnets/local/devices
+nobody DELETE /api/v2/tailnets/local/devices/999
+alice DELETE /api/v2/tailnets/local
+admin DELETE /api/v2/tailnets/local
+admin DELETE /api/v2/tailnets/local

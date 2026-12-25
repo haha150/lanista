@@ -1,0 +1,11 @@
+lanista:
+  - vm_name: "{{ range_id }}-a"
+    hostname: "{{ range_id }}-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+defaults:
+  use_cert_auth: true

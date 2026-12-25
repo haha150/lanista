@@ -1,0 +1,11 @@
+#!/bin/bash
+# Answers for the Proxmox API. The configuration of the router is in /tmp/fake/state.json, its interfaces are the real ones.
+read -r header
+[ "$header" = "Authorization: PVEAPIToken=user@pam!t=TOP-SECRET" ] || { echo "curl: (22) error: 401" >&2; exit 22; }
+[ -e /tmp/fake/broken ] && { echo "curl: (22) error: 500 the guest agent is not running" >&2; exit 22; }
+case "$*" in
+  */cluster/resources*) echo '{"data":[{"type":"qemu","vmid":7},{"type":"qemu","name":"localhost","vmid":100,"node":"pve"}]}' ;;
+  */nodes/pve/qemu/100/config) jq '{data: .}' /tmp/fake/state.json ;;
+  */nodes/pve/qemu/100/agent/network-get-interfaces) ip -j link | jq '{data: {result: [.[] | {name: .ifname, "hardware-address": .address}]}}' ;;
+  *) exit 1 ;;
+esac

@@ -1,0 +1,59 @@
+# Explicit IDs keep paths independent of generated IDs. Git rewrites parity/ to /srv/git/.
+alice GET /api/v2/sources
+nobody GET /api/v2/sources
+alice POST /api/v2/sources {"type":"unknown"}
+alice POST /api/v2/sources {"type":"upload","global":true}
+nobody POST /api/v2/sources {}
+alice POST /api/v2/sources {"id":"lab","type":"git","url":"https://github.com/parity/lab"}
+alice GET /api/v2/sources/lab
+bob GET /api/v2/sources/lab
+alice GET /api/v2/sources/missing
+alice PATCH /api/v2/sources/lab {"ref":"HEAD"}
+alice PATCH /api/v2/sources/missing {}
+bob PATCH /api/v2/sources/lab {"ref":"HEAD"}
+alice POST /api/v2/sources/lab/sync {}
+alice POST /api/v2/sources/missing/sync {}
+nobody POST /api/v2/sources/lab/sync {}
+alice GET /api/v2/sources/lab/catalog
+alice GET /api/v2/sources/missing/catalog
+bob GET /api/v2/sources/lab/catalog
+alice POST /api/v2/sources/lab/install {"selection":{}}
+alice POST /api/v2/sources/lab/install {"selection":{"blueprints":["missing"]}}
+alice POST /api/v2/sources/lab/install {"selection":{"blueprints":["small"]},"noDeps":true}
+nobody POST /api/v2/sources/lab/install {}
+alice GET /api/v2/sources/lab/blueprints
+alice GET /api/v2/sources/lab/templates
+alice GET /api/v2/sources/lab/roles
+alice GET /api/v2/sources/lab/collections
+alice GET /api/v2/sources/missing/blueprints
+alice GET /api/v2/sources/missing/templates
+alice GET /api/v2/sources/missing/roles
+alice GET /api/v2/sources/missing/collections
+nobody GET /api/v2/sources/lab/blueprints
+nobody GET /api/v2/sources/lab/templates
+nobody GET /api/v2/sources/lab/roles
+nobody GET /api/v2/sources/lab/collections
+
+alice POST /api/v2/sources
+  form type = upload
+  form id = uploaded
+  file archive = contents:sources/uploaded as uploaded.tar.gz
+alice GET /api/v2/sources/uploaded/catalog
+alice POST /api/v2/sources/uploaded/install {"selection":null,"noDeps":true}
+alice POST /api/v2/sources
+  file archive = outside:sources/uploaded as outside.tar.gz
+  form type = upload
+  form id = outside
+alice POST /api/v2/sources
+  file archive = link:sources/uploaded as link.tar.gz
+  form type = upload
+  form id = link
+alice POST /api/v2/sources
+  form type = upload
+  form id = broken
+  file archive = contents:sources/broken as broken.tar.gz
+alice GET /api/v2/sources
+bob DELETE /api/v2/sources/lab
+alice DELETE /api/v2/sources/uploaded
+alice DELETE /api/v2/sources/lab
+alice DELETE /api/v2/sources/lab

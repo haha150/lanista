@@ -1,0 +1,71 @@
+# Build and publish a release when a v* tag is pushed. Produces the assets install.sh downloads:
+#   lanista-server, lanista-client_<os>-<arch>[.exe], lanista_<tag>_checksums.txt
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # No cache here: a release is built from the sources alone
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - name: Build docs (embedded at /lanista)
+        working-directory: docs
+        run: |
+          yarn install --frozen-lockfile
+          yarn build
+          rm -f build/video/* build/img/hardware/*.mp4
+          mv build ../lanista-api/docs
+      - name: Build web UI (embedded at /ui)
+        if: hashFiles('webui/package.json') != ''
+        working-directory: webui
+        run: |
+          npm ci
+          npm run build
+          rm -rf ../lanista-api/webUI && mv dist ../lanista-api/webUI
+      - name: Build release assets
+        run: |
+          tags="embeddocs"
+          [ -d lanista-api/webUI ] && tags="${tags} embedwebui"
+          make release VERSION="${GITHUB_REF_NAME}" TAGS="${tags}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+
+  clients:
+    needs: build
+    uses: ./.github/workflows/clients.yml
+    with:
+      artifact: release
+
+  publish:
+    needs: [build, clients]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prerelease=""
+          case "${GITHUB_REF_NAME}" in *-beta*|*-rc*) prerelease="--prerelease";; esac
+          gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes ${prerelease}

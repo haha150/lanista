@@ -1,0 +1,126 @@
+# Differences between the two servers that are meant to be. One block each, with an empty line between them:
+#
+#   place: a regular expression for the place that compare.py prints
+#   difference: a regular expression for the difference (may be left out)
+#   reason: why this is right
+
+# ---- answers
+
+place: 00-start.txt: (admin GET /api/v2 >|nobody GET /(ui|admin|_/|ui/\.\./)|admin GET /api/v2/openapi)
+reason: Rust answers "" like "/", has no page for the administration of PocketBase, keeps the OpenAPI text in the program (Go only looks for a file) and sends an empty body with a redirect
+
+place: > headers > (x-content-type-options|x-frame-options|x-xss-protection)$
+difference: only in B
+reason: Rust sends the security headers with every answer
+
+place: > headers > (vary|accept-ranges)$
+reason: the order of the names, and a header that the web UI does not need
+
+place: > body > (dateCreated|dateLastActive)$
+difference: A: '<timeT nsZ>'\s+B: '<timeT msZ>'
+reason: the time as the database has it
+
+place: 02-sign-in.txt: (alice\+token GET /api/collections|nobody GET /api/(logs|settings)|nobody POST /api/collections/_superusers/.*) > 
+reason: Rust has no addresses for the administration of PocketBase, so 404
+
+place: 02-sign-in.txt: alice\+token PATCH .*"password": .* > (status|body > (data|status|message).*)$
+reason: the only way to a new password is /user/credentials, so 404
+
+place: 02-sign-in.txt: alice\+token POST /api/collections/users/auth-refresh > body > record > expand$
+reason: the web UI does not use the ranges in this answer
+
+place: 02-sign-in.txt: nobody GET /api/files/users/.*(thumb=100x100 > body|content-disposition$)
+reason: no small pictures (the web UI asks for none), and no quotes around the name of a file
+
+place: 02-sign-in.txt: alice\+token PATCH .* > body > data > avatar > (code|message)$
+reason: other text for a picture of the wrong type
+
+place: 20-different.txt:
+reason: Go starts a deployment when the body is not JSON, and has a second address for a new password
+
+place: 05-config-and-deploy.txt: alice GET .*&(cursor|tail)=-3 
+reason: a negative number stops Go with 500, Rust says 400
+
+place: > body > error$
+difference: strconv|jsontext|json: cannot unmarshal|expected ident|yaml|No such file or directory|exit status|Invalid tar|not found|have access|no such file|minimum is 1m|cannot (set up|change|migrate)|cannot be run|Invalid value format|config file range-config.yml missing|Content-Type
+reason: the same answer in other words: errors come from other libraries, and Rust leaves out the command and the environment of Ansible
+
+place: 06-machines.txt: alice PUT /api/v2/range/poweron\?rangeID=ALPHA not JSON > (status|body > error)$
+reason: Go ignores a body that is not JSON and then misses the names of the machines (409)
+
+place: 06-machines.txt: .*/range/connect.* > body > ticket$
+reason: other letters in a random ticket
+
+place: 07-testing.txt: alice POST /api/v2/testing/allow\?rangeID=ALPHA not JSON > (status|body > error)$
+reason: Go ignores a body that is not JSON
+
+place: 17-administration.txt: .*/migrate/(sqlite|sdn) 
+reason: databases of 1.x are not supported any more; only admins may change the networks
+
+place: 10-blueprints.txt: alice POST /api/v2/blueprints/import \(5\.\) > status$
+reason: an archive with a link out of its folder is the fault of the caller (400), not of the server (500)
+
+place: 10-blueprints.txt: alice POST /api/v2/blueprints/imported/install \{\} > (body > ansibleResults|programs)$
+reason: Rust really installs what the blueprint needs
+
+place: 10-blueprints.txt: alice GET /api/v2/blueprints/starter/export > body > tar.gz\[\d+\] > type$
+difference: '0'
+reason: two ways to say "file" in a tar
+
+place: 19-cluster.txt: admin POST /api/v2/migrate/sdn \{\} \(3\.\) > Proxmox
+difference: only in A.*bridge=lannat
+reason: Go sets the network of VMs again that have it already
+
+place: ^(database > logs > rows > logs:21|file > /opt/lanista/db/storage/pbc_3615662572/<logs:21>.*)$
+difference: only in A
+reason: the log of the deployment that only Go starts (20-different.txt)
+
+# ---- programs and Proxmox
+
+place: 00-start.txt: wait > programs
+difference: Lanista Token - Do not modify or delete
+reason: the comment of the token has no quotes in it
+
+place: 00-start.txt: wait > programs\[\d+\] > cwd$
+difference: '/tmp'\s+B: '/opt/lanista/install'
+reason: it runs in the folder of the installer
+
+place: 01-users.txt: admin POST /api/v2/user .* > programs
+difference: vmbr1008
+reason: Rust takes the bridge away again when a user could not be made
+
+place: 09-ansible.txt: .*/ansible/role/fromtar.* > programs\[0\] > cwd$
+reason: a temporary folder for each request
+
+# ---- database and files
+
+place: ^database > (_authOrigins|_collections|_mfas|_otps|_params|_superusers|_migrations|lanista_settings)
+reason: tables of PocketBase that Rust does not need; those of a database of Go stay
+
+place: > (password|hashedAPIKey)$
+difference: 2a .*2b 
+reason: two names of the same bcrypt
+
+place: \.attrs$
+reason: PocketBase keeps the type of each stored file
+
+place: ^file > /opt/lanista/(db/.notify|users/bob/.stop-template-build)$
+difference: only in A
+reason: a leftover of Go
+
+place: ^file > (/opt/lanista/install/(ansible|lanista-install-status)\.log|/tmp/lanista-install)
+reason: the log of the installer is in the folder of the installer
+
+place: ^file > /opt/lanista/blueprints/<blueprints:imported> > mode$
+reason: Go takes over the mode of its temporary folder
+
+place: ^file > /opt/lanista/ranges/BO/range-config.yml > content$
+reason: Go sorts the keys when it takes a golden range over, Rust keeps the order
+
+place: 00-start.txt: sh ls |05-config-and-deploy.txt: sh ls 
+difference: ansible\.log|\.tmp-range-config\.yml
+reason: Go leaves a temporary file behind after an error; the log of the installer
+
+place: 04-templates.txt: bob GET /api/v2/templates/logs > body > (cursor|result)$|parity_two_template_.* > content$
+difference: exit status 1|A: 1\s+B: 2
+reason: Rust also writes why Packer stopped into the log

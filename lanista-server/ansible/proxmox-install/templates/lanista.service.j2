@@ -1,0 +1,33 @@
+[Unit]
+Description=Lanista server
+Wants=network-online.target
+After=network-online.target nss-lookup.target wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=lanista
+Group=lanista
+ExecStart={{ lanista_install_path }}/lanista-server
+Restart=always
+RestartSec=5
+RestartMaxDelaySec=1h
+RestartSteps=10
+RemoveIPC=true
+PrivateTmp=true
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=true
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+ReadWritePaths={{ lanista_install_path }} "{{ data_directory | default(lanista_install_path + '/db', true) }}"
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

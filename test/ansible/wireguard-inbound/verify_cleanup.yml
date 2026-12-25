@@ -1,0 +1,26 @@
+# L2: nothing of inbound WireGuard is left, on the router or on the host.
+- name: Verify inbound WireGuard cleanup
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect state
+      ansible.builtin.shell: |
+        set -uo pipefail
+        ip link show inbound_wg 2>&1 || true
+        iptables-save
+        cat /etc/iptables/rules.v4
+        ls /etc/wireguard/ /tmp/lanista-host/ranges/TEST/ 2>&1 || true
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+    - name: Assert everything is gone
+      ansible.builtin.assert:
+        that:
+          - "'does not exist' in st.stdout"
+          - "'LANISTA_INBOUND_WG' not in st.stdout"
+          - "'inbound_wg.conf' not in st.stdout"
+          - "'lanista-inbound' not in st.stdout"
+          - "'inbound-wireguard' not in st.stdout"
+          - "'-A INPUT -j LANISTA_DEFAULTS' in st.stdout"
+        fail_msg: "{{ st.stdout }}"

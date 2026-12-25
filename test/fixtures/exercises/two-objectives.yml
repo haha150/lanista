@@ -1,0 +1,14 @@
+# Used by TestAPIExercises: one objective with a hint, one where upper and lower case matter.
+title: Test exercise
+objectives:
+  - id: first
+    title: First flag
+    points: 100
+    answers: ["FLAG{one}"]
+    hints:
+      - {text: "Count to one", cost: 10}
+  - id: second
+    title: A password
+    points: 300
+    answers: ["Summer2026!"]
+    case_sensitive: true

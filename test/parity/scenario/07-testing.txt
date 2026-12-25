@@ -1,0 +1,52 @@
+# Testing mode: the range is cut off from the internet, except for allowed domains and addresses.
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice POST /api/v2/testing/allow?rangeID=ALPHA {"domains": ["allowed.example"]}
+alice PUT /api/v2/testing/stop?rangeID=ALPHA {}
+bob PUT /api/v2/testing/start?rangeID=ALPHA
+nobody PUT /api/v2/testing/start
+alice PUT /api/v2/testing/start?rangeID=ALPHA
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice PUT /api/v2/testing/start?rangeID=ALPHA
+wait
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice DELETE /api/v2/range?rangeID=ALPHA
+alice POST /api/v2/testing/allow?rangeID=ALPHA {"domains": ["allowed.example"]}
+wait
+alice POST /api/v2/testing/allow?rangeID=ALPHA {"domains": ["allowed.example", "blocked.example"], "ips": ["192.0.2.50", "192.0.2.50", "not-an-ip"]}
+wait
+alice POST /api/v2/testing/allow?rangeID=ALPHA {"domains": ["no-such-domain.example"]}
+wait
+alice POST /api/v2/testing/allow?rangeID=ALPHA {}
+alice POST /api/v2/testing/allow?rangeID=ALPHA not JSON
+bob POST /api/v2/testing/allow?rangeID=ALPHA {"ips": ["192.0.2.51"]}
+nobody POST /api/v2/testing/allow {"ips": ["192.0.2.51"]}
+alice GET /api/v2/range?rangeID=ALPHA
+alice POST /api/v2/testing/deny?rangeID=ALPHA {"ips": ["192.0.2.50"]}
+wait
+alice POST /api/v2/testing/deny?rangeID=ALPHA {"ips": ["192.0.2.77"], "domains": ["never.example"]}
+wait
+alice POST /api/v2/testing/deny?rangeID=ALPHA {"domains": ["allowed.example"]}
+wait
+alice POST /api/v2/testing/deny?rangeID=ALPHA {}
+bob POST /api/v2/testing/deny?rangeID=ALPHA {"ips": ["192.0.2.50"]}
+nobody POST /api/v2/testing/deny {"ips": ["192.0.2.50"]}
+alice POST /api/v2/testing/update?rangeID=ALPHA {"name": "ALPHA-a"}
+wait
+alice POST /api/v2/testing/update?rangeID=ALPHA {}
+wait
+bob POST /api/v2/testing/update?rangeID=ALPHA {"name": "ALPHA-a"}
+nobody POST /api/v2/testing/update {"name": "ALPHA-a"}
+bob PUT /api/v2/testing/stop?rangeID=ALPHA {}
+nobody PUT /api/v2/testing/stop {}
+command {"command": "ansible-playbook", "match": "testing.yml", "code": 2}
+alice PUT /api/v2/testing/stop?rangeID=ALPHA {}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice PUT /api/v2/testing/stop?rangeID=ALPHA {"force": true}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice POST /api/v2/testing/update?rangeID=ALPHA {"name": "ALPHA-a"}
+wait

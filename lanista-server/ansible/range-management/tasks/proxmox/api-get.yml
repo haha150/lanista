@@ -1,0 +1,28 @@
+# Asks the Proxmox API of this server. Input:
+#   api_path    e.g. /cluster/resources?type=vm
+#   api_filter  jq filter for the answer
+#   api_wait    true: ask for up to a minute until there is an answer that is not empty (the guest agent of a VM may not
+#               answer yet, and Proxmox needs a while until it knows the name of a new VM)
+# The answer is in api_result.stdout. The token must never get into the output or the process list, so the task hides
+# everything, and the rescue says what went wrong.
+- name: Ask Proxmox
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Ask Proxmox
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          curl -sSfk -H @- {{ ('https://127.0.0.1:8006/api2/json' ~ api_path) | quote }} | jq -r {{ api_filter | quote }}
+        stdin: "Authorization: PVEAPIToken={{ hostvars['localhost']['proxmox_full_token_id'] }}={{ hostvars['localhost']['proxmox_token_secret'] }}"
+        executable: /bin/bash
+      register: api_result
+      until: api_result is successful and (not (api_wait | default(false)) or api_result.stdout | trim | length > 0)
+      retries: "{{ 20 if api_wait | default(false) else 1 }}"
+      delay: 3
+      changed_when: false
+      no_log: true
+  rescue:
+    - name: Say what went wrong
+      ansible.builtin.fail:
+        msg: "Proxmox did not answer {{ api_path }}: {{ api_result.stderr | default('', true) or api_result.msg | default('', true) or 'nothing found' }}"

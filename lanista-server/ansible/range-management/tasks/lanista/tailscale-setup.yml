@@ -1,0 +1,351 @@
+# Lanista: join the range router to a tailnet (Tailscale SaaS or Headscale) as a subnet router.
+#
+# Runs on the router (Debian). Inputs, as for the other router tasks:
+#   router.tailscale       the range config block (see Tailscale in range-config.jsonschema)
+#   range_second_octet     range number; advertised routes are 10.<range_second_octet>.<vlan>.0/24
+#   lanista                  the range VMs (default advertise_vlans = every VLAN in use)
+#   range_id, lanista_install_path, proxmox_local_ip, proxmox_public_ip
+#   lanista_tailnet        from the API when router.tailscale.tailnet names a tailnet run by Lanista:
+#                          {name, login_server, auth_key_file, services: [{name, protocol, ports, allowInTesting}]}
+# Test knob:
+#   lanista_tailscale_connect  false = install and configure everything, but do not start tailscaled
+#                              or log in (L2 container tests; there is no tailnet in CI)
+#
+# Firewall model (our own chains, evaluated before the Lanista chains):
+#   FORWARD -> LANISTA_TAILSCALE   tailnet -> advertised VLANs: ACCEPT (also in testing mode, like WireGuard access)
+#                                  range -> tailnet: only replies; VMs can never open connections into the tailnet
+#                                  or egress through a tailnet exit node; anything else from the tailnet: REJECT
+#   INPUT   -> LANISTA_TAILSCALE_IN  tailnet -> router: replies, ICMP and DNS only
+#   Services of a Lanista tailnet: range VMs may open connections to the tailnet on the services' ports. The
+#                                  tailnet's own policy limits the router to the service devices. This counts as
+#                                  internet traffic (external_default, network rules, testing mode), unless the
+#                                  service has allowInTesting.
+#   POSTROUTING (nat) -> LANISTA_TAILSCALE_NAT  masquerade for exit-node traffic (only with exit_node: true) and
+#                                  for traffic to services
+# tailscaled runs with --netfilter-mode=off so it never touches iptables (Lanista flushes INPUT on deploy).
+
+- name: Tailscale | Gather OS facts
+  ansible.builtin.setup:
+    gather_subset: [min]
+  when: ansible_facts['distribution_release'] is not defined
+
+- name: Tailscale | Compute settings
+  ansible.builtin.set_fact:
+    lanista_ts_vlans: "{{ (router.tailscale.advertise_vlans | default(lanista | default([]) | map(attribute='vlan') | list, true)) | map('int') | unique | sort | list }}"
+    lanista_ts_hostname: "{{ router.tailscale.hostname | default(range_id ~ '-router', true) | lower }}"
+    lanista_ts_exit_node: "{{ router.tailscale.exit_node | default(false) | bool }}"
+    lanista_ts_connect: "{{ lanista_tailscale_connect | default(true) | bool }}"
+    lanista_ts_range_net: "10.{{ range_second_octet }}.0.0/16"
+    lanista_ts_login_server: "{{ (lanista_tailnet.login_server if (router.tailscale.tailnet | default('')) | length > 0 else router.tailscale.login_server) | default('') }}"
+    lanista_ts_services: "{{ (lanista_tailnet | default({})).services | default([], true) if (router.tailscale.tailnet | default('')) | length > 0 else [] }}"
+
+- name: Tailscale | A tailnet run by Lanista needs its details from the API
+  ansible.builtin.assert:
+    that: lanista_tailnet is defined
+    fail_msg: "router.tailscale.tailnet is set, but the server passed no details for it"
+    quiet: true
+  when: (router.tailscale.tailnet | default('')) | length > 0
+
+- name: Tailscale | Compute the advertised routes
+  ansible.builtin.set_fact:
+    lanista_ts_routes: "{{ lanista_ts_vlans | map('string') | map('regex_replace', '^', '10.' ~ range_second_octet ~ '.') | map('regex_replace', '$', '.0/24') | list }}"
+
+- name: Tailscale | Compute tailscale up arguments
+  ansible.builtin.set_fact:
+    lanista_ts_args: >-
+      {{
+        ['--hostname=' ~ lanista_ts_hostname,
+         '--advertise-routes=' ~ (lanista_ts_routes | join(',')),
+         '--accept-routes=' ~ (router.tailscale.accept_routes | default(false) | bool | string | lower),
+         '--advertise-exit-node=' ~ (lanista_ts_exit_node | string | lower),
+         '--exit-node=',
+         '--accept-dns=false',
+         '--netfilter-mode=off']
+        + (['--login-server=' ~ lanista_ts_login_server] if lanista_ts_login_server | length > 0 else [])
+        + (['--advertise-tags=' ~ (router.tailscale.tags | join(','))] if (router.tailscale.tags | default([])) | length > 0 else [])
+      }}
+
+- name: Tailscale | Require at least one VLAN to advertise
+  ansible.builtin.assert:
+    that: lanista_ts_vlans | length > 0
+    fail_msg: "router.tailscale: no VLANs to advertise (the range has no VMs and advertise_vlans is empty)"
+    quiet: true
+
+- name: Tailscale | Find the WAN interface (default route)
+  ansible.builtin.command: ip -4 -o route show default
+  register: lanista_ts_default_route
+  changed_when: false
+
+- name: Tailscale | Set the WAN interface
+  ansible.builtin.set_fact:
+    lanista_ts_wan: "{{ (lanista_ts_default_route.stdout_lines | first | default('')).split(' dev ')[1].split(' ')[0] if ' dev ' in lanista_ts_default_route.stdout else '' }}"
+
+- name: Tailscale | An exit node needs a WAN interface
+  ansible.builtin.assert:
+    that: lanista_ts_wan | length > 0
+    fail_msg: "router.tailscale.exit_node is true but the router has no default route"
+    quiet: true
+  when: lanista_ts_exit_node
+
+# ---------------------------------------------------------------- install
+- name: Tailscale | Install the apt repository key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+
+- name: Tailscale | Add the apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    mode: "0644"
+    content: |
+      # Managed by Lanista (router.tailscale)
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian {{ ansible_facts['distribution_release'] }} main
+  register: lanista_ts_repo
+
+- name: Tailscale | Update the apt cache after adding the repository
+  ansible.builtin.apt:
+    update_cache: true
+  when: lanista_ts_repo is changed
+
+- name: Tailscale | Install tailscale
+  ansible.builtin.apt:
+    name: "tailscale{{ ('=' ~ router.tailscale.version) if (router.tailscale.version | default('')) | length > 0 else '' }}"
+    state: present
+    allow_downgrade: "{{ (router.tailscale.version | default('')) | length > 0 }}"
+
+- name: Tailscale | Persist IP forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-lanista-tailscale.conf
+    mode: "0644"
+    content: |
+      # Managed by Lanista (router.tailscale): the router forwards tailnet <-> range traffic
+      net.ipv4.ip_forward = 1
+
+- name: Tailscale | Read the current IP forwarding setting
+  ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+  register: lanista_ts_fwd
+  changed_when: false
+
+- name: Tailscale | Enable IP forwarding now
+  ansible.builtin.command: sysctl -w net.ipv4.ip_forward=1
+  when: lanista_ts_fwd.stdout | trim != '1'
+  changed_when: true
+
+# ---------------------------------------------------------------- firewall
+- name: Tailscale | Create the Lanista config directory
+  ansible.builtin.file:
+    path: /etc/lanista
+    state: directory
+    mode: "0700"
+
+- name: Tailscale | Render the firewall rules
+  ansible.builtin.copy:
+    dest: /etc/lanista/tailscale.rules
+    mode: "0600"
+    content: |
+      # Managed by Lanista (router.tailscale). Applied with iptables-restore --noflush, which flushes only these chains.
+      *filter
+      :LANISTA_TAILSCALE - [0:0]
+      :LANISTA_TAILSCALE_IN - [0:0]
+      {% for vlan in lanista_ts_vlans %}
+      -A LANISTA_TAILSCALE -d 10.{{ range_second_octet }}.{{ vlan }}.0/24 -i tailscale0 -m comment --comment "Lanista Tailscale: tailnet to VLAN {{ vlan }}" -j ACCEPT
+      {% endfor %}
+      -A LANISTA_TAILSCALE -o tailscale0 -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment "Lanista Tailscale: replies to the tailnet" -j ACCEPT
+      {% for s in lanista_ts_services %}
+      {% set target = 'ACCEPT' if s.allowInTesting | default(false) else 'RETURN' %}
+      -A LANISTA_TAILSCALE -s {{ lanista_ts_range_net }} -d 100.64.0.0/10 -o tailscale0 -p {{ s.protocol }} -m multiport --dports {{ s.ports }} -j {{ target }}
+      {% endfor %}
+      -A LANISTA_TAILSCALE -o tailscale0 -m comment --comment "Lanista Tailscale: range may not open connections into the tailnet" -j REJECT
+      {% if lanista_ts_exit_node %}
+      -A LANISTA_TAILSCALE -i tailscale0 -o {{ lanista_ts_wan }} -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment "Lanista Tailscale: exit node replies" -j ACCEPT
+      {% for net in ['192.0.2.0/24', '198.51.100.0/24', proxmox_local_ip | default(''), proxmox_public_ip | default('')] + (network.always_blocked_networks | default([])) if net | length > 0 %}
+      -A LANISTA_TAILSCALE -i tailscale0 -d {{ net }} -m comment --comment "Lanista Tailscale: exit node may not reach {{ net }}" -j REJECT
+      {% endfor %}
+      -A LANISTA_TAILSCALE -s 100.64.0.0/10 -i tailscale0 -o {{ lanista_ts_wan }} -m comment --comment "Lanista Tailscale: exit node egress" -j ACCEPT
+      {% endif %}
+      -A LANISTA_TAILSCALE -i tailscale0 -m comment --comment "Lanista Tailscale: deny other tailnet traffic" -j REJECT
+      -A LANISTA_TAILSCALE_IN -i tailscale0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+      -A LANISTA_TAILSCALE_IN -i tailscale0 -p icmp -j ACCEPT
+      -A LANISTA_TAILSCALE_IN -i tailscale0 -p udp -m udp --dport 53 -m comment --comment "Lanista Tailscale: range DNS" -j ACCEPT
+      -A LANISTA_TAILSCALE_IN -i tailscale0 -p tcp -m tcp --dport 53 -m comment --comment "Lanista Tailscale: range DNS" -j ACCEPT
+      -A LANISTA_TAILSCALE_IN -i tailscale0 -m comment --comment "Lanista Tailscale: deny tailnet to router" -j REJECT
+      COMMIT
+      *nat
+      :LANISTA_TAILSCALE_NAT - [0:0]
+      {% if lanista_ts_services | length > 0 %}
+      -A LANISTA_TAILSCALE_NAT -s {{ lanista_ts_range_net }} -o tailscale0 -m comment --comment "Lanista Tailscale: services see the router" -j MASQUERADE
+      {% endif %}
+      {% if lanista_ts_exit_node %}
+      -A LANISTA_TAILSCALE_NAT -s 100.64.0.0/10 -o {{ lanista_ts_wan }} -m comment --comment "Lanista Tailscale: exit node masquerade" -j MASQUERADE
+      {% endif %}
+      COMMIT
+
+- name: Tailscale | Apply the firewall rules (only reports a change when the live rules differ)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    snap() { iptables-save | grep -E '^(-A LANISTA_TAILSCALE|:LANISTA_TAILSCALE)' | sed -E 's/ \[[0-9]+:[0-9]+\]$//' || true; }
+    before="$(snap)"
+    iptables-restore --noflush < /etc/lanista/tailscale.rules
+    [ "$before" = "$(snap)" ] || echo CHANGED
+  args:
+    executable: /bin/bash
+  register: lanista_ts_restore
+  changed_when: "'CHANGED' in lanista_ts_restore.stdout"
+
+- name: Tailscale | Jump from FORWARD to LANISTA_TAILSCALE (before the Lanista chains)
+  ansible.builtin.iptables:
+    chain: FORWARD
+    jump: LANISTA_TAILSCALE
+    action: insert
+    rule_num: 1
+    comment: "Lanista: Tailscale rules"
+    state: present
+  register: lanista_ts_jump_fwd
+
+- name: Tailscale | Jump from INPUT to LANISTA_TAILSCALE_IN
+  ansible.builtin.iptables:
+    chain: INPUT
+    jump: LANISTA_TAILSCALE_IN
+    action: insert
+    rule_num: 1
+    comment: "Lanista: Tailscale rules"
+    state: present
+  register: lanista_ts_jump_in
+
+- name: Tailscale | Jump from POSTROUTING to LANISTA_TAILSCALE_NAT
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    jump: LANISTA_TAILSCALE_NAT
+    action: insert
+    rule_num: 1
+    comment: "Lanista: Tailscale rules"
+    state: present
+  register: lanista_ts_jump_nat
+
+- name: Tailscale | Save the firewall so it survives a reboot
+  ansible.builtin.shell: |
+    set -euo pipefail
+    mkdir -p /etc/iptables
+    iptables-save > /etc/iptables/rules.v4
+  args:
+    executable: /bin/bash
+  when: lanista_ts_restore is changed or lanista_ts_jump_fwd is changed or lanista_ts_jump_in is changed or lanista_ts_jump_nat is changed
+  changed_when: true
+
+# ---------------------------------------------------------------- tailscale up
+- name: Tailscale | Read the previous tailscale up arguments
+  ansible.builtin.command: cat /etc/lanista/tailscale-up.args
+  register: lanista_ts_previous
+  changed_when: false
+  failed_when: false
+
+- name: Tailscale | Record the tailscale up arguments (no secrets)
+  ansible.builtin.copy:
+    dest: /etc/lanista/tailscale-up.args
+    mode: "0600"
+    content: "{{ lanista_ts_args | join('\n') }}\n"
+  register: lanista_ts_args_file
+
+- name: Tailscale | Bring tailscaled up and log in
+  when: lanista_ts_connect
+  block:
+    - name: Tailscale | Start tailscaled
+      ansible.builtin.service:
+        name: tailscaled
+        state: started
+        enabled: true
+
+    - name: Tailscale | Leave the previous tailnet when moving to another one
+      # Sign out if the old tailnet still answers, then start with a clean slate: tailscaled can get stuck when it
+      # changes tailnets while running.
+      ansible.builtin.shell: |
+        timeout 30 tailscale logout || true
+        systemctl stop tailscaled
+        rm -f /var/lib/tailscale/tailscaled.state
+        systemctl start tailscaled
+      changed_when: true
+      when:
+        - lanista_ts_previous.rc == 0
+        - lanista_ts_previous.stdout_lines | select('match', '--login-server=') | list != lanista_ts_args | select('match', '--login-server=') | list
+
+    - name: Tailscale | Read the backend state
+      ansible.builtin.command: tailscale status --json --peers=false
+      register: lanista_ts_status
+      changed_when: false
+      failed_when: false
+      retries: 10
+      delay: 3
+      until: "'BackendState' in lanista_ts_status.stdout"
+
+    - name: Tailscale | Set the backend state
+      ansible.builtin.set_fact:
+        lanista_ts_state: "{{ (lanista_ts_status.stdout | from_json).BackendState | default('Unknown') }}"
+
+    - name: Tailscale | Read the key for the Lanista tailnet
+      ansible.builtin.set_fact:
+        lanista_ts_auth_key: "{{ lookup('ansible.builtin.file', lanista_tailnet.auth_key_file) | trim }}"
+      no_log: true
+      when:
+        - lanista_ts_state != 'Running'
+        - (router.tailscale.tailnet | default('')) | length > 0
+
+    - name: Tailscale | Resolve the auth key (config, then per-range file, then server-wide file)
+      ansible.builtin.set_fact:
+        lanista_ts_auth_key: >-
+          {{ router.tailscale.auth_key | default(
+               lookup('ansible.builtin.file',
+                      lookup('ansible.builtin.first_found',
+                             [lanista_install_path ~ '/ranges/' ~ range_id ~ '/tailscale-authkey', lanista_install_path ~ '/tailscale-authkey'],
+                             skip=true) | default('/dev/null', true)),
+               true) | trim }}
+      no_log: true
+      when:
+        - lanista_ts_state != 'Running'
+        - (router.tailscale.tailnet | default('')) | length == 0
+
+    - name: Tailscale | An auth key is needed for the first login
+      ansible.builtin.assert:
+        that: lanista_ts_auth_key | length > 0
+        fail_msg: >-
+          The router is not logged in to the tailnet (state {{ lanista_ts_state }}) and no auth key was found: set router.tailscale.auth_key
+          or put one in {{ lanista_install_path }}/ranges/{{ range_id }}/tailscale-authkey on the server
+        quiet: true
+      when: lanista_ts_state != 'Running'
+
+    - name: Tailscale | Run tailscale up
+      when: lanista_ts_state != 'Running' or lanista_ts_args_file is changed
+      block:
+        - name: Tailscale | Restart tailscaled before logging in, in case an earlier attempt got stuck
+          ansible.builtin.service:
+            name: tailscaled
+            state: restarted
+          when: lanista_ts_state != 'Running'
+
+        - name: Tailscale | Stage the auth key for tailscale up
+          ansible.builtin.copy:
+            dest: /etc/lanista/tailscale-authkey
+            mode: "0600"
+            content: "{{ lanista_ts_auth_key }}"
+          no_log: true
+          when: lanista_ts_state != 'Running'
+
+        - name: Tailscale | tailscale up
+          ansible.builtin.command:
+            argv: "{{ ['tailscale', 'up', '--reset', '--timeout=120s'] + lanista_ts_args + (['--auth-key=file:/etc/lanista/tailscale-authkey'] if lanista_ts_state != 'Running' else []) }}"
+          changed_when: true
+      rescue:
+        - name: Tailscale | Forget the recorded arguments so the next deploy tries again
+          ansible.builtin.file:
+            path: /etc/lanista/tailscale-up.args
+            state: absent
+
+        - name: Tailscale | Report the failure
+          ansible.builtin.fail:
+            msg: "tailscale up failed: {{ ansible_failed_result.stderr | default(ansible_failed_result.msg | default('unknown error'), true) }}"
+      always:
+        - name: Tailscale | Remove the staged auth key
+          ansible.builtin.file:
+            path: /etc/lanista/tailscale-authkey
+            state: absent

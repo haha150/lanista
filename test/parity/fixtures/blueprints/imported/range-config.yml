@@ -1,0 +1,27 @@
+lanista:
+  - vm_name: "{{ range_id }}-a"
+    hostname: "{{ range_id }}-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+  - vm_name: "{{ range_id }}-b"
+    hostname: "{{ range_id }}-b"
+    template: debian-12-x64-server-template
+    vlan: 20
+    ip_last_octet: 20
+    ram_gb: 1
+    cpus: 1
+    linux: true
+
+network:
+  inter_vlan_default: REJECT
+  rules:
+    - name: SSH
+      vlan_src: 10
+      vlan_dst: 20
+      protocol: tcp
+      ports: 22
+      action: ACCEPT

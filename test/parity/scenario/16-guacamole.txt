@@ -1,0 +1,26 @@
+# No real Guacamole VM: compare settings, lifecycle and unavailable responses.
+admin GET /api/v2/guacamole
+alice GET /api/v2/guacamole
+nobody GET /api/v2/guacamole
+alice PUT /api/v2/guacamole/settings {"clipboard":false}
+admin PUT /api/v2/guacamole/settings {"recordingDays":0}
+admin PUT /api/v2/guacamole/settings {"recordingDays":3651}
+admin PUT /api/v2/guacamole/settings {"recordingDays":30,"clipboard":false}
+admin GET /api/v2/guacamole
+alice POST /api/v2/guacamole/open?rangeID=AL {"proxmoxID":99999}
+nobody POST /api/v2/guacamole/open {}
+admin POST /api/v2/guacamole/open {}
+alice POST /api/v2/guacamole/deploy
+admin POST /api/v2/guacamole/deploy
+wait
+admin GET /api/v2/guacamole/logs
+alice GET /api/v2/guacamole/logs
+nobody GET /api/v2/guacamole/logs
+admin POST /api/v2/guacamole/sync
+admin POST /api/v2/guacamole/open {}
+alice POST /api/v2/guacamole/sync
+wait
+alice DELETE /api/v2/guacamole/deploy
+admin DELETE /api/v2/guacamole/deploy
+wait
+admin GET /api/v2/guacamole

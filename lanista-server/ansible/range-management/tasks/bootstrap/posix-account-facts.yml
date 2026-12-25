@@ -1,0 +1,59 @@
+---
+# lanista (F7): read the facts bootstrap-ssh-key.yml needs from a Linux or macOS guest.
+# POSIX sh only (no Python), so it also works on legacy guests. Runs as root.
+# Input:  lanista_ca_probe_users (list of account names, already validated)
+# Output: lanista_ca_os, lanista_ca_sshd_config_found, lanista_ca_login_shell, lanista_ca_accounts
+#         (name -> {exists, uid, gid, home, shell, disabled})
+- name: Read account and sshd facts
+  ansible.builtin.shell: |
+    set -u
+    os=$(uname -s)
+    echo "os|$os"
+    for cfg in /etc/ssh/sshd_config /etc/sshd_config; do
+      if [ -f "$cfg" ]; then echo "sshd_config|$cfg"; break; fi
+    done
+    for sh in /bin/bash /bin/zsh /bin/sh; do
+      if [ -x "$sh" ]; then echo "login_shell|$sh"; break; fi
+    done
+    for u in {{ lanista_ca_probe_users | map('quote') | join(' ') }}; do
+      disabled=""
+      if [ "$os" = Darwin ]; then
+        uid=$(dscl . -read "/Users/$u" UniqueID 2>/dev/null | awk '{print $2}')
+        if [ -z "$uid" ]; then echo "user|$u|0"; continue; fi
+        gid=$(dscl . -read "/Users/$u" PrimaryGroupID | awk '{print $2}')
+        home=$(dscl . -read "/Users/$u" NFSHomeDirectory | sed -n 's/^NFSHomeDirectory: *//p')
+        shell=$(dscl . -read "/Users/$u" UserShell | sed -n 's/^UserShell: *//p')
+        if dscl . -read "/Users/$u" AuthenticationAuthority 2>/dev/null | grep DisabledUser >/dev/null; then disabled=disabled; fi
+      else
+        ent=$(getent passwd "$u") || { echo "user|$u|0"; continue; }
+        uid=$(echo "$ent" | cut -d: -f3)
+        gid=$(echo "$ent" | cut -d: -f4)
+        home=$(echo "$ent" | cut -d: -f6)
+        shell=$(echo "$ent" | cut -d: -f7)
+        expire=$( (getent shadow "$u" 2>/dev/null || grep "^$u:" /etc/shadow) | cut -d: -f8)
+        if [ -n "$expire" ] && [ "$expire" -le $(( $(date +%s) / 86400 )) ]; then disabled=expired; fi
+      fi
+      case "$shell" in
+        */nologin|*/false) disabled="${disabled:+$disabled,}shell" ;;
+      esac
+      echo "user|$u|1|$uid|$gid|$home|$shell|$disabled"
+    done
+  become: true
+  register: lanista_ca_probe_out
+  changed_when: false
+
+- name: Parse account and sshd facts
+  vars:
+    lanista_ca_lines: "{{ lanista_ca_probe_out.stdout_lines }}"
+  ansible.builtin.set_fact:
+    lanista_ca_os: "{{ (lanista_ca_lines | select('match', '^os[|]') | first).split('|')[1] }}"
+    lanista_ca_sshd_config_found: "{{ ((lanista_ca_lines | select('match', '^sshd_config[|]') | list) + ['|/etc/ssh/sshd_config']) | first | regex_replace('^[^|]*[|]', '') }}"
+    lanista_ca_login_shell: "{{ ((lanista_ca_lines | select('match', '^login_shell[|]') | list) + ['|/bin/sh']) | first | regex_replace('^[^|]*[|]', '') }}"
+    lanista_ca_accounts: >-
+      {% set accounts = {} -%}
+      {% for line in lanista_ca_lines if line.startswith('user|') -%}
+      {% set f = (line ~ '||||||').split('|') -%}
+      {% set _ = accounts.update({f[1]: {'exists': f[2] == '1', 'uid': f[3], 'gid': f[4], 'home': f[5], 'shell': f[6],
+                                         'disabled': f[7] | length > 0, 'disabled_reasons': f[7]}}) -%}
+      {% endfor -%}
+      {{ accounts }}

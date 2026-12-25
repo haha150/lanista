@@ -1,0 +1,37 @@
+# L2: nothing of outbound WireGuard is left and VLAN 10 uses the WAN again.
+- name: Verify outbound WireGuard cleanup
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect state
+      ansible.builtin.shell: |
+        set -uo pipefail
+        ip link show outbound_wg 2>&1 || true
+        ip rule show; ip route show table 51
+        iptables-save
+        cat /etc/iptables/rules.v4
+        ls /etc/wireguard/ /etc/iproute2/rt_tables.d/ 2>&1 || true
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+    - name: Assert everything is gone
+      ansible.builtin.assert:
+        that:
+          - "'does not exist' in st.stdout"
+          - "'fwmark 0x1' not in st.stdout"
+          - "'LANISTA_OUTBOUND_WG' not in st.stdout"
+          - "'outbound_wg.conf' not in st.stdout"
+          - "'lanista-outbound-wg.conf' not in st.stdout"
+          # the stock rules are untouched
+          - "'User Default: External Rule' in st.stdout"
+          - "'-s 10.2.10.0/24 ! -d 198.51.100.0/24 -o lwan -j MASQUERADE' in st.stdout"
+        fail_msg: "{{ st.stdout }}"
+    - name: Probe egress from VLAN 10
+      ansible.builtin.command: "bash {{ playbook_dir }}/../_wglab/probe.sh vm10"
+      register: p
+      changed_when: false
+    - name: Assert VLAN 10 leaves through the WAN again
+      ansible.builtin.assert:
+        that: p.stdout is search('reply=1 tunnel=0 wan=[1-9]')
+        fail_msg: "{{ p.stdout }}"

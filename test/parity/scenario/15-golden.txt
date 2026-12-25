@@ -1,0 +1,27 @@
+# Use the mocked deployment, not any machines left over from 06.
+admin PUT /api/v2/user/quotas {"userIDs":["AL","BO"],"quotaRAM":128,"quotaCPU":64,"quotaVMs":32,"quotaRanges":12}
+alice PUT /api/v2/range/config?rangeID=AL
+  file file = config/small.yml
+alice POST /api/v2/range/deploy?rangeID=AL {}
+wait
+alice GET /api/v2/golden
+nobody GET /api/v2/golden
+alice POST /api/v2/golden?rangeID=AL {"name":"bad name!"}
+nobody POST /api/v2/golden {"name":"baseline"}
+# Keep the rejection for a live range, then take a clean copy.
+alice POST /api/v2/golden?rangeID=AL {"name":"live"}
+alice PUT /api/v2/range/poweroff?rangeID=AL {"machines":["all"]}
+wait
+alice POST /api/v2/golden?rangeID=AL {"name":"baseline","description":"Two Linux guests"}
+  nowait
+# The server goes on after its answer. All its calls belong to this step.
+admin GET /api/v2/golden
+  until 0.status = ready
+alice POST /api/v2/golden?rangeID=AL {"name":"baseline"}
+bob POST /api/v2/golden/baseline/apply?rangeID=BO
+alice POST /api/v2/golden/missing/apply?rangeID=AL
+nobody POST /api/v2/golden/baseline/apply
+bob DELETE /api/v2/golden/baseline
+alice DELETE /api/v2/golden/baseline
+wait
+alice DELETE /api/v2/golden/baseline

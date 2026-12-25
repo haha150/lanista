@@ -1,0 +1,36 @@
+---
+# Does nothing when grub-pc is fully installed, or not used (UEFI).
+- name: Read the state of grub-pc
+  ansible.builtin.command: dpkg-query -W -f '${db:Status-Status}' grub-pc
+  register: _grub_pc_state
+  changed_when: false
+  failed_when: false
+
+- name: Configure grub-pc for the disk this machine boots from
+  when: _grub_pc_state.stdout in ['half-configured', 'unpacked']
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -eo pipefail
+      OVERRIDE={{ (boot_disk | default('')) | quote }}
+      if [ -n "$OVERRIDE" ]; then
+        DISK="$OVERRIDE"
+      else
+        ROOT_SOURCE="$(findmnt -no SOURCE / 2>/dev/null || true)"
+        DISK=""
+        if [ -n "$ROOT_SOURCE" ]; then
+          PARENT="$(lsblk -nso pkname "$ROOT_SOURCE" 2>/dev/null | awk 'NF' | tail -n1 || true)"
+          if [ -n "$PARENT" ]; then
+            DISK="/dev/$PARENT"
+          fi
+        fi
+      fi
+      if [ -z "$DISK" ] || [ ! -b "$DISK" ]; then
+        echo "ERROR: Unable to determine a valid boot disk for grub-pc auto-recovery." >&2
+        echo "Run \`dpkg --configure grub-pc\` to manually fix this, or set \`boot_disk\` in /opt/lanista/config.yml." >&2
+        exit 1
+      fi
+      echo "grub-pc grub-pc/install_devices multiselect $DISK" | debconf-set-selections
+      echo "grub-pc grub-pc/install_devices_empty boolean false" | debconf-set-selections
+      echo "grub-pc grub-pc/install_devices_disks_changed multiselect $DISK" | debconf-set-selections
+      dpkg --configure grub-pc

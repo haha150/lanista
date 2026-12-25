@@ -1,0 +1,81 @@
+# L2: assert the inbound WireGuard server state, then connect a real client from the lab "internet" namespace.
+- name: Verify inbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars:
+    host_dir: /tmp/lanista-host/ranges/TEST/inbound-wireguard
+  tasks:
+    - name: Collect state
+      ansible.builtin.shell: |
+        set -uo pipefail
+        echo "== wg"; wg show inbound_wg
+        echo "== addr"; ip -4 addr show inbound_wg
+        echo "== filter"; iptables -w -S
+        echo "== saved"; cat /etc/iptables/rules.v4
+        echo "== conf"; cat /etc/wireguard/inbound_wg.conf
+        echo "== host"; ls {{ host_dir }}
+        echo "== client1"; cat {{ host_dir }}/client-1.conf
+        echo "== client2"; cat {{ host_dir }}/client-2.conf
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+
+    - name: Assert server, firewall and client configs
+      ansible.builtin.assert:
+        that:
+          - "'listening port: 51820' in st.stdout"
+          - "(st.stdout_lines | select('match', '^peer') | list | length) == 2"
+          - "'inet 10.254.254.1/24' in st.stdout"
+          - "'-A FORWARD -j LANISTA_INBOUND_WG' in st.stdout"
+          - "'-A LANISTA_INBOUND_WG -d 10.2.10.0/24 -i inbound_wg -j ACCEPT' in st.stdout"
+          - "'-A LANISTA_INBOUND_WG -i inbound_wg -j REJECT --reject-with icmp-admin-prohibited' in st.stdout"
+          - "'-A INPUT -j LANISTA_INBOUND_WG_INPUT' in st.stdout"
+          - "'-A LANISTA_INBOUND_WG_INPUT -p udp -m udp --dport 51820 -j ACCEPT' in st.stdout"
+          - "(st.stdout_lines | select('search', 'LANISTA_INBOUND_WG -d 10.2.20') | list) == []"
+          - "'PrivateKey' not in (st.stdout | regex_search('== conf(.|\\n)*== host'))"
+          - st.stdout is search('(?m)^== saved(.|\n)*LANISTA_INBOUND_WG')
+          - st.stdout is search('Address = 10.254.254.2/32')
+          - st.stdout is search('Address = 10.254.254.3/32')
+          - st.stdout is search('Endpoint = 192.0.2.102:51820')
+          - st.stdout is search('AllowedIPs = 10.254.254.1/32, 10.2.10.0/24')
+        fail_msg: "{{ st.stdout }}"
+        quiet: true
+
+    - name: Client configs on the host are private
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: ["{{ host_dir }}", "{{ host_dir }}/client-1.conf"]
+      register: modes
+    - name: Assert modes
+      ansible.builtin.assert:
+        that:
+          - modes.results[0].stat.mode == '0700'
+          - modes.results[1].stat.mode == '0600'
+
+    # The client routes everything into the tunnel, so the router (not the client config) must enforce the scope.
+    - name: Connect client-1 from the internet namespace and probe
+      ansible.builtin.shell: |
+        set -uo pipefail
+        ns="ip netns exec inet"
+        $ns ip link add cliwg type wireguard
+        $ns wg setconf cliwg <(wg-quick strip {{ host_dir }}/client-1.conf)
+        $ns wg set cliwg peer "$(awk '/^PublicKey/ {print $3}' {{ host_dir }}/client-1.conf)" allowed-ips 0.0.0.0/0
+        $ns ip addr add 10.254.254.2/32 dev cliwg
+        $ns ip link set cliwg up
+        for d in 10.254.254.1/32 10.2.0.0/16 9.9.9.9/32; do $ns ip route add $d dev cliwg; done
+        p() { $ns ping -n -c 2 -i 0.3 -W 2 "$1" >/dev/null 2>&1 && echo "$1=ok" || echo "$1=blocked"; }
+        p 10.2.10.10; p 10.2.20.20; p 9.9.9.9; p 10.254.254.1
+        $ns ip link del cliwg
+      args:
+        executable: /bin/bash
+      register: pr
+      changed_when: false
+    - name: Assert the client reaches the allowed VLAN only
+      ansible.builtin.assert:
+        that:
+          - "'10.2.10.10=ok' in pr.stdout"
+          - "'10.2.20.20=blocked' in pr.stdout"
+          - "'9.9.9.9=blocked' in pr.stdout"
+          - "'10.254.254.1=ok' in pr.stdout"
+        fail_msg: "{{ pr.stdout }}"

@@ -1,0 +1,30 @@
+[package]
+name = "lanista-e2e"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+e2e = [] # the suites, which need a server: see test/README.md
+
+[[test]]
+name = "lab"
+harness = false # own runner, see src/runner.rs
+required-features = ["e2e"]
+
+[lints]
+workspace = true
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+wait-timeout.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

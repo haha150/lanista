@@ -1,0 +1,4 @@
+---
+- name: Say something
+  ansible.builtin.debug:
+    msg: parity

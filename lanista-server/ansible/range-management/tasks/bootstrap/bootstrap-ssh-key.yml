@@ -1,0 +1,304 @@
+---
+# lanista (PLAN.md Phase 6, F7): switch a Linux VM, the range router or a macOS VM from the
+# template password to the range SSH key.
+#
+# Included by lanista.yml (gather_facts: false) when defaults.use_cert_auth is true. The group_vars
+# already point ansible_user at the provisioning account (defaults.cert_auth_<os>_user or the
+# template user) and force key-only SSH. This file:
+#   1. checks whether the range key already works (re-deploys stay idempotent);
+#   2. otherwise connects with the template credentials;
+#   3. ensures the provisioning account (create/enable only with defaults.cert_auth_create_accounts),
+#      installs the range public key and gives non-root accounts passwordless sudo;
+#   4. verifies key login with a fresh SSH connection from the controller;
+#   5. only then removes a replaced template account (never UID 0) or gives a kept template account
+#      a random password, and disables password authentication in sshd;
+#   6. checks that a fresh key login still works and that the template password is rejected.
+#
+# Random passwords are saved on the controller BEFORE they are applied, under
+#   <machine-credentials>/passwords/<key-hash>/<vm_name>/<username>.password
+# (tasks/proxmox/deploy-vm.yml clears that directory when the VM is re-cloned).
+#
+# Overridable (tests): lanista_ca_sshd_config, lanista_ca_sudoers_file.
+
+- name: Record SSH-key provisioning settings
+  ansible.builtin.set_fact:
+    # group_vars resolve ansible_user to the provisioning account while use_cert_auth is on
+    lanista_ca_user: "{{ ansible_user }}"
+    lanista_ca_template_user: "{{ lanista_template_user }}"
+    lanista_ca_template_password: "{{ lanista_template_password }}"
+    lanista_ca_create_accounts: "{{ defaults.cert_auth_create_accounts | default(false) | bool }}"
+    lanista_ca_public_key: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | trim }}"
+    lanista_ca_key_hash: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | hash('sha256') }}"
+    lanista_ca_target_host: "{{ ansible_host | default(inventory_hostname) }}"
+    lanista_ca_target_port: "{{ ansible_port | default(22) }}"
+    lanista_ca_sudoers: "{{ lanista_ca_sudoers_file | default('/etc/sudoers.d/99-ssh-provisioning') }}"
+  no_log: true
+
+- name: Validate the provisioning and template account names
+  ansible.builtin.assert:
+    that:
+      - lanista_ca_user is match('^[A-Za-z_][A-Za-z0-9._-]{0,31}$')
+      - lanista_ca_template_user is match('^[A-Za-z_][A-Za-z0-9._-]{0,31}$')
+    fail_msg: "Invalid SSH provisioning account name '{{ lanista_ca_user }}' or template account '{{ lanista_ca_template_user }}'."
+    quiet: true
+
+- name: Check whether the range SSH key already grants root access
+  ansible.builtin.raw: id -u
+  register: lanista_ca_probe
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+  ignore_unreachable: true
+
+- name: Choose the bootstrap connection
+  ansible.builtin.set_fact:
+    lanista_ca_key_ok: >-
+      {{ not (lanista_ca_probe.unreachable | default(false)) and (lanista_ca_probe.rc | default(1)) == 0
+         and (lanista_ca_probe.stdout | default('') | trim).split() | last | default('') == '0' }}
+
+- name: Prepare the provisioning account
+  vars:
+    lanista_ca_conn_user: "{{ lanista_ca_user if lanista_ca_key_ok else lanista_ca_template_user }}"
+    lanista_ca_conn_password: "{{ none if lanista_ca_key_ok else lanista_ca_template_password }}"
+    ansible_user: "{{ lanista_ca_conn_user }}"
+    ansible_password: "{{ lanista_ca_conn_password }}"
+    ansible_ssh_pass: "{{ lanista_ca_conn_password }}"
+    ansible_ssh_password: "{{ lanista_ca_conn_password }}"
+    ansible_become: "{{ lanista_ca_conn_user != 'root' }}"
+    ansible_become_method: sudo
+    ansible_become_password: "{{ lanista_ca_conn_password }}"
+    ansible_become_pass: "{{ lanista_ca_conn_password }}"
+    ansible_sudo_pass: "{{ lanista_ca_conn_password }}"
+    # No ControlPersist for the password session: nothing of the template user may linger on the
+    # guest once its account is retired.
+    ansible_ssh_args: "{{ '-C -o ControlMaster=auto -o ControlPersist=60s' if lanista_ca_key_ok else '-C -o ControlMaster=no -o ControlPath=none' }}"
+    ansible_ssh_extra_args: >-
+      {{ '-o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no' if lanista_ca_key_ok
+         else '-o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive' }}
+  block:
+    - name: Read account facts
+      ansible.builtin.include_tasks: posix-account-facts.yml
+      vars:
+        lanista_ca_probe_users: "{{ [lanista_ca_user, lanista_ca_template_user] | unique }}"
+
+    - name: Set the account under provisioning
+      ansible.builtin.set_fact:
+        lanista_ca_account: "{{ lanista_ca_accounts[lanista_ca_user] }}"
+        lanista_ca_sshd: "{{ lanista_ca_sshd_config | default(lanista_ca_sshd_config_found) }}"
+        lanista_ca_darwin: "{{ lanista_ca_os == 'Darwin' }}"
+
+    - name: Refuse a missing provisioning account without cert_auth_create_accounts
+      ansible.builtin.fail:
+        msg: >-
+          The SSH provisioning account '{{ lanista_ca_user }}' does not exist on {{ inventory_hostname }}.
+          Create it in the template or set defaults.cert_auth_create_accounts: true. Nothing was changed.
+      when:
+        - not lanista_ca_account.exists
+        - not lanista_ca_create_accounts
+
+    - name: Refuse a disabled provisioning account without cert_auth_create_accounts
+      ansible.builtin.fail:
+        msg: >-
+          The SSH provisioning account '{{ lanista_ca_user }}' on {{ inventory_hostname }} is disabled
+          ({{ lanista_ca_account.disabled_reasons }}). Enable it in the template or set
+          defaults.cert_auth_create_accounts: true. Nothing was changed.
+      when:
+        - lanista_ca_account.exists
+        - lanista_ca_account.disabled
+        - not lanista_ca_create_accounts
+
+    - name: Create the provisioning account
+      ansible.builtin.user:
+        name: "{{ lanista_ca_user }}"
+        shell: "{{ lanista_ca_login_shell }}"
+        create_home: true
+        state: present
+      when: not lanista_ca_account.exists
+
+    - name: Enable the disabled provisioning account (Linux)
+      ansible.builtin.shell: |
+        chage -E -1 {{ lanista_ca_user | quote }}
+        case "$(getent passwd {{ lanista_ca_user | quote }} | cut -d: -f7)" in
+          */nologin|*/false) usermod -s {{ lanista_ca_login_shell | quote }} {{ lanista_ca_user | quote }} ;;
+        esac
+      when:
+        - lanista_ca_account.exists
+        - lanista_ca_account.disabled
+        - not lanista_ca_darwin
+
+    - name: Enable the disabled provisioning account (macOS)
+      ansible.builtin.shell: |
+        pwpolicy -u {{ lanista_ca_user | quote }} -enableuser
+        case "$(dscl . -read /Users/{{ lanista_ca_user | quote }} UserShell | sed -n 's/^UserShell: *//p')" in
+          */nologin|*/false) dscl . -create /Users/{{ lanista_ca_user | quote }} UserShell /bin/zsh ;;
+        esac
+      when:
+        - lanista_ca_account.exists
+        - lanista_ca_account.disabled
+        - lanista_ca_darwin
+
+    - name: Remember that this run created or enabled the provisioning account
+      ansible.builtin.set_fact:
+        lanista_ca_account_touched: "{{ (not lanista_ca_account.exists) or lanista_ca_account.disabled }}"
+
+    - name: Re-read account facts after creating or enabling the account
+      ansible.builtin.include_tasks: posix-account-facts.yml
+      vars:
+        lanista_ca_probe_users: "{{ [lanista_ca_user, lanista_ca_template_user] | unique }}"
+      when: lanista_ca_account_touched
+
+    - name: Refresh the account under provisioning
+      ansible.builtin.set_fact:
+        lanista_ca_account: "{{ lanista_ca_accounts[lanista_ca_user] }}"
+
+    - name: Create the provisioning account's .ssh directory
+      ansible.builtin.file:
+        path: "{{ lanista_ca_account.home }}/.ssh"
+        state: directory
+        owner: "{{ lanista_ca_account.uid }}"
+        group: "{{ lanista_ca_account.gid }}"
+        mode: "0700"
+
+    - name: Authorize the range public key
+      ansible.builtin.lineinfile:
+        path: "{{ lanista_ca_account.home }}/.ssh/authorized_keys"
+        line: "{{ lanista_ca_public_key }}"
+        create: true
+        owner: "{{ lanista_ca_account.uid }}"
+        group: "{{ lanista_ca_account.gid }}"
+        mode: "0600"
+
+    - name: Give the provisioning account passwordless sudo
+      ansible.builtin.copy:
+        dest: "{{ lanista_ca_sudoers }}"
+        content: "# Managed by Lanista SSH-key provisioning\n{{ lanista_ca_user }} ALL=(ALL) NOPASSWD: ALL\n"
+        owner: "0"
+        group: "0"
+        mode: "0440"
+        validate: visudo -cf %s
+      when: lanista_ca_account.uid | string != '0'
+
+    - name: Allow the provisioning account to use Remote Login (macOS)
+      ansible.builtin.shell: |
+        if dscl . -read /Groups/com.apple.access_ssh >/dev/null 2>&1; then
+          if dseditgroup -o checkmember -m {{ lanista_ca_user | quote }} com.apple.access_ssh >/dev/null 2>&1; then
+            echo present
+          else
+            dseditgroup -o edit -a {{ lanista_ca_user | quote }} -t user com.apple.access_ssh && echo added
+          fi
+        fi
+      register: lanista_ca_access_ssh
+      changed_when: "'added' in lanista_ca_access_ssh.stdout"
+      when: lanista_ca_darwin
+
+    - name: Enable public-key logins in sshd
+      ansible.builtin.include_tasks: sshd-key-auth-block.yml
+      vars:
+        lanista_ca_disable_passwords: "{{ lanista_ca_key_ok }}"
+
+- name: Verify the range key with a fresh SSH connection
+  ansible.builtin.include_tasks: verify-ssh-key-login.yml
+
+- name: Retire the template credentials over the verified key connection
+  block:
+    - name: Plan password changes
+      ansible.builtin.set_fact:
+        # A kept template account and any account this run created or enabled get a random password.
+        lanista_ca_password_users: >-
+          {{ (([lanista_ca_template_user] if lanista_ca_template_user == lanista_ca_user else [])
+              + ([lanista_ca_user] if lanista_ca_account_touched else [])) | unique }}
+        lanista_ca_remove_template: >-
+          {{ lanista_ca_template_user != lanista_ca_user
+             and lanista_ca_accounts[lanista_ca_template_user].exists
+             and lanista_ca_accounts[lanista_ca_template_user].uid | string != '0' }}
+
+    - name: Refuse to change FileVault-protected macOS passwords
+      ansible.builtin.command: fdesetup status
+      register: lanista_ca_filevault
+      changed_when: false
+      failed_when: "'FileVault is Off' not in lanista_ca_filevault.stdout"
+      when:
+        - lanista_ca_darwin
+        - lanista_ca_password_users | length > 0
+
+    - name: Apply random passwords
+      ansible.builtin.include_tasks: posix-random-password.yml
+      loop: "{{ lanista_ca_password_users }}"
+      loop_control:
+        loop_var: lanista_ca_password_user
+
+    - name: Stop the replaced template account's processes
+      ansible.builtin.command: pkill -KILL -u {{ lanista_ca_template_user | quote }}
+      register: lanista_ca_pkill
+      changed_when: lanista_ca_pkill.rc == 0
+      failed_when: lanista_ca_pkill.rc not in [0, 1]
+      when: lanista_ca_remove_template | bool
+
+    - name: Remove the replaced template account and its home
+      ansible.builtin.user:
+        name: "{{ lanista_ca_template_user }}"
+        state: absent
+        remove: true
+        force: "{{ not lanista_ca_darwin }}"
+      when: lanista_ca_remove_template | bool
+
+    - name: Remove the replaced template account's sudoers entry
+      ansible.builtin.file:
+        path: "/etc/sudoers.d/{{ lanista_ca_template_user }}"
+        state: absent
+      when: lanista_ca_remove_template | bool
+
+    - name: Disable password logins in sshd
+      ansible.builtin.include_tasks: sshd-key-auth-block.yml
+      vars:
+        lanista_ca_disable_passwords: true
+
+    - name: Verify the range key again after hardening sshd
+      ansible.builtin.include_tasks: verify-ssh-key-login.yml
+
+    - name: Try the template password with a fresh SSH connection
+      ansible.builtin.command:
+        argv:
+          - sshpass
+          - -e
+          - ssh
+          - -p
+          - "{{ lanista_ca_target_port }}"
+          - -o
+          - PubkeyAuthentication=no
+          - -o
+          - PreferredAuthentications=password,keyboard-interactive
+          - -o
+          - NumberOfPasswordPrompts=1
+          - -o
+          - ControlMaster=no
+          - -o
+          - ControlPath=none
+          - -o
+          - StrictHostKeyChecking=no
+          - -o
+          - UserKnownHostsFile=/dev/null
+          - -o
+          - ConnectTimeout=20
+          - -o
+          - LogLevel=ERROR
+          - "{{ lanista_ca_template_user }}@{{ lanista_ca_target_host }}"
+          - "true"
+      environment:
+        SSHPASS: "{{ lanista_ca_template_password }}"
+      delegate_to: localhost
+      become: false
+      register: lanista_ca_old_password
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Require the template password to be rejected
+      ansible.builtin.assert:
+        that:
+          - lanista_ca_old_password.rc != 127
+          - lanista_ca_old_password.rc != 0
+        fail_msg: >-
+          {{ 'sshpass is required on the Lanista server to check the old template password.' if lanista_ca_old_password.rc == 127
+             else 'The template password of ' ~ lanista_ca_template_user ~ ' is still accepted by ' ~ inventory_hostname ~ '.' }}
+        quiet: true

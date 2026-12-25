@@ -1,0 +1,11 @@
+lanista:
+  - vm_name: "{{ range_id }}-dc"
+    hostname: "{{ range_id }}-dc"
+    template: win2022-server-x64-standard-template
+    vlan: 10
+    ip_last_octet: 11
+    ram_gb: 4
+    cpus: 2
+    windows: {}
+    roles:
+      - undeclared.role

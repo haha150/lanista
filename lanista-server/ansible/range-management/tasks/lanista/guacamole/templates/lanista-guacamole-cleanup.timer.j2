@@ -1,0 +1,10 @@
+# Written by Lanista
+[Unit]
+Description=Daily removal of old Guacamole recordings and transferred files
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,3 @@
+# The way community roles read the range config (badsectorlabs.ludus_adcs)
+ludus_role_vm: "{{ (ludus | selectattr('vm_name', 'match', inventory_hostname))[0] }}"
+ludus_role_domain: "{{ (ludus | selectattr('vm_name', 'match', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"

@@ -1,0 +1,54 @@
+- name: Verify - VLANs of the router
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    playbook: ansible-playbook -vvvv -c local -i localhost, -e lanista_repo={{ lanista_repo }} half.yml
+  tasks:
+    - name: Read the state
+      ansible.builtin.shell: &state |
+        jq -c '[.net1, .net2, .net3]' /tmp/fake/state.json
+        ip -br -4 addr show vlan10; ip -br -4 addr show vlan100
+        iptables -t nat -S POSTROUTING
+        cat /etc/dnsmasq.d/dnsmasq-vlan10.conf
+      register: state
+
+    - name: Each VLAN has one interface, its address, NAT and DHCP
+      ansible.builtin.assert:
+        that:
+          - state.stdout_lines[0] is search('tag=100","[^"]*tag=10",null]$')
+          - state.stdout is search('vlan10 .* 10\.2\.10\.254/24')
+          - state.stdout is search('vlan100 .* 10\.2\.100\.254/24')
+          - state.stdout_lines | select('search', '-s 10.2.10.0/24 .*-o wan0 -j MASQUERADE') | length == 1
+          - "'interface=vlan10\n' in state.stdout"
+
+    - name: The last run stopped right after it added the interface
+      ansible.builtin.shell: |
+        ifdown vlan10
+        sed -i '/BEGIN.*vlan10$/,/END.*vlan10$/d' /etc/network/interfaces
+        rm /etc/dnsmasq.d/dnsmasq-vlan10.conf /tmp/fake/restarts
+
+    - name: The next one completes it
+      ansible.builtin.shell: "{{ playbook }}"
+
+    - name: Read the state again
+      ansible.builtin.shell: *state
+      register: again
+
+    - name: It is the same, and DHCP was started again
+      ansible.builtin.assert:
+        that:
+          - again.stdout == state.stdout
+          - lookup('file', '/tmp/fake/restarts') == 'x'
+
+    - name: Proxmox does not answer
+      ansible.builtin.shell: touch /tmp/fake/broken; {{ playbook }}
+      register: broken
+      failed_when: broken.rc == 0
+
+    - name: The output says why, without the token
+      ansible.builtin.assert:
+        that:
+          - "'Proxmox did not answer /cluster/resources?type=vm: curl: (22) error: 500 the guest agent is not running' in broken.stdout"
+          - "'TOP-SECRET' not in broken.stdout + broken.stderr"
+        quiet: true

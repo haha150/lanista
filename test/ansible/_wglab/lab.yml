@@ -1,0 +1,65 @@
+# L2 lab for the router WireGuard suites (not a suite itself: no converge.yml).
+#
+# The container's own network namespace plays the range router. Network namespaces around it play the rest:
+#
+#   vm10  10.2.10.10 --- v10r 10.2.10.254 ┐
+#   vm20  10.2.20.20 --- v20r 10.2.20.254 ├ router (container) --- lwan 192.0.2.102 ─── iwan 192.0.2.254  inet
+#                                         ┘                                                   1.1.1.1 on lo
+#                                                                                             peerwg 10.99.0.1 (outbound WG peer, UDP 51820)
+#
+# The router gets a copy of the stock Lanista firewall layout (FORWARD policy DROP, LANISTA_DEFAULTS / LANISTA_TESTING /
+# LANISTA_USER_RULES with the "External Rule", per-VLAN MASQUERADE out of the WAN). `inet` counts ICMP to 1.1.1.1 per
+# source so tests can tell tunnel egress (source 10.99.0.2) from direct egress (source 192.0.2.102).
+# Idempotent: does nothing when the lab already exists.
+- name: Build the WireGuard L2 lab
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ip netns list | grep -qw inet && exit 0
+    mkdir -p /tmp/wglab && cd /tmp/wglab && umask 077
+    for k in router peer; do wg genkey > $k.key; wg pubkey < $k.key > $k.pub; done
+    sysctl -q -w net.ipv4.ip_forward=1
+
+    # "internet" + outbound peer
+    ip netns add inet
+    ip link add lwan type veth peer name iwan netns inet
+    ip addr add 192.0.2.102/24 dev lwan && ip link set lwan up
+    ip -n inet addr add 192.0.2.254/24 dev iwan && ip -n inet link set iwan up && ip -n inet link set lo up
+    ip -n inet addr add 1.1.1.1/32 dev lo
+    ip route add 1.1.1.1/32 via 192.0.2.254 dev lwan
+    ip netns exec inet ip link add peerwg type wireguard
+    ip netns exec inet wg set peerwg listen-port 51820 private-key /tmp/wglab/peer.key \
+      peer "$(cat router.pub)" allowed-ips 10.99.0.2/32
+    ip -n inet addr add 10.99.0.1/24 dev peerwg && ip -n inet link set peerwg up
+    ip netns exec inet iptables -w -A INPUT -p icmp -s 10.99.0.2 -d 1.1.1.1 -m comment --comment via-tunnel
+    ip netns exec inet iptables -w -A INPUT -p icmp -s 192.0.2.102 -d 1.1.1.1 -m comment --comment via-wan
+
+    # range VMs
+    for v in 10 20; do
+      ip netns add vm$v
+      ip link add v${v}r type veth peer name eth0 netns vm$v
+      ip addr add 10.2.$v.254/24 dev v${v}r && ip link set v${v}r up
+      ip -n vm$v addr add 10.2.$v.$v/24 dev eth0 && ip -n vm$v link set eth0 up && ip -n vm$v link set lo up
+      ip -n vm$v route add default via 10.2.$v.254
+      iptables -w -t nat -A POSTROUTING -s 10.2.$v.0/24 ! -d 198.51.100.0/24 -o lwan -j MASQUERADE
+    done
+
+    # stock Lanista router firewall layout (tasks/firewall/set-firewall-rules.yml), reduced to what matters here
+    iptables -w -P FORWARD DROP
+    for c in LANISTA_DEFAULTS LANISTA_TESTING LANISTA_USER_RULES; do iptables -w -N $c; done
+    iptables -w -A LANISTA_DEFAULTS -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    iptables -w -A LANISTA_DEFAULTS -i lwan -j REJECT
+    iptables -w -A LANISTA_USER_RULES -s 10.2.0.0/16 -d 10.2.0.0/16 -j ACCEPT -m comment --comment "User Default: Inter-VLAN Rule"
+    iptables -w -A LANISTA_USER_RULES -s 10.2.0.0/16 ! -d 10.2.0.0/16 -j ACCEPT -m comment --comment "User Default: External Rule"
+    iptables -w -A FORWARD -j LANISTA_DEFAULTS
+    iptables -w -A FORWARD -j LANISTA_TESTING
+    iptables -w -A FORWARD -j LANISTA_USER_RULES
+    iptables -w -A INPUT -j LANISTA_DEFAULTS
+    echo built
+  args:
+    executable: /bin/bash
+  register: wglab
+  changed_when: false
+
+- name: Show whether the lab was built now
+  ansible.builtin.debug:
+    msg: "{{ 'lab built' if 'built' in wglab.stdout else 'lab already present' }}"

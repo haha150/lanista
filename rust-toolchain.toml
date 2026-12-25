@@ -1,0 +1,5 @@
+# The one place with the Rust version. rustup installs it by itself; the Makefile adds the targets it needs.
+[toolchain]
+channel = "1.94.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

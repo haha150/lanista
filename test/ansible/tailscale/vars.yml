@@ -1,0 +1,23 @@
+# Shared inputs for the tailscale suite: what lanista-api passes to the range playbooks, for range number 7.
+range_id: TS
+range_second_octet: 7
+lanista_install_path: /tmp/lanista-fake-install
+proxmox_local_ip: 192.168.50.10
+proxmox_public_ip: 203.0.113.10
+lanista_tailscale_connect: false # no tailnet in CI: install + configure, but do not start tailscaled / log in
+lanista:
+  - {vm_name: TS-a, vlan: 10}
+  - {vm_name: TS-b, vlan: 20}
+  - {vm_name: TS-c, vlan: 10}
+  - {vm_name: TS-d, vlan: 30}
+network:
+  always_blocked_networks: [192.168.99.0/24]
+router:
+  tailscale:
+    enabled: true
+    auth_key: tskey-auth-NOT-A-REAL-KEY
+    login_server: https://headscale.example.test
+    advertise_vlans: [20, 10]
+    accept_routes: true
+    exit_node: true
+    tags: ["tag:range", "tag:lab"]

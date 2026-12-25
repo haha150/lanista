@@ -1,0 +1,90 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "test/e2e"]
+
+[workspace.package]
+version = "0.0.0" # the real version comes from LANISTA_VERSION at build time
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+repository = "https://github.com/haha150/lanista"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.dependencies]
+lanista-core = { path = "crates/lanista-core" }
+lanista-api = { path = "crates/lanista-api" }
+
+aes-gcm = "0.10"
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
+base64 = "0.22"
+bcrypt = "0.17"
+chrono = "0.4"
+clap = { version = "4", features = ["string"] }
+flate2 = "1"
+futures-util = "0.3"
+hcl-rs = "0.19"
+hex = "0.4"
+hmac = "0.12"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+include_dir = "0.7"
+jsonschema = { version = "0.33", default-features = false }
+keyring = { version = "3", default-features = false }
+libc = "0.2"
+md-5 = "0.10"
+multer = "3"
+nix = { version = "0.30", features = ["user", "signal", "process", "fs", "hostname", "net"] }
+parking_lot = "0.12"
+percent-encoding = "2"
+rand = "0.9"
+ratatui = "0.29"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+russh = { version = "0.54", default-features = false, features = ["ring", "flate2", "rsa"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-pemfile = "2"
+rustls-native-certs = "0.8"
+saphyr-parser = "0.4" # YAML with the style of every value: `yes` is true and `"yes"` is a text
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
+sha2 = "0.10"
+shell-escape = "0.1"
+ssh-key = { version = "0.6", features = ["ed25519", "rsa", "encryption"] }
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = "0.28"
+tokio-util = { version = "0.7", features = ["io", "io-util", "rt"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tungstenite = "0.28"
+thiserror = "2"
+unicode-width = "0.2"
+# not its feature "rustls", which adds aws-lc next to ring: every program installs the ring provider when it starts
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json", "gzip"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+wait-timeout = "0.2"
+zip = { version = "4", default-features = false, features = ["deflate"] }
+
+[profile.dev]
+debug = "line-tables-only" # smaller and faster builds; panics still show file and line
+
+[profile.release]
+strip = true
+# Together 14% smaller than without codegen-units, and as fast to build. "fat" saves 10% more, and linking takes twice as
+# long. No panic = "abort": the server must survive a panic in one request.
+lto = "thin"
+codegen-units = 1

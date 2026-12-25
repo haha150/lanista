@@ -1,0 +1,14 @@
+[Unit]
+Description=Run lanista server as root
+
+[Service]
+Type=idle
+User=root
+ExecStart={{ lanista_install_path }}/lanista-server
+Restart=always
+RestartSec=10
+RestartMaxDelaySec=1m
+RestartSteps=10
+
+[Install]
+WantedBy=multi-user.target

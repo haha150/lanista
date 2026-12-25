@@ -1,0 +1,32 @@
+# L2: community roles read ludus_* variables; group_vars/all/community-roles.yml gives them the values of lanista_*.
+- name: Verify the variables of community roles
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    lanista_extensions: {asset: 7}
+  tasks:
+    - name: Set what lanista.yml sets for a VM in a domain
+      ansible.builtin.set_fact:
+        lanista_dns_server: 10.2.10.254
+        lanista_domain_fqdn: corp.example.test
+        lanista_domain_netbios_name: corp
+        lanista_domain_fqdn_tail: example.test
+        lanista_dc_vm_name: LAB-DC01
+        lanista_dc_ip: 10.2.10.11
+        lanista_dc_hostname: DC01
+
+    - name: Run a role that is written like the community ones
+      ansible.builtin.include_role:
+        name: community_role
+
+    - name: The host network of routers
+      ansible.builtin.assert:
+        that: nat_bridge_name == item.want
+      vars:
+        lanista_cluster_mode: "{{ item.cluster }}"
+        lanista_nat_interface: "{{ item.nat }}"
+      loop:
+        - {cluster: false, nat: vmbr1000, want: vmbr1000}
+        - {cluster: true, nat: vmbr1000, want: lannat}
+        - {cluster: true, nat: lannat, want: lannat}

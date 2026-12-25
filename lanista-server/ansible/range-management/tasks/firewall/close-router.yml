@@ -1,0 +1,27 @@
+# Closes a router that has no complete set of rules yet: only Lanista gets in, and nothing passes. The state is saved, so
+# it also holds when set-firewall-rules.yml stops halfway and the router restarts.
+- name: Close the router until it has its rules
+  ansible.builtin.shell: |
+    set -euo pipefail
+    iptables -w -S INPUT | grep -- '-j LANISTA_DEFAULTS$' >/dev/null && exit 0
+    wan=$(ip -o -4 addr show | awk '$4 ~ /^192\.0\.2\./ && !seen {print $2; seen=1}')
+    [ -n "$wan" ] || { echo "no interface has an address in 192.0.2.0/24" >&2; exit 1; }
+    iptables-restore -w --noflush <<EOF
+    *filter
+    :FORWARD DROP [0:0]
+    :LANISTA_DEFAULTS - [0:0]
+    :LANISTA_USER_RULES - [0:0]
+    -A LANISTA_DEFAULTS -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    -A LANISTA_DEFAULTS -s 192.0.2.254 -i $wan -j ACCEPT
+    -A LANISTA_DEFAULTS -i $wan -j REJECT
+    -I INPUT 1 -s 10.{{ range_second_octet }}.0.0/16 -p tcp -m multiport --dports 22,3000 -j REJECT
+    -I INPUT 1 -j LANISTA_DEFAULTS
+    COMMIT
+    EOF
+    mkdir -p /etc/iptables
+    iptables-save > /etc/iptables/rules.v4
+    echo closed
+  args:
+    executable: /bin/bash
+  register: router_closed
+  changed_when: "'closed' in router_closed.stdout"

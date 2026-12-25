@@ -1,0 +1,23 @@
+# The real containers in Docker inside the test container; needs access to Docker Hub and about 2 GB of memory
+- name: Converge - Guacamole
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  tasks:
+    - name: Prepare the system
+      ansible.builtin.include_tasks: "{{ guacamole_tasks }}/host.yml"
+
+    - name: Load the firewall and start Docker in place of systemd # overlay2 does not work on the container's own overlay
+      ansible.builtin.shell: |
+        docker info >/dev/null 2>&1 && exit 0
+        nft -f /etc/nftables.conf
+        mkdir -p /var/lib/docker
+        mount -t tmpfs tmpfs /var/lib/docker
+        setsid dockerd >/tmp/dockerd.log 2>&1 </dev/null &
+        for _ in $(seq 60); do docker info >/dev/null 2>&1 && echo started && exit 0; sleep 1; done
+        tail -20 /tmp/dockerd.log; exit 1
+      register: dockerd
+      changed_when: "'started' in dockerd.stdout"
+
+    - name: Run Guacamole
+      ansible.builtin.include_tasks: "{{ guacamole_tasks }}/containers.yml"

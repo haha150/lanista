@@ -1,0 +1,86 @@
+# Lab tests (PLAN.md §4.4, levels L3-L6) on the self-hosted runner that lives on the lab Proxmox host.
+#
+# SECURITY: the self-hosted runner executes code on your own hardware. This workflow never runs for
+# pull requests from forks: it runs on a schedule, by manual dispatch, or when a maintainer adds the
+# "lab" label to a pull request from a branch of this repository.
+name: lab
+
+on:
+  schedule:
+    - cron: "0 2 * * *"      # nightly: install + API + e2e
+    - cron: "0 4 * * 6"      # weekly: template builds
+  workflow_dispatch:
+    inputs:
+      level:
+        description: "Which lab level to run"
+        type: choice
+        options: [e2e, install, api, browser, templates, labs, all]
+        default: e2e
+      feature:
+        description: "LANISTA_FEATURE (comma list, empty = all)"
+        required: false
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab
+  cancel-in-progress: false
+
+jobs:
+  lab:
+    # Without the variable there is no lab machine, and scheduled jobs would wait for one for a day
+    if: >-
+      vars.LANISTA_URL != '' &&
+      (github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'lab') &&
+       github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: [self-hosted, lanista-lab]
+    timeout-minutes: 720
+    env:
+      LANISTA_HOST_SSH: ${{ vars.LANISTA_HOST_SSH }}
+      LANISTA_URL: ${{ vars.LANISTA_URL }}
+      LANISTA_API_KEY: ${{ secrets.LANISTA_API_KEY }}
+      LANISTA_INSTALL_HOST: ${{ vars.LANISTA_INSTALL_HOST }}
+      LANISTA_FEATURE: ${{ inputs.feature }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install Rust # the version comes from rust-toolchain.toml
+        run: |
+          [ -x "$HOME/.cargo/bin/rustup" ] || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: make release
+      - name: Install client
+        run: |
+          mkdir -p "$HOME/.local/bin" && cp dist/lanista-client_linux-amd64 "$HOME/.local/bin/lanista"
+          echo "LANISTA_CLI=$HOME/.local/bin/lanista" >> "$GITHUB_ENV"
+      - name: L5 install
+        if: inputs.level == 'install' || inputs.level == 'all' || github.event.schedule == '0 2 * * *'
+        run: make test-install
+      - name: L3 API
+        if: inputs.level == 'api' || inputs.level == 'all' || github.event.schedule == '0 2 * * *'
+        run: make test-api
+      - name: L4 e2e
+        if: inputs.level == 'e2e' || inputs.level == 'all' || github.event_name == 'pull_request' || github.event.schedule == '0 2 * * *'
+        run: make test-e2e FEATURE="${LANISTA_FEATURE}"
+      - name: L4 web UI
+        if: inputs.level == 'browser' || inputs.level == 'all' || github.event.schedule == '0 2 * * *'
+        run: make test-browser DEPLOY=1
+      - name: L6 templates
+        if: inputs.level == 'templates' || inputs.level == 'all' || github.event.schedule == '0 4 * * 6'
+        run: make test-templates TEMPLATE=all
+      - name: L4 large labs
+        if: inputs.level == 'labs' || inputs.level == 'all'
+        run: |
+          make test-blueprints FEATURE=telemetry
+          make test-blueprints FEATURE=goad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lab-results-${{ github.run_id }}
+          path: test/out/

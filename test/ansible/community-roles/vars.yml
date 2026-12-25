@@ -1,0 +1,26 @@
+# What the API and the config files pass to the range playbooks, for range number 2
+range_id: LAB
+range_second_octet: 2
+rm_dir: "{{ lanista_repo }}/lanista-server/ansible/range-management"
+router_vm_id: 100
+vm_target_nodes: {}
+range_default_target_node: pve
+proxmox_local_ip: 192.168.50.10
+proxmox_public_ip: 203.0.113.10
+default_router_vm_name: localhost
+access_grants_array: [{userNumber: 7, userID: JD}]
+lanista_testing_enabled: false
+lanista_cluster_mode: false
+lanista_nat_interface: vmbr1000
+lanista_install_path: /opt/lanista
+network:
+  inter_vlan_default: REJECT
+  always_blocked_networks: [192.168.99.0/24]
+  rules:
+    - {name: A rule, vlan_src: 10, vlan_dst: 99, protocol: tcp, ports: 443, action: ACCEPT}
+    - {name: WireGuard to VLAN 10, vlan_src: wireguard, vlan_dst: 10, action: ACCEPT}
+lanista:
+  - vm_name: localhost
+    vlan: 10
+    ip_last_octet: 11
+    domain: {fqdn: corp.example.test, role: primary-dc}

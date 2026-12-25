@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { addVM, changeRouter, changeVM, findProblems, freeVlan, isServer, moveVM, readRange, removeVM, setTraffic, templateLabel } from './builder';
+
+const SRV = 'win2022-server-x64-standard-template';
+const WIN11 = 'win11-25h2-x64-pro-template';
+const DEB = 'debian-13-x64-server-template';
+
+const OWN = `# my range
+lanista:
+  - vm_name: "{{ range_id }}-dc" # the boss
+    hostname: "{{ range_id }}-DC01"
+    template: ${SRV}
+    vlan: 10
+    ip_last_octet: 11
+    ram_gb: 8
+    ram_min_gb: 2
+    cpus: 4
+    windows:
+      gpos: [disable_defender]
+    domain:
+      fqdn: corp.lab
+      role: primary-dc
+    roles:
+      - name: org.sql
+        depends_on:
+          - vm_name: "{{ range_id }}-web"
+            role: org.web
+  - vm_name: "{{ range_id }}-web"
+    hostname: "{{ range_id }}-web"
+    template: ${DEB}
+    vlan: 20
+    ip_last_octet: 11
+    ram_gb: 2
+    cpus: 2
+    linux: true
+    role_vars:
+      port: 80
+
+network:
+  rules: # keep
+    - {name: a, vlan_src: 10, vlan_dst: 20, protocol: tcp, ports: 80, action: ACCEPT}
+`;
+
+describe('range builder', () => {
+  it('starts from an empty config', () => {
+    for (const empty of ['', 'lanista: []\n', 'lanista:\n', '# note\n']) {
+      let text = addVM(empty, SRV, 'windows', 10);
+      text = addVM(text, WIN11, 'windows', 10);
+      text = addVM(text, WIN11, 'windows', 10);
+      text = addVM(text, 'kali-x64-desktop-template', 'linux', 20);
+      text = addVM(text, DEB, 'linux', 20);
+      expect(text).toContain('\n  - vm_name: "{{ range_id }}-srv-1"\n');
+      const { vms } = readRange(text);
+      expect(vms.map((v) => v.vmName.slice(15))).toEqual(['srv-1', 'win11-1', 'win11-2', 'kali', 'debian-1']);
+      expect(vms.map((v) => `${v.vlan}.${v.octet} ${v.os} ${v.cpus}/${v.ram}`)).toEqual([
+        '10.11 windows 4/8', '10.12 windows 4/8', '10.13 windows 4/8', '20.11 linux 4/8', '20.12 linux 2/2',
+      ]);
+      expect(findProblems(readRange(text), 'JD', [SRV, WIN11, DEB, 'kali-x64-desktop-template'])).toEqual([]);
+    }
+  });
+
+  it('keeps comments and settings it does not know', () => {
+    let text = moveVM(OWN, 1, 30);
+    text = changeVM(text, 0, { cpus: 6 });
+    text = setTraffic(text, 'betweenNetworks', 'REJECT');
+    for (const s of ['# my range', '# the boss', 'ram_min_gb: 2', 'port: 80', '# keep', 'vlan_dst: 20', 'cpus: 6', 'vlan: 30', 'inter_vlan_default: REJECT']) {
+      expect(text).toContain(s);
+    }
+    expect(readRange(text).rules).toBe(1);
+  });
+
+  it('changes the address only when it is taken on the new network', () => {
+    expect(readRange(moveVM(OWN, 1, 30)).vms[1]).toMatchObject({ vlan: 30, octet: 11 });
+    expect(readRange(moveVM(OWN, 1, 10)).vms[1]).toMatchObject({ vlan: 10, octet: 12 });
+    expect(readRange(moveVM(OWN, 1, 20)).vms[1]).toMatchObject({ vlan: 20, octet: 11 });
+  });
+
+  it('renames a VM and what waits for it', () => {
+    const text = changeVM(OWN, 1, { name: 'www' });
+    expect(readRange(text).vms[1]).toMatchObject({ vmName: '{{ range_id }}-www', hostname: '{{ range_id }}-www' });
+    expect(text).not.toContain('-web"');
+    // a hostname of its own stays
+    expect(readRange(changeVM(OWN, 0, { name: 'dc2' })).vms[0].hostname).toBe('{{ range_id }}-DC01');
+  });
+
+  it('sets domain, software and roles', () => {
+    let text = changeVM(OWN, 0, { domain: { fqdn: 'corp.lab', role: 'member' } });
+    expect(text).not.toContain('gpos');
+    text = changeVM(text, 0, { packages: ['firefox'], office: 2021, visualStudio: 2022, roles: ['org.sql', 'org.new'] });
+    expect(readRange(text).vms[0]).toMatchObject({ packages: ['firefox'], office: 2021, visualStudio: 2022, roles: ['org.sql', 'org.new'] });
+    expect(text).toContain('depends_on');
+    text = changeVM(text, 0, { packages: [], office: null, visualStudio: null, roles: [], domain: null });
+    expect(readRange(text).vms[0]).toMatchObject({ os: 'windows', packages: [], office: undefined, roles: [], domain: undefined });
+    expect(text).not.toContain('office_arch');
+    text = changeVM(text, 1, { packages: ['nginx'] });
+    expect(readRange(text).vms[1]).toMatchObject({ os: 'linux', packages: ['nginx'] });
+    expect(changeVM(text, 1, { packages: [] })).toContain('linux: true');
+  });
+
+  it('switches the system with the template', () => {
+    const text = changeVM(OWN, 0, { template: { name: DEB, os: 'linux' } });
+    expect(readRange(text).vms[0]).toMatchObject({ os: 'linux', domain: undefined });
+    expect(text).not.toContain('windows:');
+    expect(readRange(changeVM(OWN, 0, { template: { name: WIN11, os: 'windows' } })).vms[0].domain?.fqdn).toBe('corp.lab');
+  });
+
+  it('changes the router', () => {
+    expect(readRange(OWN).router).toEqual({ ram: 2, cpus: 2, template: DEB });
+    let text = changeRouter(OWN, { cpus: 4 });
+    expect(text).toContain('router:\n  cpus: 4\n');
+    expect(text).not.toContain('router:\n  cpus: 4\n  ram_gb');
+    text = changeRouter(`${text}  roles: [org.vpn]\n`, { ram: 3 });
+    expect(text).toContain('org.vpn');
+    expect(readRange(text).router).toMatchObject({ ram: 3, cpus: 4 });
+  });
+
+  it('finds mistakes', () => {
+    const built = [SRV, WIN11, DEB];
+    expect(findProblems(readRange(OWN), 'JD', built)).toEqual([]);
+    expect(findProblems(readRange(OWN), 'JD', [SRV])[0]).toContain('not built');
+    expect(findProblems(readRange(removeVM(changeVM(OWN, 1, { name: 'bad name' }), 0)), 'JD', built)[0]).toContain('letters');
+    expect(findProblems(readRange(changeVM(OWN, 1, { name: 'dc' })), 'JD', built)[0]).toContain('Two VMs');
+    expect(findProblems(readRange(changeVM(OWN, 0, { domain: { fqdn: 'corp.lab', role: 'member' } })), 'JD', built)[0]).toContain('no domain controller');
+  });
+
+  it('refuses text it cannot read', () => {
+    expect(() => readRange('lanista: [')).toThrow();
+    expect(() => readRange('lanista: 5')).toThrow('not a list');
+  });
+
+  it('names templates and networks', () => {
+    expect([SRV, WIN11, 'win11-25h2-x64-enterprise-full-template', DEB, 'kali-x64-desktop-template', 'rocky-9-x64-server-template'].map(templateLabel)).toEqual([
+      'Windows Server 2022 Standard', 'Windows 11 Pro (25H2)', 'Windows 11 Enterprise (25H2)', 'Debian 13 Server', 'Kali Linux', 'rocky-9-x64-server',
+    ]);
+    expect([SRV, WIN11, DEB].map(isServer)).toEqual([true, false, false]);
+    expect([freeVlan([]), freeVlan([10, 20])]).toEqual([10, 30]);
+  });
+});
+
+describe('role settings', () => {
+  it('shows and changes role_vars as YAML, and keeps their comments', () => {
+    expect(readRange(OWN).vms.map((v) => v.roleVars)).toEqual(['', 'port: 80\n']);
+    const text = changeVM(OWN, 0, { roleVars: 'edition: ce # free\nusers:\n  - a\nkey: "{{ x }}"' });
+    expect(text).toContain('    role_vars:\n      edition: ce # free\n      users:\n        - a\n      key: "{{ x }}"');
+    expect(readRange(text).vms[0].roleVars).toBe('edition: ce # free\nusers:\n  - a\nkey: "{{ x }}"\n');
+    expect(readRange(changeVM(text, 0, { roleVars: ' ' })).vms[0].roleVars).toBe('');
+    expect(changeVM(text, 0, { roleVars: '' })).not.toContain('edition');
+  });
+  it('refuses text that is not name: value', () => {
+    expect(() => changeVM(OWN, 0, { roleVars: 'port=80' })).toThrow('name: value');
+    expect(() => changeVM(OWN, 0, { roleVars: 'a: [' })).toThrow('Role settings');
+  });
+});

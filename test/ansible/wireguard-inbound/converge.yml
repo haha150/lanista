@@ -1,0 +1,23 @@
+# L2: inbound WireGuard server (tasks/router/{clear,setup}-inbound-wireguard.yml), called the way lanista.yml calls them.
+- name: Converge inbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../_wglab/vars.yml
+  vars:
+    # In the lab, clients reach the router WAN address directly (no host port forward)
+    lanista_inbound_wg_endpoint: 192.0.2.102:51820
+    router:
+      inbound_wireguard:
+        enabled: true
+        server_cidr: 10.254.254.0/24
+        port: 51820
+        allowed_vlans: [10]
+        clients: 2
+  tasks:
+    - name: Build the lab
+      ansible.builtin.include_tasks: ../_wglab/lab.yml
+    - name: Clear any inbound WireGuard related configurations
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-inbound-wireguard.yml"
+    - name: Setup inbound WireGuard on the router
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/setup-inbound-wireguard.yml"

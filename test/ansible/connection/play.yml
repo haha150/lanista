@@ -1,0 +1,23 @@
+# Run by verify.yml with the variables of the range playbooks next to it
+- name: The server
+  hosts: localhost
+  gather_facts: false
+  vars: {defaults: {}, lanista_cluster_mode: false, range_second_octet: 2}
+  tasks:
+    - name: Leave a file
+      ansible.builtin.command: touch /tmp/connection/localhost
+
+    - name: Show the connections
+      ansible.builtin.debug: {msg: "{{ item }}={{ hostvars[item].ansible_connection }}"}
+      loop: [localhost, unknown, win, deb]
+
+- name: A VM of an unknown system
+  hosts: unknown
+  gather_facts: false
+  tasks:
+    - name: Leave a file on the server
+      ansible.builtin.command: touch /tmp/connection/delegated
+      delegate_to: localhost
+
+    - name: Leave a file on the VM
+      ansible.builtin.command: touch /tmp/connection/unknown

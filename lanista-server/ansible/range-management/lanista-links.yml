@@ -1,0 +1,13 @@
+---
+# lanista: apply range-to-range links to this range's router only (no VM changes).
+# Run by the API (`lanista range link ...`) with the lanista_links extra var.
+- name: Pre-run checks
+  ansible.builtin.import_playbook: pre-run-checks.yml
+
+- name: Apply range links to the router
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Apply range links
+      ansible.builtin.include_tasks: tasks/lanista/links-apply.yml

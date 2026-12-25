@@ -1,0 +1,39 @@
+# Runs the clients that `make release` built on Linux on the systems they are for. Part of ci.yml and release.yml.
+name: clients
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: "Artifact with the contents of dist/"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ matrix.client }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # linux-arm has no runner; linux-amd64 is tested where it is built
+          - {os: ubuntu-24.04-arm, client: linux-arm64}
+          - {os: macos-latest, client: macOS-arm64}
+          - {os: macos-15-intel, client: macOS-amd64}
+          - {os: windows-latest, client: windows-amd64.exe}
+          - {os: windows-latest, client: windows-386.exe}
+          - {os: windows-11-arm, client: windows-arm64.exe}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - run: test/install/test_client.sh dist/lanista-client_${{ matrix.client }}
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # without it GitHub refuses requests at busy times

@@ -1,0 +1,187 @@
+# The config of a range, its plan, deploying, logs, and what a user gets from a deployed range. ALPHA belongs to alice.
+alice GET /api/v2/range/config?rangeID=ALPHA
+admin GET /api/v2/range/config?userID=AL
+bob GET /api/v2/range/config?rangeID=ALPHA
+nobody GET /api/v2/range/config
+alice GET /api/v2/range/config/example
+nobody GET /api/v2/range/config/example
+# Scenario 04 deleted the built Debian template. Restore it for config validation and later deploys.
+pve vm-add {"name": "debian-12-x64-server-template", "pool": "SHARED", "template": 1, "status": "stopped"}
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/small.yml
+alice GET /api/v2/range/config?rangeID=ALPHA
+bob PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/small.yml
+nobody PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/small.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  form force = true
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/bad-schema.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/bad-name.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/not-yaml.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/empty.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/same-address.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/same-name.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/cert-auth.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice GET /api/v2/range/machine-credentials?rangeID=ALPHA
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/missing-role.yml
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/tailnet.yml
+sh ls -la /opt/lanista/ranges/ALPHA | awk '{print $1, $3, $4, $NF}' | sort -k4
+
+# the plan
+alice POST /api/v2/range/plan?rangeID=ALPHA
+alice POST /api/v2/range/plan?rangeID=ALPHA {}
+alice POST /api/v2/range/plan?rangeID=ALPHA {"config": "lanista: [\n"}
+bob POST /api/v2/range/plan?rangeID=ALPHA {}
+nobody POST /api/v2/range/plan {}
+
+# before the first deploy
+alice GET /api/v2/range/etchosts?rangeID=ALPHA
+alice GET /api/v2/range/logs?rangeID=ALPHA
+alice GET /api/v2/range/logs/history?rangeID=ALPHA
+alice GET /api/v2/range/rdpconfigs?rangeID=ALPHA
+alice GET /api/v2/range/ansibleinventory?rangeID=ALPHA
+alice GET /api/v2/range/machine-credentials?rangeID=ALPHA
+alice GET /api/v2/range/wireguard?rangeID=ALPHA
+alice GET /api/v2/range/tailscale?rangeID=ALPHA
+alice GET /api/v2/range/connect?rangeID=ALPHA
+alice POST /api/v2/range/abort?rangeID=ALPHA
+nobody POST /api/v2/range/abort
+
+# deploying
+nobody POST /api/v2/range/deploy {}
+bob POST /api/v2/range/deploy?rangeID=ALPHA {}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"tags": "no-such-tag"}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"tags": "all", "limit": "bad; limit"}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"only_roles": ["nobody.has_this"]}
+wait
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"tags": "all", "force": false}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice POST /api/v2/range/plan?rangeID=ALPHA {}
+sh ls -laR /opt/lanista/ranges/ALPHA | awk '{print $1, $3, $4, $NF}'
+alice GET /api/v2/range/tags
+nobody GET /api/v2/range/tags
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"tags": "network,vm-deploy", "limit": "localhost,ALPHA-a", "force": true}
+wait
+alice POST /api/v2/range/deploy?rangeID=ALPHA {"tags": "user-defined-roles", "only_roles": ["parity.role"]}
+wait
+alice POST /api/v2/range/deploy?rangeID=ALPHA
+wait
+command {"command": "ansible-playbook", "match": "range-management/lanista.yml", "code": 2, "before": "TASK [Break] ***\nfatal: [ALPHA-a]: FAILED! => {\"msg\": \"it broke\"}"}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice GET /api/v2/range/logs?rangeID=ALPHA
+
+# aborting, and a second deploy while the first one runs
+command {"command": "ansible-playbook", "match": "range-management/lanista.yml", "seconds": 20}
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+  nowait
+alice GET /api/v2/range?rangeID=ALPHA
+  until rangeState = DEPLOYING
+  nowait
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+  nowait
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/bigger.yml
+  nowait
+alice DELETE /api/v2/range?rangeID=ALPHA
+  nowait
+bob POST /api/v2/range/abort?rangeID=ALPHA
+  nowait
+alice POST /api/v2/range/abort?rangeID=ALPHA
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+
+# another config: the plan says what changes
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/bigger.yml
+alice POST /api/v2/range/plan?rangeID=ALPHA {}
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/missing-template.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/roles.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/windows.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+
+# what a user gets
+alice GET /api/v2/range?rangeID=ALPHA
+alice GET /api/v2/range/tailscale?rangeID=ALPHA
+alice GET /api/v2/range/etchosts?rangeID=ALPHA
+bob GET /api/v2/range/etchosts?rangeID=ALPHA
+nobody GET /api/v2/range/etchosts
+alice GET /api/v2/range/rdpconfigs?rangeID=ALPHA
+nobody GET /api/v2/range/rdpconfigs
+alice GET /api/v2/range/sshconfig?rangeID=ALPHA
+nobody GET /api/v2/range/sshconfig
+alice GET /api/v2/range/ansibleinventory?rangeID=ALPHA
+alice GET /api/v2/range/ansibleinventory?allranges=true
+bob GET /api/v2/range/ansibleinventory?rangeID=ALPHA
+nobody GET /api/v2/range/ansibleinventory
+alice GET /api/v2/range/machine-credentials?rangeID=ALPHA
+bob GET /api/v2/range/machine-credentials?rangeID=ALPHA
+nobody GET /api/v2/range/machine-credentials
+alice GET /api/v2/range/connect?rangeID=ALPHA
+bob GET /api/v2/range/connect?rangeID=ALPHA
+nobody GET /api/v2/range/connect
+
+# logs
+alice GET /api/v2/range/logs?rangeID=ALPHA
+  save cursor = cursor
+alice GET /api/v2/range/logs?rangeID=ALPHA&cursor=${cursor}
+alice GET /api/v2/range/logs?rangeID=ALPHA&cursor=3
+alice GET /api/v2/range/logs?rangeID=ALPHA&cursor=99999
+alice GET /api/v2/range/logs?rangeID=ALPHA&tail=3
+alice GET /api/v2/range/logs?rangeID=ALPHA&tail=0
+alice GET /api/v2/range/logs?rangeID=ALPHA&tail=-3
+alice GET /api/v2/range/logs?rangeID=ALPHA&cursor=-3
+alice GET /api/v2/range/logs?rangeID=ALPHA&tail=many
+alice GET /api/v2/range/logs?rangeID=ALPHA&cursor=many
+alice GET /api/v2/range/logs?rangeID=ALPHA&tail=2&cursor=1
+bob GET /api/v2/range/logs?rangeID=ALPHA
+nobody GET /api/v2/range/logs
+alice GET /api/v2/range/logs/history?rangeID=ALPHA
+  save log.new = 0.id
+  save log.old = 1.id
+alice GET /api/v2/range/logs/history/${log.new}?rangeID=ALPHA
+alice GET /api/v2/range/logs/history/${log.old}?rangeID=ALPHA
+bob GET /api/v2/range/logs/history/${log.new}
+admin GET /api/v2/range/logs/history/${log.new}
+alice GET /api/v2/range/logs/history/nothing?rangeID=ALPHA
+bob GET /api/v2/range/logs/history?rangeID=ALPHA
+nobody GET /api/v2/range/logs/history
+nobody GET /api/v2/range/logs/history/${log.new}
+
+# WireGuard into the range
+alice POST /api/v2/range/wireguard?rangeID=ALPHA {}
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/wireguard.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice GET /api/v2/range/wireguard?rangeID=ALPHA
+bob GET /api/v2/range/wireguard?rangeID=ALPHA
+nobody GET /api/v2/range/wireguard
+alice POST /api/v2/range/wireguard?rangeID=ALPHA {"clients": 3}
+bob POST /api/v2/range/wireguard?rangeID=ALPHA {}
+nobody POST /api/v2/range/wireguard {}
+wait
+alice GET /api/v2/range/config?rangeID=ALPHA

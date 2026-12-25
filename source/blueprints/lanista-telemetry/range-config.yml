@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/haha150/lanista/main/docs/static/schemas/range-config.json
+#
+# AD lab with Wazuh and Sysmon (about 24 GB RAM)
+#
+#   VLAN 10  DC01 (primary DC), WS01 (Windows 11 member)
+#   VLAN 20  wazuh: manager, indexer and dashboard
+#   VLAN 99  kali: may attack VLAN 10, cannot reach the Wazuh server
+#
+# The Wazuh dashboard is https://10.<range number>.20.10. The admin password is in
+# /root/wazuh-passwords.txt on the wazuh VM.
+
+network:
+  inter_vlan_default: REJECT
+  rules:
+    - name: Agents report to Wazuh
+      vlan_src: 10
+      vlan_dst: 20
+      protocol: tcp
+      ports: "1514:1515"
+      action: ACCEPT
+    - name: Kali attacks the AD network
+      vlan_src: 99
+      vlan_dst: 10
+      protocol: all
+      ports: all
+      action: ACCEPT
+    - name: AD network calls back to Kali
+      vlan_src: 10
+      vlan_dst: 99
+      protocol: all
+      ports: all
+      action: ACCEPT
+
+global_role_vars:
+  lanista_wazuh_manager: "10.{{ range_second_octet }}.20.10"
+
+lanista:
+  - vm_name: "{{ range_id }}-wazuh"
+    hostname: "{{ range_id }}-wazuh"
+    template: debian-12-x64-server-template
+    vlan: 20
+    ip_last_octet: 10
+    ram_gb: 8
+    cpus: 4
+    linux: true
+    roles:
+      - lanista.wazuh_server
+
+  - vm_name: "{{ range_id }}-DC01"
+    hostname: "{{ range_id }}-DC01"
+    template: win2022-server-x64-standard-template
+    vlan: 10
+    ip_last_octet: 11
+    ram_gb: 6
+    cpus: 2
+    windows:
+      sysprep: false
+    domain:
+      fqdn: telemetry.lab
+      role: primary-dc
+    roles:
+      - lanista.sysmon
+      - name: lanista.wazuh_agent
+        depends_on:
+          - vm_name: "{{ range_id }}-wazuh"
+            role: lanista.wazuh_server
+
+  - vm_name: "{{ range_id }}-WS01"
+    hostname: "{{ range_id }}-WS01"
+    template: win11-25h2-x64-pro-template
+    vlan: 10
+    ip_last_octet: 21
+    ram_gb: 6
+    cpus: 2
+    windows:
+      sysprep: false
+    domain:
+      fqdn: telemetry.lab
+      role: member
+    roles:
+      - lanista.sysmon
+      - name: lanista.wazuh_agent
+        depends_on:
+          - vm_name: "{{ range_id }}-wazuh"
+            role: lanista.wazuh_server
+
+  - vm_name: "{{ range_id }}-kali"
+    hostname: "{{ range_id }}-kali"
+    template: kali-x64-desktop-template
+    vlan: 99
+    ip_last_octet: 1
+    ram_gb: 4
+    cpus: 2
+    linux: true
+    testing:
+      snapshot: false
+      block_internet: false

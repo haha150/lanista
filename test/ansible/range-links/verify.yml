@@ -1,0 +1,57 @@
+- name: Verify range links
+  hosts: localhost
+  gather_facts: true
+  vars_files: [../_linkslab/vars.yml]
+  vars:
+    apply: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/links-apply.yml"
+    testing: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/links-testing.yml"
+    matrix: ["bash", "{{ lanista_repo }}/test/ansible/_linkslab/matrix.sh"]
+    only_rule: ["a10 b20 22 yes", "a10 b20 80 no", "a20 b20 22 no", "a10 b10 22 no", "b20 a10 22 no", "a10 c10 22 no", "c10 a10 22 no", "c10 b20 22 no", "a10 a20 22 yes"]
+  tasks:
+    - name: Only the linked VLAN, port and direction are open, without NAT
+      ansible.builtin.command: {argv: "{{ matrix + only_rule }}"}
+
+    - name: Rules are saved and the check mode is happy
+      ansible.builtin.shell: grep -q LANISTA_LINKS /etc/iptables/rules.v4 && /usr/local/sbin/lanista-links.sh --check
+
+    - name: A deploy without link data must not touch the links
+      ansible.builtin.include_tasks: "{{ apply }}"
+
+    - name: Links survived it
+      ansible.builtin.command: /usr/local/sbin/lanista-links.sh --check
+
+    - name: Testing mode on A blocks the link
+      ansible.builtin.include_tasks: "{{ testing }}"
+      vars: {lanista_links_testing: true}
+
+    - name: Link is blocked although A's external rule would allow the traffic out
+      ansible.builtin.command: {argv: "{{ matrix + blocked + ['a10 a20 22 yes'] }}"}
+
+    - name: Leaving testing mode restores it
+      ansible.builtin.include_tasks: "{{ testing }}"
+      vars: {lanista_links_testing: false}
+
+    - name: Link works again
+      ansible.builtin.command: {argv: "{{ matrix + only_rule }}"}
+
+    - name: Testing mode on B alone also blocks it
+      ansible.builtin.include_tasks: ../_linkslab/peer.yml
+      vars: {linkslab_b_links: "{{ links_b }}", linkslab_b_testing: true}
+
+    - name: Blocked by B
+      ansible.builtin.command: {argv: "{{ matrix + ['a10 b20 22 no'] }}"}
+
+    - name: Repair a displaced jump (e.g. the firewall play inserted its own rules first)
+      ansible.builtin.shell: iptables -D FORWARD -j LANISTA_LINKS && iptables -A FORWARD -j LANISTA_LINKS && ! /usr/local/sbin/lanista-links.sh --check
+
+    - name: Change to a bidirectional link that is allowed in testing mode (router B)
+      ansible.builtin.include_tasks: ../_linkslab/peer.yml
+      vars: {linkslab_b_links: "{{ links_b_both_ways }}", linkslab_b_testing: true}
+
+    - name: Same on router A, deployed while testing mode is on
+      ansible.builtin.include_tasks: "{{ apply }}"
+      vars: {lanista_links: "{{ links_a_both_ways }}", lanista_testing_enabled: true}
+
+    - name: Both directions work in testing mode; range C is still unreachable
+      ansible.builtin.command:
+        argv: "{{ matrix + ['a10 b20 22 yes', 'a20 b10 80 yes', 'b20 a10 22 yes', 'a10 c10 22 no', 'c10 a10 22 no', 'b10 c10 22 no'] }}"

@@ -1,0 +1,9 @@
+# Variables the API/lanista.yml pass to the range playbooks, stubbed for the L2 WireGuard suites.
+range_id: TEST
+range_second_octet: 2
+lanista_install_path: /tmp/lanista-host
+wg_server_allowed_ips: 198.51.100.0/24
+proxmox_public_ip: 203.0.113.10
+# No systemd in the test container: the tasks call wg-quick directly
+lanista_wg_systemd: false
+lanista_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/router"

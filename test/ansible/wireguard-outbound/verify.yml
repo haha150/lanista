@@ -1,0 +1,114 @@
+# L2: assert the outbound WireGuard state, then check behaviour with real traffic through the lab.
+- name: Verify outbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars:
+    probe: "bash {{ playbook_dir }}/../_wglab/probe.sh"
+  tasks:
+    - name: Collect state
+      ansible.builtin.shell: |
+        set -uo pipefail
+        echo "== link"; ip -d link show outbound_wg
+        echo "== rules"; ip rule show
+        echo "== table"; ip route show table 51
+        echo "== mangle"; iptables -w -t mangle -S
+        echo "== nat"; iptables -w -t nat -S
+        echo "== filter"; iptables -w -S
+        echo "== conf"; cat /etc/wireguard/outbound_wg.conf
+        echo "== saved"; cat /etc/iptables/rules.v4
+        echo "== rt_tables"; cat /etc/iproute2/rt_tables.d/lanista-outbound-wg.conf
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+
+    - name: Assert interface, policy routing, chains and config
+      ansible.builtin.assert:
+        that:
+          - "'wireguard' in st.stdout"
+          - st.stdout is search('fwmark 0x1 lookup (51|outbound_wg)')
+          - st.stdout is search('default dev outbound_wg')
+          - st.stdout is search('unreachable default .*metric 4096')
+          - "'-A PREROUTING -j LANISTA_OUTBOUND_WG' in st.stdout"
+          - "'-A LANISTA_OUTBOUND_WG -s 10.2.10.0/24 -d 10.2.0.0/16 -j RETURN' in st.stdout"
+          - "'-A LANISTA_OUTBOUND_WG -s 10.2.10.0/24 -d 192.0.2.0/24 -j RETURN' in st.stdout"
+          - "'-A LANISTA_OUTBOUND_WG -s 10.2.10.0/24 -d 198.51.100.0/24 -j RETURN' in st.stdout"
+          - st.stdout is search('-A LANISTA_OUTBOUND_WG -s 10.2.10.0/24 -j MARK --set-xmark 0x1/0xffffffff')
+          - "'10.2.20.0/24' not in (st.stdout_lines | select('search', 'LANISTA_OUTBOUND_WG') | join(' '))"
+          - "'-A POSTROUTING -j LANISTA_OUTBOUND_WG' in st.stdout"
+          - "'-A LANISTA_OUTBOUND_WG -o outbound_wg -j MASQUERADE' in st.stdout"
+          - "'-A FORWARD -j LANISTA_OUTBOUND_WG' in st.stdout"
+          - "'-A LANISTA_OUTBOUND_WG ! -o outbound_wg -m mark --mark 0x1 -j REJECT' in st.stdout"
+          - "'TCPMSS' in st.stdout"
+          # nothing of ours accepts tunnel egress: the stock FORWARD chains (and testing mode) decide
+          - (st.stdout_lines | select('search', '^-A LANISTA_OUTBOUND_WG.*ACCEPT') | list) == []
+          - "'Table = off' in st.stdout"
+          - "'DNS =' not in st.stdout"
+          - "'user-postup-must-not-run' not in st.stdout"
+          - "'51 outbound_wg' in st.stdout"
+          # persisted for iptables-persistent
+          - st.stdout is search('(?m)^== saved(.|\n)*-A LANISTA_OUTBOUND_WG -o outbound_wg -j MASQUERADE')
+        quiet: true
+
+    - name: Config file is private
+      ansible.builtin.stat:
+        path: /etc/wireguard/outbound_wg.conf
+      register: conf
+    - name: Assert config file mode
+      ansible.builtin.assert:
+        that: conf.stat.mode == '0600'
+
+    - name: Probe egress from the listed VLAN (10) and from another VLAN (20)
+      ansible.builtin.command: "{{ probe }} {{ item }}"
+      loop: [vm10, vm20]
+      register: p
+      changed_when: false
+    - name: Assert VLAN 10 leaves through the tunnel and VLAN 20 through the WAN
+      ansible.builtin.assert:
+        that:
+          - p.results[0].stdout is search('reply=1 tunnel=[1-9]\d* wan=0')
+          - p.results[1].stdout is search('reply=1 tunnel=0 wan=[1-9]')
+        fail_msg: "vm10: {{ p.results[0].stdout }} / vm20: {{ p.results[1].stdout }}"
+
+    - name: Inter-VLAN traffic from the listed VLAN stays local
+      ansible.builtin.command: ip netns exec vm10 ping -n -c 1 -W 2 10.2.20.20
+      changed_when: false
+
+    - name: Testing mode (External Rule removed) blocks tunnel egress
+      ansible.builtin.shell: |
+        set -uo pipefail
+        iptables -w -D LANISTA_USER_RULES -s 10.2.0.0/16 ! -d 10.2.0.0/16 -j ACCEPT -m comment --comment "User Default: External Rule"
+        conntrack -F >/dev/null 2>&1 || true
+        out=$({{ probe }} vm10)
+        iptables -w -A LANISTA_USER_RULES -s 10.2.0.0/16 ! -d 10.2.0.0/16 -j ACCEPT -m comment --comment "User Default: External Rule"
+        echo "$out"
+      args:
+        executable: /bin/bash
+      register: tm
+      changed_when: false
+    - name: Assert nothing left in testing mode
+      ansible.builtin.assert:
+        that: tm.stdout is search('reply=0 tunnel=0 wan=0')
+        fail_msg: "{{ tm.stdout }}"
+
+    - name: Kill switch, tunnel down and policy rule gone - no leak to the WAN
+      ansible.builtin.shell: |
+        set -uo pipefail
+        ip link set outbound_wg down
+        a=$({{ probe }} vm10)
+        ip rule del fwmark 0x1 lookup 51
+        b=$({{ probe }} vm10)
+        ip rule add fwmark 0x1 lookup 51 priority 1000
+        ip link set outbound_wg up
+        ip route replace default dev outbound_wg table 51
+        echo "down: $a"; echo "norule: $b"
+      args:
+        executable: /bin/bash
+      register: ks
+      changed_when: false
+    - name: Assert the kill switch held
+      ansible.builtin.assert:
+        that:
+          - ks.stdout is search('down. reply=0 tunnel=0 wan=0')
+          - ks.stdout is search('norule. reply=0 tunnel=0 wan=0')
+        fail_msg: "{{ ks.stdout }}"

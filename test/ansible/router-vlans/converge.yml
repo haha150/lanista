@@ -1,0 +1,32 @@
+- name: Converge - VLANs of the router
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  tasks:
+    - name: Build the router, and a Proxmox and systemctl for it
+      ansible.builtin.shell: |
+        [ -e /tmp/fake/state.json ] && exit 0
+        set -e
+        mkdir -p /tmp/fake /run/network /run/dnsmasq /etc/dnsmasq.d
+        install -m 755 {{ lanista_repo }}/test/ansible/router-vlans/fake-curl /tmp/fake/curl
+        echo '{"name":"localhost","net0":"virtio=BC:24:11:00:00:00,bridge=vmbr1000,tag=1"}' > /tmp/fake/state.json
+        printf '#!/bin/sh\ncase "$1" in restart) echo x >> /tmp/fake/restarts; touch /run/dnsmasq/dnsmasq.pid ;; esac\n' > /tmp/fake/systemctl
+        chmod +x /tmp/fake/systemctl
+        ip link add wan0 type dummy
+        ip addr add 192.0.2.102/24 dev wan0
+        ip link set wan0 up
+        echo built
+      register: built
+      changed_when: "'built' in built.stdout"
+
+    - name: The tasks read these from the host
+      ansible.builtin.set_fact:
+        proxmox_full_token_id: user@pam!t
+        proxmox_token_secret: TOP-SECRET
+
+    - name: Add the VLANs, one of which begins with the number of the other
+      ansible.builtin.include_tasks:
+        file: "{{ add_vlan }}"
+        apply:
+          environment: {PATH: "{{ fake_path }}"}
+      loop: [100, 10]

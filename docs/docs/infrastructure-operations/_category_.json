@@ -1,0 +1,9 @@
+{
+    "label": "🔧 Infrastructure & Operations",
+    "position": 7,
+    "link": {
+        "type": "generated-index",
+        "description": "How Lanista runs and how to maintain it",
+        "slug": "category/infrastructure-operations"
+    }
+}

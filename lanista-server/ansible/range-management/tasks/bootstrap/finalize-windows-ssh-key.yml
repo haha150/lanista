@@ -1,0 +1,203 @@
+---
+# lanista (PLAN.md Phase 6, F7): retire the Windows template credentials.
+#
+# Runs over the verified key-only SSH connection, in a separate lanista.yml play after every Windows VM
+# finished bootstrap-windows-ssh-key.yml: a domain controller's template account is a domain account,
+# and other VMs' WinRM bootstraps may still need its password until then.
+#   - Template account kept as the provisioning account: its password becomes random (saved first).
+#   - Template account replaced by another provisioning account:
+#       * standalone/member host: the local account and its profile are removed (the built-in RID-500
+#         Administrator is only disabled, never deleted);
+#       * domain controller: the domain account gets a random password and is disabled (members may
+#         reference it, so it is not deleted).
+#   - Accounts that run services are never touched: migrate those services first.
+# Finally the template password must be rejected and a fresh key login must still work.
+
+- name: Record Windows SSH-key provisioning settings
+  ansible.builtin.set_fact:
+    lanista_cw_user: "{{ ansible_user }}"
+    lanista_cw_template_user: "{{ lanista_template_user }}"
+    lanista_cw_template_password: "{{ lanista_template_password }}"
+    lanista_cw_key_hash: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | hash('sha256') }}"
+    lanista_cw_target_host: "{{ ansible_host | default(inventory_hostname) }}"
+    lanista_cw_vm: "{{ lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first }}"
+  no_log: true
+
+- name: Find the primary DC of this VM's domain (scope of saved domain passwords)
+  ansible.builtin.set_fact:
+    lanista_cw_domain_scope: >-
+      {{ (lanista | selectattr('domain', 'defined') | selectattr('domain.role', 'equalto', 'primary-dc')
+          | selectattr('domain.fqdn', 'equalto', lanista_cw_vm.domain.fqdn | default(''))
+          | map(attribute='vm_name') | list + ['']) | first }}
+
+- name: Read the template account
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_template_user }}"
+    script: |
+      param([string]$User)
+      $ErrorActionPreference = 'Stop'
+      $isDc = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4
+      $result = @{ is_dc = $isDc; exists = $false; enabled = $false; sid = ''; rid500 = $false; domain_sid = ''; services = @() }
+      if ($isDc) {
+        Import-Module ActiveDirectory
+        $result.domain_sid = (Get-ADDomain).DomainSID.Value
+        $account = Get-ADUser -Filter "SamAccountName -eq '$User'" -Properties Enabled
+      } else {
+        $account = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
+      }
+      if ($account) {
+        $result.exists = $true
+        $result.enabled = [bool]$account.Enabled
+        $result.sid = $account.SID.Value
+        $result.rid500 = $result.sid -match '-500$'
+        $pattern = '^(\.\\|[^\\]+\\)?' + [regex]::Escape($User) + '(@.*)?$'
+        $result.services = @(Get-CimInstance -ClassName Win32_Service |
+          Where-Object { $_.StartName -and $_.StartName -match $pattern } | ForEach-Object { $_.Name })
+      }
+      $Ansible.Result = $result
+      $Ansible.Changed = $false
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  register: lanista_cw_template_query
+
+- name: Plan the template account retirement
+  ansible.builtin.set_fact:
+    lanista_cw_template: "{{ lanista_cw_template_query.result }}"
+    lanista_cw_replaced: "{{ lanista_cw_template_user | lower != lanista_cw_user | lower }}"
+    lanista_cw_password_scope: >-
+      {{ (lanista_cw_domain_scope or ('domain-' ~ lanista_cw_template_query.result.domain_sid))
+         if lanista_cw_template_query.result.is_dc else inventory_hostname }}
+
+- name: Refuse to retire an account that runs services
+  ansible.builtin.fail:
+    msg: >-
+      The template account {{ lanista_cw_template_user }} on {{ inventory_hostname }} runs the services
+      {{ lanista_cw_template.services | join(', ') }}. Move them to another account before using SSH-key provisioning.
+  when:
+    - lanista_cw_template.exists
+    - lanista_cw_template.services | length > 0
+
+- name: Randomize the template password (kept account, DC account, or RID-500 Administrator)
+  ansible.builtin.include_tasks: windows-template-password.yml
+  vars:
+    lanista_cw_retire_user: "{{ lanista_cw_template_user }}"
+  when:
+    - lanista_cw_template.exists
+    - not lanista_cw_replaced or lanista_cw_template.is_dc or lanista_cw_template.rid500
+
+- name: Disable the replaced template account (domain controller or RID-500 Administrator)
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_template_user }}"
+    script: |
+      param([string]$User)
+      $ErrorActionPreference = 'Stop'
+      if ((Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4) {
+        Import-Module ActiveDirectory
+        Disable-ADAccount -Identity (Get-ADUser -Filter "SamAccountName -eq '$User'")
+      } else {
+        Disable-LocalUser -Name $User
+      }
+      $Ansible.Changed = $true
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  when:
+    - lanista_cw_replaced
+    - lanista_cw_template.exists
+    - lanista_cw_template.enabled
+    - lanista_cw_template.is_dc or lanista_cw_template.rid500
+
+- name: Remove the replaced local template account and its profile
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_template_user }}"
+      Sid: "{{ lanista_cw_template.sid }}"
+    script: |
+      param([string]$User, [string]$Sid)
+      $ErrorActionPreference = 'Stop'
+      $marker = Join-Path $env:ProgramData 'ssh\provisioning\retired-profile.sid'
+      # End the account's sessions and processes so its profile can be unloaded.
+      Get-CimInstance -ClassName Win32_Process | ForEach-Object {
+        $owner = Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+        if ($owner -and $owner.Sid -eq $Sid) { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      }
+      Remove-LocalUser -SID $Sid
+      New-Item -ItemType Directory -Path (Split-Path $marker) -Force | Out-Null
+      Set-Content -LiteralPath $marker -Value $Sid -Encoding ASCII
+      $Ansible.Changed = $true
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  when:
+    - lanista_cw_replaced
+    - lanista_cw_template.exists
+    - not lanista_cw_template.is_dc
+    - not lanista_cw_template.rid500
+
+- name: Delete retired profiles that are no longer loaded
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $marker = Join-Path $env:ProgramData 'ssh\provisioning\retired-profile.sid'
+      $Ansible.Changed = $false
+      $Ansible.Result = @{ pending = $false }
+      if (-not (Test-Path -LiteralPath $marker)) { return }
+      $sid = (Get-Content -LiteralPath $marker -Raw).Trim()
+      $profile = Get-CimInstance -ClassName Win32_UserProfile -Filter "SID='$sid'"
+      if ($profile -and $profile.Loaded) {
+        $Ansible.Result = @{ pending = $true }
+        return
+      }
+      if ($profile) { Remove-CimInstance -InputObject $profile }
+      Remove-Item -LiteralPath $marker -Force
+      $Ansible.Changed = $true
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  register: lanista_cw_profile_cleanup
+
+- name: Reboot to unload the retired template profile
+  ansible.windows.win_reboot:
+    reboot_timeout: 900
+  when: lanista_cw_profile_cleanup.result.pending | default(false)
+
+- name: Delete the retired profile after the reboot
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $marker = Join-Path $env:ProgramData 'ssh\provisioning\retired-profile.sid'
+      $sid = (Get-Content -LiteralPath $marker -Raw).Trim()
+      $profile = Get-CimInstance -ClassName Win32_UserProfile -Filter "SID='$sid'"
+      if ($profile) { Remove-CimInstance -InputObject $profile }
+      Remove-Item -LiteralPath $marker -Force
+      $Ansible.Changed = $true
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  when: lanista_cw_profile_cleanup.result.pending | default(false)
+
+- name: Require the template password to be rejected
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_template_user }}"
+      Password: "{{ lanista_cw_template_password }}"
+    script: |
+      param([string]$User, [string]$Password)
+      $ErrorActionPreference = 'Stop'
+      Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+      $isDc = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4
+      $type = if ($isDc) { 'Domain' } else { 'Machine' }
+      $context = New-Object System.DirectoryServices.AccountManagement.PrincipalContext([System.DirectoryServices.AccountManagement.ContextType]$type)
+      try { $valid = $context.ValidateCredentials($User, $Password) } finally { $context.Dispose() }
+      if ($valid) { $Ansible.Failed = $true; $Ansible.Result = @{ msg = "The template password of $User still works." } }
+      $Ansible.Changed = $false
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  no_log: true
+
+- name: Verify the range key after retiring the template credentials
+  ansible.builtin.include_tasks: verify-windows-ssh-key-login.yml

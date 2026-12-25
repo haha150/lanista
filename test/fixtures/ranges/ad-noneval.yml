@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# AD lab built only from Lanista's non-evaluation templates (PLAN.md Phase 1).
+# Build first: lanista templates build -n win2022-server-x64-standard-template,win11-25h2-x64-pro-template
+lanista:
+  - vm_name: "{{ range_id }}-ad-dc-2022-std"
+    hostname: "{{ range_id }}-DC01"
+    template: win2022-server-x64-standard-template
+    vlan: 10
+    ip_last_octet: 11
+    ram_gb: 6
+    cpus: 4
+    windows:
+      sysprep: false
+    domain:
+      fqdn: lanista.lab
+      role: primary-dc
+  - vm_name: "{{ range_id }}-ad-win11-pro"
+    hostname: "{{ range_id }}-WS01"
+    template: win11-25h2-x64-pro-template
+    vlan: 10
+    ip_last_octet: 21
+    ram_gb: 6
+    cpus: 4
+    windows:
+      sysprep: true
+    domain:
+      fqdn: lanista.lab
+      role: member

@@ -1,0 +1,261 @@
+# Lanista: inbound WireGuard server on the range router (router.inbound_wireguard).
+#
+# The router listens on UDP router.inbound_wireguard.port (51820) and serves server_cidr: the server takes the first
+# address, client N (1..clients) the address after it. Clients may reach the allowed VLANs (default: all VLANs of
+# this range) and nothing else: not the router, not other ranges, not the Lanista host, not the internet.
+#
+# Client configs are written on the router under <lanista_iwg_dir>/clients/ and fetched to the Lanista host at
+# {{ lanista_install_path }}/ranges/<range_id>/inbound-wireguard/client-<N>.conf, where GET/POST /range/wireguard
+# serves them. Keys are generated once and kept across redeploys (clear-inbound-wireguard.yml removes them).
+#
+# Reaching the router from outside needs a host port forward (UDP <51000 + range number> on the Lanista host to
+# 192.0.2.<100 + range number>:51820). Client configs point there by default; override with
+# lanista_inbound_wg_endpoint (host:port).
+#
+# Note: the firewall tasks write INPUT again; they keep the jump to LANISTA_INBOUND_WG_INPUT that is added here.
+- name: Load Lanista WireGuard variables
+  ansible.builtin.include_tasks: lanista-wg-vars.yml
+
+- name: Compute the inbound WireGuard addresses
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import ipaddress, json, sys
+        net = ipaddress.ip_network(sys.argv[1], strict=False)
+        n = int(sys.argv[2])
+        if net.num_addresses < n + 3:
+            sys.exit(f"{net} is too small for {n} clients")
+        print(json.dumps({"network": str(net), "prefix": net.prefixlen,
+                          "server": str(net.network_address + 1),
+                          "clients": [str(net.network_address + 1 + i) for i in range(1, n + 1)]}))
+      - "{{ lanista_iwg_cidr }}"
+      - "{{ lanista_iwg_clients }}"
+  register: lanista_iwg_addr_cmd
+  changed_when: false
+
+- name: Set the inbound WireGuard address facts
+  ansible.builtin.set_fact:
+    lanista_iwg_addr: "{{ lanista_iwg_addr_cmd.stdout | from_json }}"
+    lanista_iwg_dest: >-
+      {{ (lanista_iwg_vlans | map('string') | map('regex_replace', '^', '10.' ~ range_second_octet ~ '.')
+          | map('regex_replace', '$', '.0/24') | list) if (lanista_iwg_vlans | length > 0) else [lanista_range_cidr] }}
+    lanista_iwg_endpoint: >-
+      {{ lanista_inbound_wg_endpoint | default((proxmox_public_ip | default('192.0.2.' ~ (100 + range_second_octet | int)))
+         ~ ':' ~ (51000 + range_second_octet | int), true) }}
+
+- name: Validate the inbound WireGuard settings
+  ansible.builtin.assert:
+    that:
+      - lanista_iwg_clients | int >= 1
+      - not lanista_iwg_addr.network.startswith('10.' ~ range_second_octet ~ '.')
+    fail_msg: "router.inbound_wireguard.server_cidr must not overlap the range network {{ lanista_range_cidr }}"
+    quiet: true
+
+- name: Check for wireguard-tools
+  ansible.builtin.command: which wg-quick
+  register: lanista_iwg_which
+  changed_when: false
+  failed_when: false
+
+- name: Install wireguard-tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: lanista_iwg_which.rc != 0
+
+- name: Create the inbound WireGuard key directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+  loop:
+    - "{{ lanista_iwg_dir }}"
+    - "{{ lanista_iwg_dir }}/clients"
+
+- name: Generate the inbound WireGuard keys (once)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    wg genkey > {{ (lanista_iwg_dir ~ '/' ~ item ~ '.key') | quote }}
+  args:
+    executable: /bin/bash
+    creates: "{{ lanista_iwg_dir }}/{{ item }}.key"
+  loop: "{{ ['server'] + (range(1, lanista_iwg_clients | int + 1) | map('string') | map('regex_replace', '^', 'clients/client-') | list) }}"
+
+- name: Read the inbound WireGuard public keys
+  ansible.builtin.shell: |
+    set -euo pipefail
+    wg pubkey < {{ lanista_iwg_dir | quote }}/server.key
+    for i in $(seq 1 {{ lanista_iwg_clients | int }}); do wg pubkey < {{ lanista_iwg_dir | quote }}/clients/client-$i.key; done
+  args:
+    executable: /bin/bash
+  register: lanista_iwg_pubkeys
+  changed_when: false
+
+- name: Write the inbound WireGuard server config
+  ansible.builtin.copy:
+    dest: "/etc/wireguard/{{ lanista_iwg_if }}.conf"
+    mode: "0600"
+    owner: root
+    group: root
+    content: |
+      # Managed by Lanista (setup-inbound-wireguard.yml). Edit router.inbound_wireguard in the range config instead.
+      [Interface]
+      Address = {{ lanista_iwg_addr.server }}/{{ lanista_iwg_addr.prefix }}
+      ListenPort = {{ lanista_iwg_port }}
+      PostUp = wg set %i private-key {{ lanista_iwg_dir }}/server.key
+      {% for ip in lanista_iwg_addr.clients %}
+
+      # client-{{ loop.index }}
+      [Peer]
+      PublicKey = {{ lanista_iwg_pubkeys.stdout_lines[loop.index] }}
+      AllowedIPs = {{ ip }}/32
+      {% endfor %}
+  register: lanista_iwg_conf
+
+- name: Start the inbound WireGuard server (systemd)
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ lanista_iwg_if }}"
+    enabled: true
+    state: "{{ 'restarted' if lanista_iwg_conf is changed else 'started' }}"
+  when: lanista_wg_systemd | bool
+
+- name: Start the inbound WireGuard server (wg-quick)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if ip link show {{ lanista_iwg_if }} >/dev/null 2>&1; then
+      {% if lanista_iwg_conf is changed %}
+      wg-quick down {{ lanista_iwg_if }}
+      wg-quick up {{ lanista_iwg_if }}
+      echo changed
+      {% endif %}
+      true
+    else
+      wg-quick up {{ lanista_iwg_if }}
+      echo changed
+    fi
+  args:
+    executable: /bin/bash
+  register: lanista_iwg_up
+  changed_when: "'changed' in lanista_iwg_up.stdout"
+  when: not (lanista_wg_systemd | bool)
+
+- name: Allow inbound WireGuard clients to the allowed VLANs only
+  ansible.builtin.include_tasks: lanista-wg-iptables.yml
+  vars:
+    lanista_wg_chains_state: present
+    lanista_wg_chains:
+      # filter/FORWARD: clients -> allowed VLANs, everything else from the clients is rejected
+      - table: filter
+        chain: LANISTA_INBOUND_WG
+        parent: FORWARD
+        position: 1
+        rules: >-
+          {{ (lanista_iwg_dest | map('regex_replace', '^', '-i ' ~ lanista_iwg_if ~ ' -d ') | map('regex_replace', '$', ' -j ACCEPT') | list)
+             + ['-i ' ~ lanista_iwg_if ~ ' -j REJECT --reject-with icmp-admin-prohibited'] }}
+      # filter/INPUT: the WireGuard port is open on the router; clients may ping the server address only
+      - table: filter
+        chain: LANISTA_INBOUND_WG_INPUT
+        parent: INPUT
+        position: 1
+        rules:
+          - "-p udp --dport {{ lanista_iwg_port }} -j ACCEPT"
+          - "-i {{ lanista_iwg_if }} -p icmp -j ACCEPT"
+          - "-i {{ lanista_iwg_if }} -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
+          - "-i {{ lanista_iwg_if }} -j REJECT --reject-with icmp-admin-prohibited"
+
+- name: Write the inbound WireGuard client configs
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    dest={{ (lanista_iwg_dir ~ '/clients/client-' ~ (idx + 1) ~ '.conf') | quote }}
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp" <<EOF
+    # Lanista inbound WireGuard client {{ idx + 1 }} for range {{ range_id }}
+    [Interface]
+    PrivateKey = $(cat {{ (lanista_iwg_dir ~ '/clients/client-' ~ (idx + 1) ~ '.key') | quote }})
+    Address = {{ item }}/32
+
+    [Peer]
+    PublicKey = {{ lanista_iwg_pubkeys.stdout_lines[0] }}
+    Endpoint = {{ lanista_iwg_endpoint }}
+    AllowedIPs = {{ ([lanista_iwg_addr.server ~ '/32'] + lanista_iwg_dest) | join(', ') }}
+    PersistentKeepalive = 25
+    EOF
+    if ! cmp -s "$tmp" "$dest"; then install -m 0600 "$tmp" "$dest"; echo changed; fi
+  args:
+    executable: /bin/bash
+  loop: "{{ lanista_iwg_addr.clients }}"
+  loop_control:
+    index_var: idx
+    label: "client-{{ idx + 1 }}"
+  register: lanista_iwg_client_conf
+  changed_when: "'changed' in lanista_iwg_client_conf.stdout"
+
+- name: Remove client configs beyond the configured number of clients (router)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    for f in {{ lanista_iwg_dir | quote }}/clients/client-*.conf; do
+      [ -e "$f" ] || continue
+      n=$(basename "$f" .conf); n=${n#client-}
+      if [ "$n" -gt {{ lanista_iwg_clients | int }} ]; then rm -f "$f"; echo "removed $f"; fi
+    done
+  args:
+    executable: /bin/bash
+  register: lanista_iwg_stale
+  changed_when: "'removed' in lanista_iwg_stale.stdout"
+
+- name: Create the client config directory on the Lanista host
+  ansible.builtin.file:
+    path: "{{ lanista_iwg_host_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Fetch the client configs to the Lanista host
+  ansible.builtin.fetch:
+    src: "{{ lanista_iwg_dir }}/clients/client-{{ idx + 1 }}.conf"
+    dest: "{{ lanista_iwg_host_dir }}/client-{{ idx + 1 }}.conf"
+    flat: true
+  loop: "{{ lanista_iwg_addr.clients }}"
+  loop_control:
+    index_var: idx
+    label: "client-{{ idx + 1 }}"
+
+- name: Restrict the client configs on the Lanista host
+  ansible.builtin.file:
+    path: "{{ lanista_iwg_host_dir }}/client-{{ idx + 1 }}.conf"
+    mode: "0600"
+  loop: "{{ lanista_iwg_addr.clients }}"
+  loop_control:
+    index_var: idx
+    label: "client-{{ idx + 1 }}"
+  delegate_to: localhost
+  become: false
+
+- name: Find client configs on the Lanista host
+  ansible.builtin.find:
+    paths: "{{ lanista_iwg_host_dir }}"
+    patterns: "client-*.conf"
+  register: lanista_iwg_host_files
+  delegate_to: localhost
+  become: false
+
+- name: Remove client configs beyond the configured number of clients (Lanista host)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ lanista_iwg_host_files.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename | replace('client-', '') | replace('.conf', '') | int) > (lanista_iwg_clients | int)
+  delegate_to: localhost
+  become: false

@@ -1,0 +1,43 @@
+[package]
+name = "lanista-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lanista-core.workspace = true
+lanista-api.workspace = true
+anyhow.workspace = true
+axum-server.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+nix.workspace = true
+ratatui.workspace = true
+rcgen.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-width.workspace = true
+ureq.workspace = true
+walkdir.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+tar.workspace = true
+
+[features]
+default = []
+embed-webui = ["lanista-api/embed-webui"]
+embed-docs = ["lanista-api/embed-docs"]

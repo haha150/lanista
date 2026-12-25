@@ -1,0 +1,6 @@
+- name: Converge - connections
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Nothing to set up
+      ansible.builtin.debug: {msg: verify.yml does it all}

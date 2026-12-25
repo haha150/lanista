@@ -1,0 +1,66 @@
+# What the server did when it started, and the addresses that need no rights.
+wait
+sh ls -la /opt/lanista/install | awk '{print $1, $3, $4, $NF}'
+root GET /api/v2/user/apikey?userID=PA
+  save key.admin = result.apiKey
+
+admin GET /api/v2/
+admin GET /api/v2
+admin@admin GET /api/v2/
+root GET /api/v2/
+nobody GET /api/v2/
+wrong GET /api/v2/
+nobody GET /api/v2/
+  header X-API-KEY = no-dot-in-here
+nobody GET /api/v2/
+  header X-API-KEY = GHOST.0123456789012345678901234567890123456789
+nobody GET /api/v2/
+  header X-API-KEY = a.b.c
+nobody GET /api/v2/
+  header Authorization = not-a-token
+admin GET /api/v2/license
+nobody GET /api/v2/license
+admin GET /api/v2/whoami
+root GET /api/v2/whoami
+nobody GET /api/v2/whoami
+admin GET /api/v2/openapi
+nobody GET /api/v2/openapi
+admin GET /api/v2/no-such-address
+nobody GET /api/v2/no-such-address
+admin PATCH /api/v2/range
+admin GET /api/v2/range/deploy
+admin@admin GET /api/v2/range
+nobody GET /api/health
+nobody@admin GET /api/health
+
+# CORS
+nobody OPTIONS /api/v2/range
+  header Origin = https://other.example
+  header Access-Control-Request-Method = PUT
+  header Access-Control-Request-Headers = x-api-key,content-type
+admin GET /api/v2/
+  header Origin = https://other.example
+admin@admin GET /api/v2/user
+  header Origin = https://other.example
+nobody OPTIONS /api/v2/user
+  header Origin = https://other.example
+  header Access-Control-Request-Method = POST
+
+# The web UI and its neighbours
+nobody GET /
+nobody GET /ui
+nobody GET /ui/
+nobody GET /ui/index.html
+nobody GET /ui/ranges/some/where
+nobody GET /ui/assets/no-such-file.js
+nobody GET /ui/../../etc/passwd
+nobody HEAD /ui/
+nobody GET /lanista
+nobody GET /lanista/
+nobody GET /lanista/index.html
+nobody GET /guacamole/
+nobody GET /guacamole/api/session
+nobody GET /_/
+nobody GET /admin
+nobody GET /no-such-page
+nobody@admin GET /

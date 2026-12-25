@@ -1,0 +1,19 @@
+- name: Every name has the right value
+  ansible.builtin.assert:
+    that:
+      - ludus == lanista
+      - ludus_role_vm.vlan == 10
+      - ludus_role_domain == 'corp'
+      - ludus_extensions.asset == 7
+      - ludus_install_path | default('/opt/ludus') == '/opt/lanista'
+      - ludus_install_directory == '/opt/lanista'
+      - ludus_nat_interface == 'vmbr1000'
+      - ludus_testing_enabled is false
+      - ludus_dns_server == '10.2.10.254'
+      - ludus_domain_fqdn == 'corp.example.test'
+      - ludus_domain_netbios_name == 'corp'
+      - ludus_domain_fqdn_tail == 'example.test'
+      - ludus_dc_vm_name == 'LAB-DC01'
+      - ludus_dc_ip == '10.2.10.11'
+      - ludus_dc_hostname == 'DC01'
+      - hostvars[inventory_hostname].ludus_dc_ip == '10.2.10.11'

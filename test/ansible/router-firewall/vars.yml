@@ -1,0 +1,9 @@
+# What lanista-api passes to the playbooks, for range number 2
+range_id: FW
+range_second_octet: 2
+proxmox_local_ip: 192.168.50.10
+proxmox_public_ip: 203.0.113.10
+access_grants_array: [{userID: tester, userNumber: 7}]
+lanista_testing_enabled: false
+firewall: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/firewall"
+try: [bash, "{{ lanista_repo }}/test/ansible/router-firewall/try.sh"]

@@ -1,0 +1,12 @@
+- name: Remove the link from both routers
+  hosts: localhost
+  gather_facts: true
+  vars_files: [../_linkslab/vars.yml]
+  tasks:
+    - name: Router A
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/links-apply.yml"
+      vars: {lanista_links: []}
+
+    - name: Router B
+      ansible.builtin.include_tasks: ../_linkslab/peer.yml
+      vars: {linkslab_b_links: []}

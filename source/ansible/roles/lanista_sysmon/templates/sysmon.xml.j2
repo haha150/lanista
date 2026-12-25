@@ -1,0 +1,104 @@
+<!-- Managed by Lanista (lanista_sysmon). A small lab configuration: everything that is rare on an idle
+     machine is logged in full, noisy event types only for the paths and ports attackers tend to use. -->
+<Sysmon schemaversion="4.50">
+  <HashAlgorithms>SHA256,IMPHASH</HashAlgorithms>
+  <EventFiltering>
+    <!-- 1: process creation, all but the telemetry agents themselves -->
+    <RuleGroup groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+        <Image condition="begin with">C:\Program Files (x86)\ossec-agent\</Image>
+        <ParentImage condition="begin with">C:\Program Files (x86)\ossec-agent\</ParentImage>
+      </ProcessCreate>
+    </RuleGroup>
+    <!-- 3: network connections of script hosts and common download tools, and to admin ports -->
+    <RuleGroup groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <Image condition="image">powershell.exe</Image>
+        <Image condition="image">pwsh.exe</Image>
+        <Image condition="image">cmd.exe</Image>
+        <Image condition="image">rundll32.exe</Image>
+        <Image condition="image">regsvr32.exe</Image>
+        <Image condition="image">mshta.exe</Image>
+        <Image condition="image">wscript.exe</Image>
+        <Image condition="image">cscript.exe</Image>
+        <Image condition="image">certutil.exe</Image>
+        <Image condition="image">bitsadmin.exe</Image>
+        <Image condition="begin with">C:\Users\</Image>
+        <Image condition="begin with">C:\ProgramData\</Image>
+        <DestinationPort condition="is">3389</DestinationPort>
+        <DestinationPort condition="is">5985</DestinationPort>
+        <DestinationPort condition="is">5986</DestinationPort>
+      </NetworkConnect>
+    </RuleGroup>
+    <!-- 6: drivers, 8: remote threads, 15: alternate streams, 17/18: pipes, 19-21: WMI, 25: tampering -->
+    <RuleGroup groupRelation="or">
+      <DriverLoad onmatch="exclude">
+        <Signature condition="begin with">Microsoft Windows</Signature>
+      </DriverLoad>
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <CreateRemoteThread onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <FileCreateStreamHash onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <PipeEvent onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <WmiEvent onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <ProcessTampering onmatch="exclude" />
+    </RuleGroup>
+    <!-- 7: images loaded from user-writable places -->
+    <RuleGroup groupRelation="or">
+      <ImageLoad onmatch="include">
+        <ImageLoaded condition="begin with">C:\Users\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\ProgramData\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\Windows\Temp\</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+    <!-- 10: access to LSASS -->
+    <RuleGroup groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="is">C:\Windows\system32\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <!-- 11: new executables, scripts and scheduled tasks -->
+    <RuleGroup groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.sys</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.lnk</TargetFilename>
+        <TargetFilename condition="end with">.dmp</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <!-- 12-14: autostart, services and security settings in the registry -->
+    <RuleGroup groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Winlogon</TargetObject>
+        <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+        <TargetObject condition="contains">\Control\Lsa</TargetObject>
+        <TargetObject condition="contains">\Control\SecurityProviders\WDigest</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+        <TargetObject condition="end with">\ServiceDll</TargetObject>
+        <TargetObject condition="contains">\Windows Defender\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <!-- 22: DNS, all but Windows' own background lookups -->
+    <RuleGroup groupRelation="or">
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.windowsupdate.com</QueryName>
+        <QueryName condition="end with">.msftconnecttest.com</QueryName>
+      </DnsQuery>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

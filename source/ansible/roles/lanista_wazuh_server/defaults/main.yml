@@ -1,0 +1,5 @@
+---
+# Wazuh release line. Agents must not be newer than the server: keep it equal in lanista_wazuh_agent.
+lanista_wazuh_release: "4.14"
+# Where the generated dashboard and API passwords are saved (root only)
+lanista_wazuh_passwords_file: /root/wazuh-passwords.txt

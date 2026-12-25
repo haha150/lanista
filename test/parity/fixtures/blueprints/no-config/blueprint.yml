@@ -1,0 +1,5 @@
+manifest_version: 1
+id: no-config
+name: No config
+version: 1.0.0
+config: range-config.yml

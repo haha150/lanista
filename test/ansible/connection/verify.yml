@@ -1,0 +1,27 @@
+# The API runs all playbooks with "--connection local"
+- name: Verify - tasks for a VM never run on the server
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: A range with a VM of an unknown system, a Windows VM and a Debian VM, and the variables of the range playbooks
+      ansible.builtin.shell: |
+        set -e
+        mkdir /tmp/connection && cd /tmp/connection
+        cp -r {{ lanista_repo }}/lanista-server/ansible/range-management/{group_vars,host_vars} .
+        printf 'unknown\n[windows]\nwin\n[debian]\ndeb\n[all:vars]\nansible_host=127.0.0.1\nansible_port=1\n' > hosts
+        cp {{ lanista_repo }}/test/ansible/connection/play.yml .
+        ansible-playbook -i hosts --connection local play.yml && exit 1
+        ls
+      args:
+        executable: /bin/bash
+      register: run
+
+    - name: Only localhost is local
+      ansible.builtin.assert:
+        that:
+          - "'localhost=local' in run.stdout and 'unknown=ssh' in run.stdout and 'win=winrm' in run.stdout and 'deb=ssh' in run.stdout"
+          - run.stdout is search('unreachable=1|ssh command line') # the container has no ssh
+          - "'unknown' not in run.stdout_lines"
+          - "'delegated' in run.stdout_lines and 'localhost' in run.stdout_lines"
+        fail_msg: "{{ run.stdout }}"
+        quiet: true

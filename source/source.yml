@@ -1,0 +1,5 @@
+manifest_version: 1
+name: "Lanista Source"
+description: "Lanista's own blueprints and Ansible roles: an Active Directory lab with Wazuh and Sysmon telemetry built in."
+homepage: https://github.com/haha150/lanista
+license: AGPL-3.0-only

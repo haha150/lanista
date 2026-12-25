@@ -1,0 +1,13 @@
+# Managed by Lanista: restores range-link routes and rules at boot
+[Unit]
+Description=Lanista range-to-range links
+After=network-online.target netfilter-persistent.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lanista-links.sh --no-save
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

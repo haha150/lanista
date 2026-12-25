@@ -1,0 +1,112 @@
+# Users: the same ones are used by all other files.
+#   AL alice   a normal user        BO bob   a normal user       MG mgr   will manage a group
+#   NR norights   a user without a range      A2 admin2   a second admin
+admin POST /api/v2/user {"name": "Alice Parity", "userID": "AL", "email": "alice@parity.example", "password": "alice-password"}
+  save key.alice = apiKey
+admin POST /api/v2/user {"name": "Bob", "userID": "BO", "email": "bob@parity.example", "password": "bob-password"}
+  save key.bob = apiKey
+root@admin POST /api/v2/user {"name": "Mary Manager", "userID": "MG", "email": "mary@parity.example", "password": "mary-password"}
+  save key.mgr = apiKey
+admin@admin POST /api/v2/user {"name": "Nora", "userID": "NR", "email": "nora@parity.example"}
+  save key.nora = apiKey
+admin POST /api/v2/user {"name": "Second Admin", "userID": "A2", "email": "second@parity.example", "password": "second-password", "isAdmin": true}
+  save key.admin2 = apiKey
+
+# wrong ones
+alice POST /api/v2/user {"name": "Eve", "userID": "EV", "email": "eve@parity.example", "password": "eve-password"}
+nobody POST /api/v2/user {"name": "Eve", "userID": "EV", "email": "eve@parity.example", "password": "eve-password"}
+admin POST /api/v2/user {"name": "Eve"}
+admin POST /api/v2/user {"userID": "EV"}
+admin POST /api/v2/user {"name": "Eve", "userID": "E V", "email": "eve@parity.example"}
+admin POST /api/v2/user {"name": "Eve", "userID": "ABCDEFGHIJKLMNOPQRSTU", "email": "eve@parity.example"}
+admin POST /api/v2/user {"name": "Eve", "userID": "ROOT", "email": "eve@parity.example"}
+admin POST /api/v2/user {"name": "Eve", "userID": "0", "email": "eve@parity.example"}
+admin POST /api/v2/user {"name": "Eve", "userID": "EV"}
+admin POST /api/v2/user {"name": "Eve", "userID": "EV", "email": "eve@parity.example", "password": "short"}
+admin POST /api/v2/user {"name": "Eve", "userID": "EV", "email": "no-address", "password": "eve-password"}
+admin POST /api/v2/user {"name": "Alice", "userID": "AL", "email": "other@parity.example", "password": "eve-password"}
+admin POST /api/v2/user {"name": "Alice Parity", "userID": "AX", "email": "ax@parity.example", "password": "eve-password"}
+admin POST /api/v2/user {"name": "Eve", "userID": "EV", "email": "alice@parity.example", "password": "eve-password"}
+admin POST /api/v2/user {"name": "root", "userID": "EV", "email": "eve@parity.example", "password": "eve-password"}
+admin POST /api/v2/user {"name": "Ünï Cödé", "userID": "EV", "email": "eve@parity.example", "password": "eve-password"}
+admin POST /api/v2/user this is not JSON
+admin POST /api/v2/user {"name": 5, "userID": "EV"}
+admin POST /api/v2/user
+command {"command": "ansible-playbook", "match": "add-user.yml", "code": 2, "output": "fatal: the user could not be made"}
+admin POST /api/v2/user {"name": "Unlucky", "userID": "UN", "email": "unlucky@parity.example", "password": "unlucky-password"}
+admin GET /api/v2/user?userID=UN
+command
+
+# reading
+admin GET /api/v2/user
+alice GET /api/v2/user
+nora GET /api/v2/user
+root GET /api/v2/user
+nobody GET /api/v2/user
+admin GET /api/v2/user?userID=AL
+alice GET /api/v2/user?userID=BO
+alice GET /api/v2/user?userID=AL
+admin GET /api/v2/user?userID=NOBODY
+admin GET /api/v2/user/all
+alice GET /api/v2/user/all
+root GET /api/v2/user/all
+admin@admin GET /api/v2/user/all
+nobody GET /api/v2/user/all
+alice GET /api/v2/user/wireguard
+admin GET /api/v2/user/wireguard?userID=BO
+bob GET /api/v2/user/wireguard?userID=AL
+root GET /api/v2/user/wireguard
+nobody GET /api/v2/user/wireguard
+alice GET /api/v2/user/credentials
+admin GET /api/v2/user/credentials?userID=AL
+bob GET /api/v2/user/credentials?userID=AL
+nobody GET /api/v2/user/credentials
+alice GET /api/v2/user/memberships
+admin GET /api/v2/user/memberships?userID=AL
+nobody GET /api/v2/user/memberships
+alice GET /api/v2/user/default-range
+nora GET /api/v2/user/default-range
+nobody GET /api/v2/user/default-range
+
+# a new key: the old one ends
+bob GET /api/v2/user/apikey
+  save key.bob2 = result.apiKey
+bob GET /api/v2/user
+set key.bob = ${key.bob2}
+bob GET /api/v2/user
+bob GET /api/v2/user/apikey?userID=AL
+nobody GET /api/v2/user/apikey
+
+# the password for Proxmox
+bob POST /api/v2/user/credentials {"userID": "BO", "proxmoxPassword": "bob-second-password"}
+admin POST /api/v2/user/credentials {"userID": "BO", "proxmoxPassword": "bob-third-password"}
+bob POST /api/v2/user/credentials {"userID": "AL", "proxmoxPassword": "bob-was-here"}
+bob POST /api/v2/user/credentials {"userID": "BO", "proxmoxPassword": "short"}
+bob POST /api/v2/user/credentials {"userID": "BO"}
+bob POST /api/v2/user/credentials {"proxmoxPassword": "bob-fourth-password"}
+admin POST /api/v2/user/credentials {"userID": "NOBODY", "proxmoxPassword": "nobody-password"}
+bob POST /api/v2/user/credentials not JSON
+nobody POST /api/v2/user/credentials {"userID": "BO", "proxmoxPassword": "bob-was-here"}
+bob GET /api/v2/user/credentials
+
+# deleting
+admin POST /api/v2/user {"name": "Short Life", "userID": "SL", "email": "short@parity.example", "password": "short-password"}
+  save key.short = apiKey
+short DELETE /api/v2/user/AL
+alice DELETE /api/v2/user/SL
+nobody DELETE /api/v2/user/SL
+admin DELETE /api/v2/user/NOBODY
+admin DELETE /api/v2/user/ROOT
+command {"command": "ansible-playbook", "match": "del-user.yml", "code": 2}
+admin DELETE /api/v2/user/SL
+command
+admin GET /api/v2/user?userID=SL
+admin DELETE /api/v2/user/SL
+short GET /api/v2/user
+admin DELETE /api/v2/user/SL
+# the range of a deleted user stays and keeps its ID, unless it is deleted too
+admin POST /api/v2/user {"name": "Short Life", "userID": "SL", "email": "short@parity.example", "password": "short-password"}
+admin POST /api/v2/user {"name": "Short Again", "userID": "SA", "email": "short@parity.example", "password": "short-password"}
+admin DELETE /api/v2/user/SA?deleteRange=true
+wait
+admin GET /api/v2/range/all

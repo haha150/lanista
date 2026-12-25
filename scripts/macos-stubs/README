@@ -1,0 +1,6 @@
+Used as SDKROOT when Linux links the macOS client (see the Makefile).
+
+The client uses two system frameworks: Security (keychain) and CoreFoundation (time zone). The linker only needs to know
+the path of each and the names of its functions, and that is all these text files hold. The code itself is part of
+every macOS and is loaded when the client starts. The names come from the Rust libraries security-framework-sys and
+core-foundation-sys (both MIT or Apache-2.0): nothing here comes from Apple's SDK, which may only be used on a Mac.

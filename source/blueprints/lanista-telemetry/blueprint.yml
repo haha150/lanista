@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+manifest_version: 1
+id: lanista-telemetry
+name: "AD lab with Wazuh and Sysmon"
+description: A small Active Directory lab where every machine reports to a Wazuh server, with Sysmon on Windows.
+version: 0.1.0
+config: range-config.yml
+
+tags:
+  - active-directory
+  - wazuh
+  - siem
+  - sysmon
+  - detection
+
+min_lanista_version: "2.0.0"

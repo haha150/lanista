@@ -1,0 +1,17 @@
+---
+- name: Verify nothing of the SSH-key test is left
+  hosts: localhost
+  gather_facts: false
+  vars_files: [scenarios.yml]
+  tasks:
+    - name: Look for leftovers
+      ansible.builtin.shell: |
+        for u in {{ cert_auth_scenarios | map(attribute='template_user') | join(' ') }} prov_a new_d dis_e ghost_f dis_g; do
+          getent passwd "$u" && echo "account $u"
+        done
+        ls /etc/ssh/sshd_config_* /etc/sudoers.d/99-ssh-provisioning* /run/sshd_*.pid /etc/ssh/provisioning \
+          /root/.ssh/authorized_keys {{ cert_auth_test_root }} 2>/dev/null
+        pgrep -af '^/usr/sbin/sshd -f /etc/ssh/sshd_config_' || true
+      register: leftovers
+      changed_when: false
+      failed_when: leftovers.stdout | trim | length > 0

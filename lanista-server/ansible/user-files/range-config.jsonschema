@@ -1,0 +1,836 @@
+{
+    "$schema": "https://json-schema.org/draft/2019-09/schema",
+    "title": "Lanista",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "network": {
+            "$ref": "#/definitions/Network"
+        },
+        "lanista": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/Lanista"
+            }
+        },
+        "router": {
+            "$ref": "#/definitions/Router"
+        },
+        "defaults": {
+            "$ref": "#/definitions/Defaults"
+        },
+        "global_role_vars": {
+            "$ref": "#/definitions/RoleVars"
+        },
+        "notify": {
+            "$ref": "#/definitions/Notify"
+        },
+        "lanista_extensions": {
+            "type": "object",
+            "description": "Application-specific data ignored by Lanista and available to Ansible as the lanista_extensions variable",
+            "additionalProperties": true
+        }
+    },
+    "required": [
+        "lanista"
+    ],
+    "definitions": {
+        "Defaults": {
+            "type": "object",
+            "description": "This key defines default settings for Lanista and Windows Domains created in ranges",
+            "additionalProperties": false,
+            "properties": {
+                "snapshot_with_RAM": {
+                    "type": "boolean",
+                    "description": "When entering testing mode, capture the RAM state which allows reverting to a running VM"
+                },
+                "stale_hours": {
+                    "type": "integer",
+                    "description": "How many hours until a pre-existing snapshot should be deleted and retaken (if entering and exiting testing mode quickly)"
+                },
+                "ad_domain_functional_level": {
+                    "type": "string",
+                    "enum": [ "Win2003", "Win2008", "Win2008R2", "Win2012", "Win2012R2", "WinThreshold", "Win2025" ],
+                    "description": "The functional level of each Windows domain created by Lanista"
+                },
+                "ad_forest_functional_level": {
+                    "type": "string",
+                    "enum": [ "Win2003", "Win2008", "Win2008R2", "Win2012", "Win2012R2", "WinThreshold", "Win2025" ],
+                    "description": "The functional level of each Windows forest created by Lanista"
+                },
+                "ad_domain_admin": {
+                    "type": "string",
+                    "description": "The domain admin username for every Windows domain"
+                },
+                "ad_domain_admin_password": {
+                    "type": "string",
+                    "description": "The domain admin password for every Windows domain"
+                },
+                "ad_domain_user": {
+                    "type": "string",
+                    "description": "The domain user username for every Windows domain"
+                },
+                "ad_domain_user_password": {
+                    "type": "string",
+                    "description": "The domain user password for every Windows domain"
+                },
+                "ad_domain_safe_mode_password": {
+                    "type": "string",
+                    "description": "The domain safe mode password for every Windows domain"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "The Unix TZ format timezone string to set for all VMs in the range"
+                },
+                "enable_dynamic_wallpaper": {
+                    "type": "boolean",
+                    "description": "Enable dynamic wallpaper for all Windows VMs in the range",
+                    "default": true
+                },
+                "target_node": {
+                    "type": "string",
+                    "description": "The Proxmox node to deploy this range to. If not specified, Lanista will select the node with the most available resources (for cluster mode) or use the default node."
+                },
+                "use_cert_auth": {
+                    "type": "boolean",
+                    "description": "Use range-scoped SSH keys for Linux, macOS, and Windows, including Windows domain controllers. Template passwords are used only for bootstrap, then replaced. Default: false",
+                    "default": false
+                },
+                "cert_auth_linux_user": {
+                    "type": "string",
+                    "pattern": "^[a-z_][a-z0-9_-]{0,31}$",
+                    "description": "Linux provisioning account when use_cert_auth is enabled, including the Linux router. Omit to keep each template's account with passwordless sudo; use root for direct privileged SSH. Replaced template accounts are removed after verifying key authentication."
+                },
+                "cert_auth_macos_user": {
+                    "type": "string",
+                    "pattern": "^[a-z_][a-z0-9_-]{0,31}$",
+                    "description": "macOS provisioning account when use_cert_auth is enabled. Omit to keep the template account with passwordless sudo; use root for direct privileged SSH. Independent of cert_auth_linux_user. Replaced template accounts are removed after verifying key authentication."
+                },
+                "cert_auth_windows_user": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,19}$",
+                    "description": "Windows SSH provisioning account when use_cert_auth is enabled: local on standalone/member hosts, a domain account on domain controllers. Specify an unqualified SAM account name distinct from ad_domain_admin and ad_domain_user. Omit to keep the template account; use Administrator for the built-in administrator. Replaced template accounts are removed after verifying SSH key authentication."
+                },
+                "cert_auth_create_accounts": {
+                    "type": "boolean",
+                    "description": "Create missing or enable disabled SSH provisioning accounts. Without this opt-in the selected account must already exist and be enabled. Default: false",
+                    "default": false
+                }
+            },
+            "required": [],
+            "title": "Defaults"
+        },
+        "Network": {
+            "type": "object",
+            "description": "This key defines network rules in your range. It is optional, and by default all traffic is allowed",
+            "additionalProperties": false,
+            "properties": {
+                "inter_vlan_default": {
+                    "type": "string",
+                    "enum": [ "ACCEPT", "REJECT", "DROP" ],
+                    "description": "The default rule to apply to traffic between VLANs. Default: ACCEPT"
+                },
+                "external_default": {
+                    "type": "string",
+                    "enum": [ "ACCEPT", "REJECT", "DROP" ],
+                    "description": "The default rule to apply to traffic leaving the range out to the internet. Default: ACCEPT"
+                },
+                "wireguard_vlan_default": {
+                    "type": "string",
+                    "enum": [ "ACCEPT", "REJECT", "DROP" ],
+                    "description": "The default rule to apply to traffic leaving the range to the WireGuard subnet. Default: REJECT"
+                },
+                "always_blocked_networks": {
+                    "type": "array",
+                    "items": [
+                        {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/[0-9]{1,2}$"
+                        }
+                    ]
+                },
+                "rules": {
+                    "type": "array",
+                    "description": "Specify rules to restrict or allow based on inter_vlan_default. Default: allow all traffic",
+                    "items": {
+                        "$ref": "#/definitions/Rule"
+                    }
+                }
+            },
+            "required": [
+            ],
+            "title": "Network"
+        },
+        "Rule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "The rule name will be added as a comment in iptables"
+                },
+                "vlan_src": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 255,
+                            "description": "Traffic source VLAN"
+                        },
+                        {
+                            "type": "string",
+                            "enum": [ "public", "all", "wireguard" ]
+                        }
+                    ]
+                },
+                "ip_last_octet_src": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 255
+                        },
+                        {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,3}-[0-9]{1,3}$"
+                        }
+                    ],
+                    "description": "The single machine or range of machines from the vlan_src to apply the rule to"
+                },
+                "vlan_dst": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 255
+                        },
+                        {
+                            "type": "string",
+                            "enum": [ "public", "all", "wireguard" ]
+                        }
+                    ],
+                    "description": "Traffic destination VLAN"
+                },
+                "ip_last_octet_dst": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 255
+                        },
+                        {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,3}-[0-9]{1,3}$"
+                        }
+                    ],
+                    "description": "The single machine or range of machines from the vlan_dst to apply the rule to"
+                },                
+                "protocol": {
+                    "type": "string",
+                    "enum": [ "tcp", "udp", "udplite", "icmp", "ipv6-icmp", "esp", "ah", "sctp", "all" ],
+                    "description": "The protocol the rule acts on"
+                },
+                "ports": {
+                    "$ref": "#/definitions/Ports",
+                    "description": "A single port, a range in the format start:end, a comma-separated list of ports/ranges, or 'all'"
+                },
+                "action": {
+                    "type": "string",
+                    "enum": [ "ACCEPT", "REJECT", "DROP" ],
+                    "description": "The action to apply to matching packets"
+                }
+            },
+            "required": [
+                "action",
+                "name",
+                "ports",
+                "protocol",
+                "vlan_dst",
+                "vlan_src"
+            ],
+            "title": "Rule"
+        },
+        "Lanista": {
+            "type": "object",
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "domain": {
+                                "properties": {
+                                    "role": {
+                                        "const": "primary-dc"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "windows": {
+                                "properties": {
+                                    "gpos": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "disable_defender",
+                                                "anon_share_access"
+                                            ]
+                                        },
+                                        "description": "The GPOs to enable for the domain. Only applies to a primary-dc. Default: none"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "else": {
+                        "properties": {
+                            "windows": {
+                                "not": {
+                                    "required": ["gpos"]
+                                }
+                            }
+                        }
+                    }
+                }
+            ],
+            "oneOf": [
+                {
+                    "required": ["windows"],
+                    "not": {
+                        "anyOf": [
+                            { "required": ["linux"] },
+                            { "required": ["macos"] }
+                        ]
+                    }
+                },
+                {
+                    "required": ["linux"],
+                    "not": {
+                        "anyOf": [
+                            { "required": ["windows"] },
+                            { "required": ["macos"] }
+                        ]
+                    }
+                },
+                {
+                    "required": ["macos"],
+                    "not": {
+                        "anyOf": [
+                            { "required": ["windows"] },
+                            { "required": ["linux"] }
+                        ]
+                    }
+                }
+            ],
+            "properties": {
+                "vm_name": {
+                    "type": "string",
+                    "description": "The name of the VM in Proxmox. You can use the `{{ range_id }}` template string which resolves to your range ID (i.e. JS)"
+                },
+                "hostname": {
+                    "type": "string",
+                    "description": "The hostname for the VM. Note: Windows host names are limited to 15 characters due to NETBIOS"
+                },
+                "template": {
+                    "type": "string",
+                    "description": "The template that will be the base for this VM (`lanista templates list` to get a list of them)"
+                },
+                "vlan": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 255,
+                    "description": "The VLAN for this VM. This number will be the third octet of the VM's IP"
+                },
+                "ip_last_octet": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 253,
+                    "description": "The last octet for this VM's IP address. Must be unique in the VLAN."
+                },
+                "force_ip": {
+                    "type": "boolean",
+                    "description": "If set to true, the config defined IP address will be used for the VM when no IP is available via qemu-guest-agent (only use for EDR appliances or anti-sandbox VMs that do not have qemu-guest-agent installed)"
+                },
+                "ram_min_gb": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 4096,
+                    "description": "If defined, the minimum amount of RAM to allocated to the VM in ballooning mode"
+                },
+                "ram_gb": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "description": "The amount of RAM to allocate to the VM in in non-ballooning mode, or the max RAM in ballooning mode. Define ram_min_gb to enable ballooning mode."
+                },
+                "cpus": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 512,
+                    "description": "The number of cpu cores to allocate to this VM (can provision more CPUs than the host physically has)"
+                },
+                "full_clone": {
+                    "type": "boolean",
+                    "description": "Should this VM be a full clone (true) or linked clone (false). Default: false"
+                },
+                "testing": {
+                    "$ref": "#/definitions/Testing"
+                },
+                "windows": {
+                    "$ref": "#/definitions/Windows"
+                },
+                "domain": {
+                    "$ref": "#/definitions/Domain"
+                },
+                "linux": {
+                    "anyOf": [
+                        {
+                            "type": "boolean",
+                            "description": "Set this to true for linux VMs - leave undefined or false for Windows/macOS VMs"
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "packages": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "List of packages to install using ansible.builtin.package"
+                                }
+                            }
+                        }
+                    ]
+                },
+                "macos": {
+                    "type": "boolean",
+                    "description": "Set this to true for macOS VMs - leave undefined or false for Windows/Linux VMs"
+                },
+                "unmanaged": {
+                    "type": "boolean",
+                    "description": "Set this to true for VMs that cannot report an IP to ansible via proxmox (no qemu-guest-agent, i.e. EDR appliances)"
+                },
+                "roles": {
+                    "$ref": "#/definitions/Roles"
+                },
+                "role_vars": {
+                    "$ref": "#/definitions/RoleVars"
+                },
+                "ansible_groups": {
+                    "type": "array",
+                    "description": "User defined Ansible groups to apply to this VM. The VM will be assigned to these groups in ansible and for `range inventory` output",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "dns_rewrites": {
+                    "$ref": "#/definitions/DNSRewrites"
+                },
+                "primary_dns_server": {
+                    "type": "string",
+                    "description": "The primary DNS server to set for the VM"
+                },
+                "secondary_dns_server": {
+                    "type": "string",
+                    "description": "A secondary DNS server to set for the VM"
+                },
+                "target_node": {
+                    "type": "string",
+                    "description": "Proxmox node to deploy this specific VM to. Overrides the range-level target_node. If not specified, uses the range-level target_node or auto-selects based on available resources."
+                }
+            },
+            "required": [
+                "cpus",
+                "hostname",
+                "ip_last_octet",
+                "ram_gb",
+                "template",
+                "vlan",
+                "vm_name"
+            ],
+            "title": "Range"
+        },
+        "Domain": {
+            "type": "object",
+            "description": "Define this key to put this machine in a domain (Windows only)",
+            "additionalProperties": false,
+            "properties": {
+                "fqdn": {
+                    "type": "string",
+                    "format": "hostname",
+                    "description": "The FQDN of the domain"
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [ "primary-dc", "alt-dc", "member" ],
+                    "description": "The role of the VM in the domain"
+                }
+            },
+            "required": [
+                "fqdn",
+                "role"
+            ],
+            "title": "Domain"
+        },
+        "Testing": {
+            "type": "object",
+            "description": "This key controls the behavior of the VM in testing mode. If undefined, both values are set to true",
+            "additionalProperties": false,
+            "properties": {
+                "snapshot": {
+                    "type": "boolean",
+                    "description": "Snapshot this VM going into testing, and revert it coming out of testing. Default: true"
+                },
+                "block_internet": {
+                    "type": "boolean",
+                    "description": "Cut this VM off from the internet during testing. Default true"
+                }
+            },
+            "required": [
+                "block_internet",
+                "snapshot"
+            ],
+            "title": "Testing"
+        },
+        "Windows": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "sysprep": {
+                    "type": "boolean",
+                    "description": "Set to true to run sysprep before any other tasks on this VM. Default: false"
+                },
+                "install_additional_tools": {
+                    "type": "boolean",
+                    "description": "Install firefox, chrome, VSCode, burp suite, 7zip, process hacker, ilspy and other useful utilities. Default: false"
+                },
+                "chocolatey_ignore_checksums": {
+                    "type": "boolean",
+                    "description": "Ignore any checksum errors when installing chocolatey packages (for packages that are 3rd party hosted and update before the choco package). Default: false"
+                },
+                "chocolatey_packages": {
+                    "type": "array",
+                    "description": "An array of chocolatey package names you'd like installed on this VM. Default: none",
+                    "items": {
+                        "type": "string",
+                        "description": "Chocolatey package name"
+                    }
+                },
+                "office_version": {
+                    "type": "integer",
+                    "enum": [ 2013, 2016, 2019, 2021 ],
+                    "description": "The Microsoft office version you would like installed on this VM. Default: undefined (don't install office)"
+                },
+                "office_arch": {
+                    "type": "string",
+                    "enum": [ "64bit", "32bit" ],
+                    "description": "The architecture for the Microsoft office install. Default: undefined (don't install office)"
+                },
+                "visual_studio_version": {
+                    "type": "integer",
+                    "enum": [ 2017, 2019, 2022 ],
+                    "description": "The version of Microsoft Visual Studio to install (community edition). Note: 2022 cannot target < .NET 4.5. Default: undefined (don't install visual studio)"
+                },
+                "autologon_user": {
+                    "type": "string",
+                    "description": "The username to use for autologon. Default: localuser unless domain joined, then default.ad_domain_user"
+                },
+                "autologon_password": {
+                    "type": "string",
+                    "description": "The password to use for autologon. Default: password unless domain joined, then default.ad_domain_user_password"
+                },
+                "gpos": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "disable_defender",
+                            "anon_share_access"
+                        ]
+                    },
+                    "description": "The GPOs to enable for the domain. Only applies to a primary-dc. Default: none"
+                }
+            },
+            "dependentRequired": {
+                "autologon_user": ["autologon_password"]
+            },
+            "required": [],
+            "title": "Windows"
+        },
+        "Ports": {
+            "anyOf": [
+                {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                },
+                {
+                    "type": "string",
+                    "pattern": "^((([0-9]{1,5}|[0-9]{1,5}:[0-9]{1,5})(\\s*,\\s*([0-9]{1,5}|[0-9]{1,5}:[0-9]{1,5}))*)|all)$"
+                }
+            ],
+            "title": "Ports",
+            "description": "A single port, a range in the format start:end, a comma-separated list of ports/ranges, or 'all'"
+        },
+        "RoleVars": {
+            "type": ["number", "string", "boolean", "object", "array", "null"],
+            "description": "User defined variables in `key: value` format that are passed to ALL user defined roles",
+            "additionalProperties": true,
+            "required": [
+            ],
+            "title": "RoleVars"
+        },
+        "DNSRewrites": {
+            "type": "array",
+            "description": "User defined domains to assign this VMs IP in DNS for the whole range",
+            "items": {
+                "type": "string",
+                "description": "Domain to assign this VM's IP in DNS (wildcards allowed)"
+            }
+        },
+        "Roles": {
+            "type": "array",
+            "description": "User defined Ansible roles to apply to this VM. Roles must be installed on the Lanista host with `lanista ansible role add`. Roles run in the order they are listed.",
+            "items": {
+                "oneOf": [
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "depends_on": {
+                                "type": "array",
+                                "description": "Roles (on any VM) that must run before this role. Roles listed above a role on its VM still run before it, unless a depends_on requires a role listed later on the same VM to run first.",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["vm_name", "role"],
+                                    "properties": {
+                                        "vm_name": {
+                                            "type": "string"
+                                        },
+                                        "role": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "InboundWireguard": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "description": "Enable or disable the WireGuard server on the router (default: false)"
+                },
+                "server_cidr": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/[0-9]{1,2}$",
+                    "description": "The CIDR of the WireGuard server (default: 10.254.254.0/24)"
+                },
+                "port": {
+                    "type": "integer",
+                    "enum": [ 51820 ],
+                    "description": "The port the WireGuard server is listening on (UDP) (default: 51820). Note: This must be 51820 to work with port forwarding."
+                },
+                "allowed_vlans": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 255,
+                        "description": "The VLANs that WireGuard clients are allowed to connect to (default: all)"
+                    }
+                },
+                "clients": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 250,
+                    "description": "Lanista: the number of client configs to generate (default: 1). Get them with `lanista range wireguard config`"
+                }
+            },
+            "required": [
+                "enabled"
+            ],
+            "title": "InboundWireguard"
+        },
+        "Router": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "vm_name": {
+                    "type": "string",
+                    "description": "The name of the VM in Proxmox. You can use the `{{ range_id }}` template string which resolves to your range ID (i.e. JS)"
+                },
+                "hostname": {
+                    "type": "string",
+                    "description": "The hostname for the VM. Note: Windows host names are limited to 15 characters due to NETBIOS"
+                },
+                "template": {
+                    "type": "string",
+                    "description": "The template that will be the base for this VM (`lanista templates list` to get a list of them)"
+                },
+                "ram_min_gb": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 4096,
+                    "description": "If defined, the minimum amount of RAM to allocated to the VM in ballooning mode"
+                },
+                "ram_gb": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "description": "The amount of RAM to allocate to the VM in in non-ballooning mode, or the max RAM in ballooning mode. Define ram_min_gb to enable ballooning mode."
+                },
+                "cpus": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 512,
+                    "description": "The number of cpu cores to allocate to this VM (can provision more CPUs than the host physically has)"
+                },
+                "roles": {
+                    "$ref": "#/definitions/Roles"
+                },
+                "role_vars": {
+                    "$ref": "#/definitions/RoleVars"
+                },
+                "outbound_wireguard_config": {
+                    "type": "string",
+                    "description": "The contents of a WireGuard client configuration that the router will direct traffic out of for the VLANs in outbound_wireguard_vlans"
+                },
+                "outbound_wireguard_vlans": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer",
+                        "description": "The VLANs that will be routed over the WireGuard VPN on the router"
+                    }
+                },
+                "inbound_wireguard": {
+                    "$ref": "#/definitions/InboundWireguard"
+                },
+                "tailscale": {
+                    "$ref": "#/definitions/Tailscale"
+                },
+                "iptables_commands": {
+                    "description": "These commands are run after the firewall is configured. Make sure you understand what these commands do as they could allow traffic that should otherwise be blocked by Lanista features!",
+                    "type": "array",
+                    "item": {
+                        "type": "string",
+                        "description": "A full iptables command to run at the end of router setup; example: iptables -I LANISTA_DEFAULTS -i ens18 -s 192.0.2.103 -j ACCEPT" 
+                    }
+                },
+                "target_node": {
+                    "type": "string",
+                    "description": "Proxmox node to deploy the router VM to. Overrides the range-level target_node. Cluster only. If not specified, uses the range-level target_node or auto-selects based on available resources."
+                }
+            },
+            "dependentRequired": {
+                "outbound_wireguard_config": ["outbound_wireguard_vlans"]
+            },
+            "required": [
+            ],
+            "title": "Router"
+        },
+        "Tailscale": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Lanista: join the range router to a tailnet (Tailscale or a self-hosted Headscale) as a subnet router for the range VLANs",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "description": "Install Tailscale on the router and advertise the range subnets (default: false). Setting it back to false logs the router out and removes Tailscale on the next deploy"
+                },
+                "tailnet": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,18}[a-z0-9]$",
+                    "description": "Name of a tailnet run by this Lanista server (see `lanista tailnet list`). Keys are handled for you: do not combine it with auth_key, login_server or tags"
+                },
+                "auth_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Pre-authorized (ideally ephemeral and tagged) auth key. If omitted, the server reads <lanista_install_path>/ranges/<range_id>/tailscale-authkey, then <lanista_install_path>/tailscale-authkey. Only needed for the first login"
+                },
+                "login_server": {
+                    "type": "string",
+                    "pattern": "^https?://",
+                    "description": "Control server URL for a self-hosted Headscale (default: Tailscale SaaS)"
+                },
+                "hostname": {
+                    "type": "string",
+                    "description": "Node name in the tailnet. You can use the `{{ range_id }}` template string (default: <range_id>-router)"
+                },
+                "advertise_vlans": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 255
+                    },
+                    "description": "VLANs advertised as 10.<range_number>.<vlan>.0/24 routes and reachable from the tailnet (default: every VLAN used in the range)"
+                },
+                "accept_routes": {
+                    "type": "boolean",
+                    "description": "Accept subnet routes advertised by other tailnet nodes on the router (default: false). Range VMs still cannot open connections into the tailnet"
+                },
+                "exit_node": {
+                    "type": "boolean",
+                    "description": "Advertise the router as a Tailscale exit node, so tailnet clients can egress through the range's uplink (default: false). The router itself never uses an exit node"
+                },
+                "tags": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "pattern": "^tag:[a-zA-Z0-9-]+$"
+                    },
+                    "description": "ACL tags to advertise (e.g. tag:range). The auth key must be allowed to use them"
+                },
+                "version": {
+                    "type": "string",
+                    "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+                    "description": "Pin the tailscale package version from pkgs.tailscale.com (default: latest)"
+                }
+            },
+            "required": [
+                "enabled"
+            ],
+            "allOf": [
+                {"not": {"required": ["tailnet", "auth_key"]}},
+                {"not": {"required": ["tailnet", "login_server"]}},
+                {"not": {"required": ["tailnet", "tags"]}}
+            ],
+            "title": "Tailscale"
+        },
+        "Notify": {
+            "type": "object",
+            "description": "Use the notify key to send notification(s) when a range deployment finishes or fails.",
+            "properties": {
+                "urls": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "description": "A Shoutrrr url (see https://containrrr.dev/shoutrrr/services/overview/ for more information)"
+                    }
+                }
+            },
+            "required": [
+                "urls"
+            ],
+            "title": "Notify"
+        }
+    }
+}

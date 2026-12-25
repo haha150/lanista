@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: lanista_test_marker
+  author: lanista
+  description: Test-only role used by the Lanista E2E suite
+  license: AGPL-3.0-only
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [all]
+dependencies: []

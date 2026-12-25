@@ -1,0 +1,10 @@
+- name: Every way to sleep is blocked
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Ask systemd for the state of each sleep target # is-enabled exits 1 for a masked unit
+      ansible.builtin.command: systemctl is-enabled {{ item }}
+      register: state
+      changed_when: false
+      failed_when: state.stdout != 'masked'
+      loop: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target, suspend-then-hibernate.target]

@@ -1,0 +1,33 @@
+---
+# L0: static syntax check of task files that are only include_tasks-ed at run time: the SSH-key bootstrap, old names.
+# Never run this playbook.
+- name: Syntax check of tasks/bootstrap
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Import bootstrap-ssh-key
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/bootstrap-ssh-key.yml
+    - name: Import bootstrap-windows-ssh-key
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/bootstrap-windows-ssh-key.yml
+    - name: Import finalize-windows-ssh-key
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/finalize-windows-ssh-key.yml
+    - name: Import posix-account-facts
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/posix-account-facts.yml
+    - name: Import posix-random-password
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/posix-random-password.yml
+    - name: Import prepare-domain-windows-ssh-key
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/prepare-domain-windows-ssh-key.yml
+    - name: Import refresh-windows-ssh-key
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/refresh-windows-ssh-key.yml
+    - name: Import sshd-key-auth-block
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/sshd-key-auth-block.yml
+    - name: Import verify-ssh-key-login
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/verify-ssh-key-login.yml
+    - name: Import verify-windows-ssh-key-login
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/verify-windows-ssh-key-login.yml
+    - name: Import windows-ssh-account
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/windows-ssh-account.yml
+    - name: Import windows-sshd
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/windows-sshd.yml
+    - name: Import windows-template-password
+      ansible.builtin.import_tasks: ../../lanista-server/ansible/range-management/tasks/bootstrap/windows-template-password.yml

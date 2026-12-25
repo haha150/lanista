@@ -1,0 +1,320 @@
+# The new rules are built in chains that nothing uses yet, LANISTA_DEFAULTS_NEW and LANISTA_USER_RULES_NEW, and then replace
+# the old ones in one step. The old rules stay in force until then, also when a rule of the user is wrong.
+- name: Close the router if it has no rules yet
+  ansible.builtin.include_tasks: close-router.yml
+
+- name: Set the policy for the FORWARD chain to DROP
+  ansible.builtin.iptables:
+    chain: FORWARD
+    policy: DROP
+
+- name: Create the LANISTA_TESTING chain
+  ansible.builtin.iptables:
+    chain: LANISTA_TESTING
+    chain_management: true
+
+- name: Create the chains for the new rules
+  ansible.builtin.iptables:
+    chain: "{{ item }}"
+    chain_management: true
+  loop: [LANISTA_DEFAULTS_NEW, LANISTA_USER_RULES_NEW]
+
+- name: Empty them, in case the last run stopped halfway
+  ansible.builtin.iptables:
+    chain: "{{ item }}"
+    flush: true
+  loop: [LANISTA_DEFAULTS_NEW, LANISTA_USER_RULES_NEW]
+
+- name: Get the interface with a 192.0.2.x ip (WAN)
+  ansible.builtin.shell: |
+    ip -o -4 addr show | awk '$4 ~ /^192\.0\.2\./ && !seen {print $2; seen=1}'
+  register: wan_interface_command
+  changed_when: false
+  failed_when: wan_interface_command.stdout | length == 0
+
+- name: Set the router_external_interface variable
+  ansible.builtin.set_fact:
+    router_external_interface: "{{ wan_interface_command.stdout }}"
+
+- name: Deny all other traffic from the external interface
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    in_interface: "{{ router_external_interface }}"
+    protocol: all
+    jump: REJECT
+    state: present
+    action: insert
+    comment: "Default: Deny traffic in on external interface"
+    numeric: true
+
+- name: Set the default WireGuard subnet rule
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "198.51.100.0/24"
+    protocol: all
+    jump: "{{ network.wireguard_vlan_default | default('REJECT') }}"
+    state: present
+    action: insert
+    comment: "User Default: WireGuard Subnet Rule"
+    numeric: true
+
+# Somehow the access_grants_array is being set to NoneType, so we need to set it to an empty list if it is NoneType
+# which prevents the next task's loop from failing with a template error, despite being set to an empty array by default...
+- name: Set range_access_grants_array from access_grants_array
+  ansible.builtin.set_fact:
+    range_access_grants_array: "{{ access_grants_array | default([]) }}"
+
+# Make sure any existing access grants are set up (in the event the range is destroyed and then rebuilt after an access grant)
+- name: Modify router firewall to allow WireGuard IP's for access grants to this range
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "198.51.100.{{ item.userNumber }}"
+    in_interface: "{{ router_external_interface }}"
+    protocol: all
+    jump: ACCEPT
+    state: present
+    action: insert
+    comment: "Access Grant: WireGuard client access rule for {{ item.userID }}"
+    numeric: true
+  loop: "{{ range_access_grants_array | default([]) | list }}"
+
+- name: Set the default allow related/established out to the user's WireGuard IP
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    protocol: all
+    ctstate:
+      - RELATED
+      - ESTABLISHED
+    jump: ACCEPT
+    state: present
+    action: insert
+    comment: "Default: allow related/established rule"
+    numeric: true
+    rule_num: 1
+
+- name: Set the default external rule
+  ansible.builtin.iptables:
+    chain: LANISTA_USER_RULES_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "! 10.{{ range_second_octet }}.0.0/16"
+    protocol: all
+    jump: "{{ network.external_default | default('ACCEPT') }}"
+    state: present
+    action: insert
+    comment: "User Default: External Rule"
+    numeric: true
+  # Don't set the default external rule if we are testing and this is a forced deploy
+  when: not lanista_testing_enabled
+
+- name: Set the default inter-VLAN rule
+  ansible.builtin.iptables:
+    chain: LANISTA_USER_RULES_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "10.{{ range_second_octet }}.0.0/16"
+    protocol: all
+    jump: "{{ network.inter_vlan_default | default('ACCEPT') }}"
+    state: present
+    action: insert
+    comment: "User Default: Inter-VLAN Rule"
+    numeric: true
+
+- name: Loop over each user defined rule
+  ansible.builtin.include_tasks:
+    firewall-rules.yml
+  loop: "{{ network.rules }}"
+  when: 'network.rules is defined'
+
+- name: Allow the Lanista IP to hit this router from the outside for ansible
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "192.0.2.254"
+    in_interface: "{{ router_external_interface }}"
+    protocol: all
+    jump: ACCEPT
+    state: present
+    action: insert
+    comment: "Default: Lanista access rule"
+    numeric: true
+    rule_num: 2
+
+- name: Deny range traffic to the proxmox IP of "192.0.2.254"
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "192.0.2.254"
+    protocol: all
+    comment: "Default: Deny traffic to the host IP of 192.0.2.254"
+    jump: REJECT
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 3
+
+- name: Deny range traffic to the host local IP
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "{{ proxmox_local_ip }}"
+    protocol: all
+    comment: "Default: Deny traffic to the host IP of {{ proxmox_local_ip }}"
+    jump: REJECT
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 4
+
+- name: Deny range traffic to the host public IP
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "{{ proxmox_public_ip }}"
+    protocol: all
+    comment: "Default: Deny traffic to the public IP of {{ proxmox_public_ip }}"
+    jump: REJECT
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 5
+
+- name: Reject traffic that starts in the range and is destined for the Lanista host's WireGuard IP, regardless of wireguard_vlan_default and the user's rules
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "198.51.100.1"
+    protocol: all
+    jump: REJECT
+    state: present
+    action: insert
+    comment: "Default: Deny traffic in on WireGuard interface"
+    numeric: true
+    rule_num: 6
+
+# Templates are built in this network, and other routers are in it. The Nexus cache (.2) and the file share (.3) are for ranges.
+- name: Deny range traffic to the other machines in the network of the routers
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    dst_range: 192.0.2.4-192.0.2.253
+    protocol: all
+    comment: "Default: Deny traffic to template builds and other routers"
+    jump: REJECT
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 7
+
+- name: Get the addresses of the nodes of the cluster
+  ansible.builtin.include_tasks: ../proxmox/api-get.yml
+  when: lanista_cluster_mode | default(false)
+  vars:
+    api_path: /cluster/status
+    api_filter: '.data[] | select(.type == "node" and .ip) | .ip'
+
+- name: Deny range traffic to the nodes of the cluster
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "{{ item }}"
+    protocol: all
+    comment: "Default: Deny traffic to the cluster node {{ item }}"
+    jump: REJECT
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 8
+  loop: "{{ api_result.stdout_lines | select('match', '^[0-9.]+$') | list if lanista_cluster_mode | default(false) else [] }}"
+
+# Since user wireguard rules are added to the LANISTA_DEFAULTS chain add this rule after the user defined rules so it will be on top
+- name: Deny all range traffic to user defined "always_blocked_networks"
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "{{ item }}"
+    protocol: all
+    jump: REJECT
+    state: present
+    action: insert
+    comment: "User Default: always_blocked_networks rule"
+    numeric: true
+    rule_num: 1 # This is the first rule in the LANISTA_DEFAULTS chain, taking precedence over any other rules
+  loop: "{{ network.always_blocked_networks | default([]) }}"
+  when: network.always_blocked_networks is defined
+
+# INPUT has the jumps of inbound WireGuard and Tailscale too: range-access.yml does not run the tasks that add them
+- name: Replace the old rules with the new ones
+  ansible.builtin.shell: |
+    set -euo pipefail
+    new=$(iptables-save -t filter | sed -nE 's/^-A (LANISTA_DEFAULTS|LANISTA_USER_RULES)_NEW /-A \1 /p')
+    # Not in a pipe: iptables-restore locks the rules while it waits for its input
+    rules=$(
+      echo '*filter'
+      echo ':LANISTA_DEFAULTS - [0:0]'
+      echo ':LANISTA_USER_RULES - [0:0]'
+      echo "$new"
+      echo '-F INPUT'
+      if iptables -w -S LANISTA_INBOUND_WG_INPUT >/dev/null 2>&1; then
+        echo '-A INPUT -j LANISTA_INBOUND_WG_INPUT'
+      fi
+      if iptables -w -S LANISTA_TAILSCALE_IN >/dev/null 2>&1; then
+        echo '-A INPUT -m comment --comment "Lanista: Tailscale rules" -j LANISTA_TAILSCALE_IN'
+      fi
+      echo '-A INPUT -m comment --comment "Default: Apply Lanista default routing rules" -j LANISTA_DEFAULTS'
+      echo '-A INPUT -s 10.{{ range_second_octet }}.0.0/16 -p tcp --dport 22 -m comment --comment "Default: Deny SSH traffic from range to this router" -j REJECT'
+      echo '-A INPUT -s 10.{{ range_second_octet }}.0.0/16 -p tcp --dport 3000 -m comment --comment "Default: Deny range traffic to the DNS settings of this router" -j REJECT'
+      for chain in LANISTA_DEFAULTS_NEW LANISTA_USER_RULES_NEW; do
+        echo "-F $chain"
+        echo "-X $chain"
+      done
+      echo COMMIT
+    )
+    iptables-restore -w --noflush <<< "$rules"
+  args:
+    executable: /bin/bash
+
+- name: Jump all traffic from FORWARD to LANISTA_DEFAULTS
+  ansible.builtin.iptables:
+    chain: FORWARD
+    jump: LANISTA_DEFAULTS
+    state: present
+    action: insert
+    rule_num: 1
+    comment: "Default: Apply Lanista default routing rules"
+    numeric: true
+
+- name: Jump all traffic from FORWARD to LANISTA_TESTING
+  ansible.builtin.iptables:
+    chain: FORWARD
+    jump: LANISTA_TESTING
+    state: present
+    action: insert
+    rule_num: 2
+    comment: "Default: Apply Lanista testing mode routing rules"
+    numeric: true
+
+- name: Jump all traffic from FORWARD to LANISTA_USER_RULES
+  ansible.builtin.iptables:
+    chain: FORWARD
+    jump: LANISTA_USER_RULES
+    state: present
+    action: insert
+    rule_num: 3
+    comment: "Default: Apply Lanista user defined rules"
+    numeric: true
+
+# The very last step of firewall setup - run any user defined iptables commands
+# Trust that the user knows what they are doing and that they have set up their rules correctly!
+- name: Run any user defined iptables commands
+  ansible.builtin.shell: |
+    {{ item }}
+  loop: "{{ router.iptables_commands | default([], true) }}"
+
+- name: Reset the conntrack entries to prevent previously allowed traffic to continue
+  ansible.builtin.shell: conntrack -F
+  async: 5 # Because this resets the conntrack entries, ansible will hang unless we run it async
+  poll: 1
+
+- name: Save current state of the firewall to a file
+  community.general.iptables_state:
+    state: saved
+    path: /etc/iptables/rules.v4

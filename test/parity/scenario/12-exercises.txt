@@ -1,0 +1,35 @@
+admin GET /api/v2/exercises
+nobody GET /api/v2/exercises
+admin PUT /api/v2/exercises/Bad {"definition":"invalid"}
+admin PUT /api/v2/exercises/quiz {"definition":"objectives: []"}
+alice PUT /api/v2/exercises/quiz {}
+admin PUT /api/v2/exercises/quiz {"definition":"title: Counting\nobjectives:\n  - id: first\n    title: First flag\n    points: 100\n    answers: ['FLAG{one}']\n    hints:\n      - {text: Count to one, cost: 10}\n"}
+admin POST /api/v2/exercises/quiz/ranges {"rangeIDs":["NOWHERE"]}
+alice POST /api/v2/exercises/quiz/ranges {"rangeIDs":["AL"]}
+admin POST /api/v2/exercises/quiz/ranges {"rangeIDs":["AL"]}
+alice GET /api/v2/exercises
+alice GET /api/v2/exercises/quiz?rangeID=AL
+bob GET /api/v2/exercises/quiz?rangeID=BO
+admin GET /api/v2/exercises/missing
+alice POST /api/v2/exercises/quiz/hint?rangeID=AL {"objective":"first","hint":99}
+alice POST /api/v2/exercises/quiz/hint?rangeID=AL {"objective":"first","hint":0}
+alice POST /api/v2/exercises/quiz/hint?rangeID=AL {"objective":"first","hint":0}
+bob POST /api/v2/exercises/quiz/hint?rangeID=BO {"objective":"first","hint":0}
+# Hints are one-based. Revealing the same hint twice should cost only 10 points.
+alice POST /api/v2/exercises/quiz/hint?rangeID=AL {"objective":"first","hint":1}
+alice POST /api/v2/exercises/quiz/hint?rangeID=AL {"objective":"first","hint":1}
+bob POST /api/v2/exercises/quiz/submit?rangeID=BO {"objective":"first","answer":"FLAG{one}"}
+alice POST /api/v2/exercises/quiz/submit?rangeID=AL {"objective":"missing","answer":"wrong"}
+alice POST /api/v2/exercises/quiz/submit?rangeID=AL {"objective":"first","answer":"wrong"}
+alice POST /api/v2/exercises/quiz/submit?rangeID=AL {"objective":"first","answer":"FLAG{one}"}
+alice POST /api/v2/exercises/quiz/submit?rangeID=AL {"objective":"first","answer":"FLAG{one}"}
+alice GET /api/v2/exercises/quiz/scoreboard
+admin GET /api/v2/exercises/quiz/scoreboard
+nobody GET /api/v2/exercises/quiz/scoreboard
+admin GET /api/v2/exercises/missing/scoreboard
+alice GET /api/v2/exercises/quiz/ctfd
+admin GET /api/v2/exercises/quiz/ctfd
+admin GET /api/v2/exercises/missing/ctfd
+alice DELETE /api/v2/exercises/quiz
+admin DELETE /api/v2/exercises/quiz
+admin DELETE /api/v2/exercises/quiz

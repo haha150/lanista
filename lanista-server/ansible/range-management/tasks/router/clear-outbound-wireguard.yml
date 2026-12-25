@@ -1,0 +1,66 @@
+# Lanista: remove outbound WireGuard from the range router.
+#
+# lanista.yml runs this on every deploy before setup-outbound-wireguard.yml. When the range config still asks for
+# outbound WireGuard it does nothing (setup reconciles the existing state in place, so redeploys don't drop the
+# tunnel and report no change). Set lanista_wg_force_clear=true to remove everything regardless.
+# Safe to run on a router that never had the feature (no changes, no wireguard-tools needed).
+- name: Load Lanista WireGuard variables
+  ansible.builtin.include_tasks: lanista-wg-vars.yml
+
+- name: Remove outbound WireGuard
+  when: (lanista_wg_force_clear | default(false) | bool) or not (lanista_owg_wanted | bool)
+  block:
+    - name: Stop the outbound WireGuard tunnel
+      ansible.builtin.shell: |
+        set -uo pipefail
+        changed=0
+        unit="wg-quick@{{ lanista_owg_if }}.service"
+        if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+          if systemctl is-enabled --quiet "$unit" 2>/dev/null || systemctl is-active --quiet "$unit" 2>/dev/null; then
+            systemctl disable --now "$unit" && changed=1
+          fi
+        fi
+        if ip link show {{ lanista_owg_if }} >/dev/null 2>&1; then
+          ip link del {{ lanista_owg_if }} && changed=1
+        fi
+        echo "changed=$changed"
+      args:
+        executable: /bin/bash
+      register: lanista_owg_down
+      changed_when: "'changed=1' in lanista_owg_down.stdout"
+
+    - name: Remove the policy routing rule and the routing table
+      ansible.builtin.shell: |
+        set -uo pipefail
+        changed=0
+        while ip rule show | grep -E 'fwmark {{ lanista_owg_mark }} lookup ({{ lanista_owg_table }}|{{ lanista_owg_if }})' >/dev/null; do
+          ip rule del fwmark {{ lanista_owg_mark }} lookup {{ lanista_owg_table }} || break
+          changed=1
+        done
+        if [ -n "$(ip route show table {{ lanista_owg_table }} 2>/dev/null)" ]; then
+          ip route flush table {{ lanista_owg_table }}
+          changed=1
+        fi
+        echo "changed=$changed"
+      args:
+        executable: /bin/bash
+      register: lanista_owg_rules
+      changed_when: "'changed=1' in lanista_owg_rules.stdout"
+
+    - name: Remove the outbound WireGuard iptables chains
+      ansible.builtin.include_tasks: lanista-wg-iptables.yml
+      vars:
+        lanista_wg_chains_state: absent
+        lanista_wg_chains:
+          - {table: mangle, chain: LANISTA_OUTBOUND_WG, parent: PREROUTING}
+          - {table: mangle, chain: LANISTA_OUTBOUND_WG_MSS, parent: FORWARD}
+          - {table: nat, chain: LANISTA_OUTBOUND_WG, parent: POSTROUTING}
+          - {table: filter, chain: LANISTA_OUTBOUND_WG, parent: FORWARD}
+
+    - name: Remove the outbound WireGuard files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/etc/wireguard/{{ lanista_owg_if }}.conf"
+        - /etc/iproute2/rt_tables.d/lanista-outbound-wg.conf

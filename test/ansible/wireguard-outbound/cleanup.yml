@@ -1,0 +1,13 @@
+# L2: the feature's "off" path: outbound_wireguard_config removed from the range config, lanista.yml runs clear.
+- name: Disable outbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../_wglab/vars.yml
+  vars:
+    router: {}
+  tasks:
+    - name: Clear any outbound WireGuard related configurations
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-outbound-wireguard.yml"
+    - name: Clear again (must change nothing)
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-outbound-wireguard.yml"

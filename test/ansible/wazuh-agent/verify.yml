@@ -1,0 +1,53 @@
+- name: Verify the Wazuh agent
+  hosts: localhost
+  gather_facts: true
+  tasks:
+    - name: The pinned version is installed and points at the server
+      ansible.builtin.shell: |
+        set -euo pipefail
+        dpkg-query -W -f '${Version}' wazuh-agent | grep -qx '4.14.12-1'
+        test "$(grep -c '<address>10.2.20.10</address>' /var/ossec/etc/ossec.conf)" = 1
+        test "$(grep -c '<address>' /var/ossec/etc/ossec.conf)" = 1
+        /var/ossec/bin/wazuh-agentd -t
+      args:
+        executable: /bin/bash
+
+    - name: Another server replaces the address
+      ansible.builtin.include_role:
+        name: "{{ lanista_repo }}/source/ansible/roles/lanista_wazuh_agent"
+      vars:
+        lanista_wazuh_manager: siem.lab
+
+    - name: Only the new address is left
+      ansible.builtin.command: grep -c '<address>siem.lab</address>' /var/ossec/etc/ossec.conf
+
+    - name: Reject a missing server address
+      block:
+        - name: Apply the role without one
+          ansible.builtin.include_role:
+            name: "{{ lanista_repo }}/source/ansible/roles/lanista_wazuh_agent"
+          vars:
+            lanista_wazuh_manager: ""
+        - name: Not reached
+          ansible.builtin.set_fact:
+            wazuh_accepted_empty: true
+      rescue:
+        - name: Expected
+          ansible.builtin.debug:
+            msg: rejected
+      always:
+        - name: It must have failed
+          ansible.builtin.assert:
+            that: wazuh_accepted_empty is not defined
+
+    - name: The Sysmon configuration is well-formed XML
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import sys, xml.dom.minidom as m
+            d = m.parse(sys.argv[1])
+            names = [r.firstChild.nextSibling.tagName for r in d.getElementsByTagName("RuleGroup")]
+            assert len(names) == len(set(names)) == 13, names
+          - "{{ lanista_repo }}/source/ansible/roles/lanista_sysmon/templates/sysmon.xml.j2"

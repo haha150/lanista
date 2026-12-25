@@ -1,0 +1,5 @@
+---
+# Address of the Wazuh server (required)
+lanista_wazuh_manager: ""
+# Exact agent version. Must not be newer than the server.
+lanista_wazuh_agent_version: "4.14.12"

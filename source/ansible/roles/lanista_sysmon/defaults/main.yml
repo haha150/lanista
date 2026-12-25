@@ -1,0 +1,6 @@
+---
+# Sysmon is downloaded from Microsoft on the VM itself (Sysinternals licence).
+lanista_sysmon_url: https://download.sysinternals.com/files/Sysmon.zip
+lanista_sysmon_dir: C:\ProgramData\Lanista\Sysmon
+# Your own Sysmon configuration (path on the Lanista server) instead of the built-in one
+lanista_sysmon_config_file: ""

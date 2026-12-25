@@ -1,0 +1,47 @@
+# Lanista: shared names and derived values for the router WireGuard features
+# (setup/clear-outbound-wireguard.yml, setup/clear-inbound-wireguard.yml). Included by those files; changes nothing.
+#
+# Tunables (override with extra vars when needed):
+#   lanista_wg_systemd    manage the tunnels with wg-quick@<if>.service (default true). The L2 container tests set
+#                         false, then the tasks call wg-quick directly.
+#   lanista_owg_*         outbound tunnel interface, routing table, fwmark and ip-rule priority
+#   lanista_iwg_*         inbound server interface and key directory
+#   lanista_inbound_wg_endpoint  Endpoint written into generated client configs
+#                         (default <proxmox_public_ip>:<51000 + range number>, the host port forward to router:51820)
+- name: Set Lanista WireGuard facts
+  ansible.builtin.set_fact:
+    lanista_wg_systemd: "{{ lanista_wg_systemd | default(true) | bool }}"
+    lanista_range_cidr: "10.{{ range_second_octet }}.0.0/16"
+    lanista_owg_if: "{{ lanista_owg_if | default('outbound_wg') }}"
+    lanista_owg_table: "{{ lanista_owg_table | default(51) }}"
+    lanista_owg_mark: "{{ lanista_owg_mark | default('0x1') }}"
+    lanista_owg_priority: "{{ lanista_owg_priority | default(1000) }}"
+    lanista_owg_wanted: "{{ (router.outbound_wireguard_config | default('', true) | length) > 0 }}"
+    lanista_owg_vlans: "{{ router.outbound_wireguard_vlans | default([], true) }}"
+    lanista_iwg_if: "{{ lanista_iwg_if | default('inbound_wg') }}"
+    lanista_iwg_dir: "{{ lanista_iwg_dir | default('/etc/wireguard/lanista-inbound') }}"
+    lanista_iwg_wanted: "{{ router.inbound_wireguard.enabled | default(false) | bool }}"
+    lanista_iwg_cidr: "{{ router.inbound_wireguard.server_cidr | default('10.254.254.0/24', true) }}"
+    lanista_iwg_port: "{{ router.inbound_wireguard.port | default(51820, true) }}"
+    lanista_iwg_vlans: "{{ router.inbound_wireguard.allowed_vlans | default([], true) }}"
+    lanista_iwg_clients: "{{ router.inbound_wireguard.clients | default(1, true) | int }}"
+    lanista_iwg_host_dir: "{{ lanista_install_path }}/ranges/{{ range_id }}/inbound-wireguard"
+    # Destinations that never go through the outbound tunnel: the range itself, the Lanista host network,
+    # the Lanista user WireGuard network and (when enabled) the inbound WireGuard and Tailscale clients.
+    # Linked ranges are exempted by LANISTA_LINKS_MANGLE (tasks/lanista/links-apply.yml).
+    lanista_owg_exclude: >-
+      {{ ['10.' ~ range_second_octet ~ '.0.0/16', '192.0.2.0/24', wg_server_allowed_ips | default('198.51.100.0/24')]
+         + ([router.inbound_wireguard.server_cidr | default('10.254.254.0/24', true)]
+            if (router.inbound_wireguard.enabled | default(false) | bool) else [])
+         + (['100.64.0.0/10'] if (router.tailscale.enabled | default(false) | bool) else []) }}
+
+- name: Compute the outbound WireGuard mangle rules
+  ansible.builtin.set_fact:
+    # RETURN for every (VLAN, excluded destination), then MARK the rest of each VLAN's traffic
+    lanista_owg_mangle_rules: >-
+      {{ (lanista_owg_src | product(lanista_owg_exclude) | map('join', ' -d ') | map('regex_replace', '$', ' -j RETURN') | list)
+         + (lanista_owg_src | map('regex_replace', '$', ' -j MARK --set-mark ' ~ lanista_owg_mark) | list) }}
+  vars:
+    lanista_owg_src: >-
+      {{ lanista_owg_vlans | map('string') | map('regex_replace', '^', '-s 10.' ~ range_second_octet ~ '.')
+         | map('regex_replace', '$', '.0/24') | list }}

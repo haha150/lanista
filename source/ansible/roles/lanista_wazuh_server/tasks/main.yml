@@ -1,0 +1,72 @@
+---
+# Installs Wazuh with its official all-in-one installer, once, and tells all agents to forward Sysmon.
+- name: Check the machine size
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['memtotal_mb'] >= 3700
+      - ansible_facts['processor_vcpus'] >= 2
+    fail_msg: Wazuh needs at least 4 GB RAM and 2 CPUs (8 GB and 4 CPUs recommended)
+    quiet: true
+
+- name: Install what the installer needs
+  ansible.builtin.package:
+    name: [ca-certificates, curl, tar]
+    state: present
+  become: true
+
+- name: Download the Wazuh installer
+  ansible.builtin.get_url:
+    url: "https://packages.wazuh.com/{{ lanista_wazuh_release }}/wazuh-install.sh"
+    dest: /root/wazuh-install.sh
+    mode: "0700"
+  become: true
+
+# -i: Debian is not on the installer's list of recommended systems. -o replaces a half-finished install.
+- name: Install Wazuh (takes 10 minutes or more)
+  ansible.builtin.shell:
+    cmd: bash /root/wazuh-install.sh -a -i -o > /root/wazuh-install.out 2>&1 && touch /root/.lanista-wazuh-installed
+    chdir: /root
+    creates: /root/.lanista-wazuh-installed
+  become: true
+  async: 3600
+  poll: 20
+
+- name: Save the generated passwords
+  ansible.builtin.shell:
+    cmd: "umask 077; tar -xOf /root/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt > {{ lanista_wazuh_passwords_file | quote }}"
+    creates: "{{ lanista_wazuh_passwords_file }}"
+  become: true
+
+- name: Collect Sysmon and PowerShell events from Windows agents
+  ansible.builtin.copy:
+    dest: /var/ossec/etc/shared/default/agent.conf
+    owner: root
+    group: wazuh
+    mode: "0660"
+    content: |
+      <!-- Managed by Lanista (lanista_wazuh_server) -->
+      <agent_config os="Windows">
+        <localfile>
+          <location>Microsoft-Windows-Sysmon/Operational</location>
+          <log_format>eventchannel</log_format>
+        </localfile>
+        <localfile>
+          <location>Microsoft-Windows-PowerShell/Operational</location>
+          <log_format>eventchannel</log_format>
+        </localfile>
+      </agent_config>
+  become: true
+
+- name: Run the Wazuh services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [wazuh-indexer, wazuh-manager, wazuh-dashboard]
+  become: true
+
+- name: Wait until agents can register and report
+  ansible.builtin.wait_for:
+    port: "{{ item }}"
+    timeout: 300
+  loop: [1514, 1515]

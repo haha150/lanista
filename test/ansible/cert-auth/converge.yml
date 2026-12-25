@@ -1,0 +1,104 @@
+---
+# L2: SSH-key bootstrap for Linux (tasks/bootstrap/bootstrap-ssh-key.yml) against real sshd
+# instances on 127.0.0.1. The symlinks group_vars and host_vars load the real Linux connection vars
+# (group_vars/debian.yml), so the test also covers the key-only connection contract.
+- name: Prepare sshd "VMs", template accounts and the range key
+  hosts: localhost
+  gather_facts: false
+  vars_files: [scenarios.yml]
+  tasks:
+    - name: Install sshd, the SSH client and sshpass
+      ansible.builtin.shell: |
+        if command -v sshd >/dev/null && command -v sshpass >/dev/null && command -v ssh >/dev/null; then exit 0; fi
+        apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+          openssh-server openssh-client sshpass >/dev/null
+        echo installed
+      register: cert_auth_pkgs
+      changed_when: "'installed' in cert_auth_pkgs.stdout"
+
+    - name: Create template accounts, provisioning accounts and the range key (once)
+      ansible.builtin.shell: |
+        set -eu
+        mkdir -p /run/sshd {{ cert_auth_test_creds }}/ssh
+        chmod 700 {{ cert_auth_test_root }} {{ cert_auth_test_creds }} {{ cert_auth_test_creds }}/ssh
+        ssh-keygen -A >/dev/null
+        ssh-keygen -q -t ed25519 -N '' -C lanista -f {{ cert_auth_test_creds }}/ssh/lanista_ed25519
+        # containers have no login uid; keep PAM sessions working
+        sed -i 's/^session\s*required\s*pam_loginuid.so/session optional pam_loginuid.so/' /etc/pam.d/sshd
+        {% for s in cert_auth_scenarios %}
+        useradd -m -s /bin/bash -G sudo {{ s.template_user }}
+        echo '{{ s.template_user }}:{{ s.template_password }}' | chpasswd
+        {% if s.setup == 'existing' %}
+        useradd -m -s /bin/bash {{ s.prov_user }}
+        {% elif s.setup == 'disabled' %}
+        useradd -m -s /usr/sbin/nologin {{ s.prov_user }}
+        usermod -e 1 {{ s.prov_user }}
+        {% endif %}
+        sed -e '/^#\?Port /d' -e '/^#\?PidFile /d' /etc/ssh/sshd_config > /etc/ssh/sshd_config_{{ s.name }}
+        printf 'Port {{ s.port }}\nListenAddress 127.0.0.1\nPidFile /run/sshd_{{ s.name }}.pid\n' >> /etc/ssh/sshd_config_{{ s.name }}
+        {% endfor %}
+        touch {{ cert_auth_test_root }}/prepared
+      args:
+        creates: "{{ cert_auth_test_root }}/prepared"
+
+    - name: Start one sshd per scenario
+      ansible.builtin.shell: |
+        if [ -s /run/sshd_{{ item.name }}.pid ] && kill -0 "$(cat /run/sshd_{{ item.name }}.pid)" 2>/dev/null; then exit 0; fi
+        /usr/sbin/sshd -f /etc/ssh/sshd_config_{{ item.name }}
+        echo started
+      loop: "{{ cert_auth_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: cert_auth_sshd
+      changed_when: "'started' in cert_auth_sshd.stdout"
+
+    - name: Add the scenario VMs to the inventory
+      ansible.builtin.add_host:
+        name: "vm-{{ item.name }}"
+        groups: ["debian", "cert_auth_{{ item.expect }}"]
+        ansible_host: 127.0.0.1
+        ansible_port: "{{ item.port }}"
+        lanista_template_user: "{{ item.template_user }}"
+        lanista_template_password: "{{ item.template_password }}"
+        lanista_machine_credentials_dir: "{{ cert_auth_test_creds }}"
+        lanista_ssh_private_key_path: "{{ cert_auth_test_creds }}/ssh/lanista_ed25519"
+        lanista_ssh_public_key_path: "{{ cert_auth_test_creds }}/ssh/lanista_ed25519.pub"
+        lanista_ca_sshd_config: "/etc/ssh/sshd_config_{{ item.name }}"
+        lanista_ca_sudoers_file: "/etc/sudoers.d/99-ssh-provisioning-{{ item.name }}"
+        defaults:
+          use_cert_auth: true
+          cert_auth_linux_user: "{{ item.prov_user }}"
+          cert_auth_create_accounts: "{{ item.create }}"
+      loop: "{{ cert_auth_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: false
+
+- name: Bootstrap the range key (scenarios that must succeed)
+  hosts: cert_auth_ok
+  gather_facts: false
+  serial: 1 # one /etc/passwd for every "VM"
+  tasks:
+    - name: Bootstrap SSH key
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/bootstrap/bootstrap-ssh-key.yml"
+
+- name: Bootstrap the range key (scenarios that must fail closed)
+  hosts: cert_auth_fail
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Bootstrap must fail before changing anything
+      block:
+        - name: Bootstrap SSH key
+          ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/bootstrap/bootstrap-ssh-key.yml"
+        - name: Bootstrap should not have succeeded
+          ansible.builtin.fail:
+            msg: UNEXPECTED-SUCCESS
+      rescue:
+        - name: The failure is the clear account error
+          ansible.builtin.assert:
+            that:
+              - "'UNEXPECTED-SUCCESS' not in ansible_failed_result.msg"
+              - "'cert_auth_create_accounts: true' in ansible_failed_result.msg"
+              - "'Nothing was changed' in ansible_failed_result.msg"
+            fail_msg: "{{ ansible_failed_result.msg }}"

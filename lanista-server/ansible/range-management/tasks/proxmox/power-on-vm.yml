@@ -1,0 +1,15 @@
+- name: Power on the VM
+  community.proxmox.proxmox_kvm:
+    api_user: "{{ api_user }}"
+    api_token_id: "{{ proxmox_token_id }}"
+    api_token_secret: "{{ proxmox_token_secret }}"
+    api_host: "{{ api_host }}"
+    validate_certs: false
+    name: "{{ vm_name | default((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first)) }}"
+    state: started
+    timeout: 300
+  # Proxmox finds a VM by name only after its statistics are updated, up to 20 seconds on a busy server
+  register: power_on_vm
+  until: power_on_vm is successful
+  retries: 12
+  delay: 5

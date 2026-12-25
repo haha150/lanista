@@ -1,0 +1,5 @@
+roles:
+  - name: parity.role
+    version: 2.1.0
+collections:
+  - name: community.docker

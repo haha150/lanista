@@ -1,0 +1,33 @@
+---
+# Tear the scenario "VMs" down: sshd instances, accounts, managed files and controller state.
+- name: Remove the SSH-key test fixtures
+  hosts: localhost
+  gather_facts: false
+  vars_files: [scenarios.yml]
+  tasks:
+    - name: Stop the scenario sshd instances
+      ansible.builtin.shell: |
+        if [ -s /run/sshd_{{ item.name }}.pid ]; then kill "$(cat /run/sshd_{{ item.name }}.pid)" || true; fi
+        rm -f /run/sshd_{{ item.name }}.pid /etc/ssh/sshd_config_{{ item.name }} /etc/sudoers.d/99-ssh-provisioning-{{ item.name }}
+      loop: "{{ cert_auth_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: true
+
+    - name: Remove the test accounts
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+        force: true
+      loop: "{{ (cert_auth_scenarios | map(attribute='template_user') | list)
+                + (cert_auth_scenarios | map(attribute='prov_user') | reject('in', ['', 'root']) | list) }}"
+
+    - name: Remove root's key, provisioning state and controller material
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /root/.ssh/authorized_keys
+        - /etc/ssh/provisioning
+        - "{{ cert_auth_test_root }}"

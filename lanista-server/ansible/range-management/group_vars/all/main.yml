@@ -1,0 +1,10 @@
+# The network that connects range routers and the ADMIN VMs to the host (192.0.2.0/24): a VNet in cluster
+# mode (SDN), otherwise a bridge.
+nat_bridge_name: "{{ 'lannat' if lanista_cluster_mode else lanista_nat_interface }}"
+
+# Windows has this many seconds to start an async task. The default of 5 is too short right after the first boot on a busy server.
+ansible_win_async_startup_timeout: 60
+
+# The API runs every playbook with "--connection local". Without this, tasks for a VM whose system is unknown, for example
+# because it is off, would run on the server. The groups of the systems and host_vars/localhost.yml override it.
+ansible_connection: ssh

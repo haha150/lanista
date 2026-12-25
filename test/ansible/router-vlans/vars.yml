@@ -1,0 +1,11 @@
+range_id: VL
+range_second_octet: 2
+vmbr_number: 1002
+range_bridge_name: vmbr1002
+wg_server_allowed_ips: 198.51.100.0/24
+router: {vm_name: localhost}
+api_user: user@pam
+api_host: 127.0.0.1
+proxmox_token_id: t
+add_vlan: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/router/add-vlan-to-router.yml"
+fake_path: "/tmp/fake:{{ lookup('env', 'PATH') }}"

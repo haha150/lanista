@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E tailscale: the router joins a tailnet and advertises VLAN 10 only (VLAN 20 must stay unreachable).
+# test/e2e replaces __TAILSCALE_AUTHKEY__ / __TAILSCALE_LOGIN_SERVER__ before `range config set`.
+lanista:
+  - vm_name: "{{ range_id }}-e2e-ts-a"
+    hostname: "{{ range_id }}-e2e-ts-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+  - vm_name: "{{ range_id }}-e2e-ts-b"
+    hostname: "{{ range_id }}-e2e-ts-b"
+    template: debian-12-x64-server-template
+    vlan: 20
+    ip_last_octet: 20
+    ram_gb: 1
+    cpus: 1
+    linux: true
+
+router:
+  tailscale:
+    enabled: true
+    auth_key: "__TAILSCALE_AUTHKEY__"
+    login_server: "https://__TAILSCALE_LOGIN_SERVER__"
+    hostname: "{{ range_id }}-e2e-router"
+    advertise_vlans: [10]
+    accept_routes: false
+    exit_node: false

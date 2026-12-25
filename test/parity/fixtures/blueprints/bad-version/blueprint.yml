@@ -1,0 +1,7 @@
+manifest_version: 1
+id: bad-version
+name: Bad version
+description: The blueprint Bad version
+version: one
+tags: [linux, parity]
+config: range-config.yml

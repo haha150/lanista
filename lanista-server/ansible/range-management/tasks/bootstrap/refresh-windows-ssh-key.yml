@@ -1,0 +1,45 @@
+---
+# lanista (PLAN.md Phase 6, F7): re-establish and verify key-only SSH after a domain-controller promotion.
+# Included by tasks/windows/configure-dc.yml and configure-additional-dc.yml after the promotion reboot.
+# Promotion turns local accounts into domain accounts (primary DC) or replaces them with the domain's
+# (additional DC, prepared by prepare-domain-windows-ssh-key.yml), so the account and its
+# BUILTIN\Administrators membership are checked again. Nothing is created here.
+- name: Record Windows SSH-key provisioning settings
+  ansible.builtin.set_fact:
+    lanista_cw_user: "{{ ansible_user }}"
+    lanista_cw_public_key: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | trim }}"
+    lanista_cw_key_hash: "{{ lookup('ansible.builtin.file', lanista_ssh_public_key_path) | hash('sha256') }}"
+    lanista_cw_target_host: "{{ ansible_host | default(inventory_hostname) }}"
+
+- name: Wait for SSH after the promotion reboot
+  ansible.builtin.wait_for:
+    host: "{{ lanista_cw_target_host }}"
+    port: 22
+    delay: 5
+    timeout: 900
+  delegate_to: localhost
+  become: false
+
+- name: Drop connections to the pre-promotion identity
+  ansible.builtin.meta: reset_connection
+
+- name: Wait for a usable SSH session
+  ansible.builtin.wait_for_connection:
+    timeout: 900
+
+- name: Check the provisioning account in the domain
+  ansible.builtin.include_tasks: windows-ssh-account.yml
+  vars:
+    lanista_cw_account: "{{ lanista_cw_user }}"
+    lanista_cw_allow_create: false
+    lanista_cw_local_scope: "{{ inventory_hostname }}"
+    lanista_cw_domain_scope: ""
+
+- name: Re-apply the key file ACL and sshd configuration
+  ansible.builtin.include_tasks: windows-sshd.yml
+  vars:
+    lanista_cw_disable_passwords: true
+    lanista_cw_over_ssh: true
+
+- name: Verify the range key
+  ansible.builtin.include_tasks: verify-windows-ssh-key-login.yml

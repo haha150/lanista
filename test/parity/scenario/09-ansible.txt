@@ -1,0 +1,51 @@
+# A private role, its defaults, and visibility after a scope change.
+admin GET /api/v2/ansible
+nobody GET /api/v2/ansible
+admin PUT /api/v2/ansible/role/fromtar
+  file file = targz:roles/parity_tar as parity_tar.tar.gz
+  form global = false
+admin POST /api/v2/ansible/role/vars {"roles":["parity_tar","missing"]}
+alice POST /api/v2/ansible/role/vars {"roles":["parity_tar"]}
+admin POST /api/v2/ansible/role/vars {"roles":[]}
+nobody POST /api/v2/ansible/role/vars {"roles":["parity_tar"]}
+alice PATCH /api/v2/ansible/role/scope {"roles":["parity_tar"],"global":true}
+admin PATCH /api/v2/ansible/role/scope {"roles":["parity_tar"],"global":true}
+alice GET /api/v2/ansible
+alice POST /api/v2/ansible/role/vars {"roles":["parity_tar"]}
+admin PATCH /api/v2/ansible/role/scope {"roles":["missing"],"global":false}
+admin PATCH /api/v2/ansible/role/scope {}
+nobody PATCH /api/v2/ansible/role/scope {}
+admin PATCH /api/v2/ansible/role/scope {"roles":["parity_tar"],"global":false}
+alice PUT /api/v2/ansible/role/fromtar
+  file file = targz:roles/not_a_role as bad.tar.gz
+alice PUT /api/v2/ansible/role/fromtar
+  file file = targz:roles/parity_tar as parity_tar.tar.gz
+  form global = true
+alice PUT /api/v2/ansible/role/fromtar
+  file file = outside:roles/parity_tar as outside.tar.gz
+  form force = true
+alice PUT /api/v2/ansible/role/fromtar
+  file file = link:roles/parity_tar as link.tar.gz
+  form force = true
+nobody PUT /api/v2/ansible/role/fromtar
+  file file = targz:roles/parity_tar as parity_tar.tar.gz
+
+# The container's ansible-galaxy stand-in handles installs and removals.
+alice POST /api/v2/ansible/role {"role":"parity.role","action":"install","version":"2.1.0"}
+alice POST /api/v2/ansible/role {"role":"parity.demo","action":"install","version":"1.0.0"}
+alice POST /api/v2/ansible/collection {"collection":"parity.tools","action":"install"}
+alice GET /api/v2/ansible
+alice POST /api/v2/ansible/role {"role":"parity.demo","action":"remove"}
+alice POST /api/v2/ansible/collection {"collection":"parity.tools","action":"remove"}
+alice POST /api/v2/ansible/role {"role":"parity.missing","action":"remove"}
+alice POST /api/v2/ansible/collection {"collection":"parity.missing","action":"remove"}
+alice POST /api/v2/ansible/role {"action":"invalid"}
+alice POST /api/v2/ansible/collection {"action":"invalid"}
+nobody POST /api/v2/ansible/role {}
+nobody POST /api/v2/ansible/collection {}
+admin GET /api/v2/ansible/subscription-roles
+alice GET /api/v2/ansible/subscription-roles
+nobody GET /api/v2/ansible/subscription-roles
+admin POST /api/v2/ansible/subscription-roles {}
+alice POST /api/v2/ansible/subscription-roles {}
+nobody POST /api/v2/ansible/subscription-roles {}

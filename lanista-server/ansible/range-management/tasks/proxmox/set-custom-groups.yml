@@ -1,0 +1,28 @@
+- name: Update the VM description by name
+  block:
+    - name: Update the VM description by name (take 1)
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ vm_target_nodes[vm_name] | default(range_default_target_node) | default(node_name) }}"
+        name: "{{ vm_name }}"
+        description: '{ "groups": [{{ vm_groups }}] }'
+        update: true
+  rescue:
+    - name: Pause a little more to allow the vmid to become populated
+      ansible.builtin.pause:
+        seconds: 5
+    - name: Update the VM description by name (take 2)
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ vm_target_nodes[vm_name] | default(range_default_target_node) | default(node_name) }}"
+        name: "{{ vm_name }}"
+        description: '{ "groups": [{{ vm_groups }}] }'
+        update: true

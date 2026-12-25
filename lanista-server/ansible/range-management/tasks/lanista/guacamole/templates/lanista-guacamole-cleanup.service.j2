@@ -1,0 +1,10 @@
+# Written by Lanista. fuser leaves out files that are still open.
+[Unit]
+Description=Remove old Guacamole recordings and transferred files
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /var/lib/guacamole/recordings -mindepth 1 -type f -mmin +{{ guacamole_recording_days | int * 1440 }} ! -exec fuser -s {} \; -delete
+ExecStart=/usr/bin/find /var/lib/guacamole/recordings -mindepth 1 -type d -empty -mmin +1440 -delete
+ExecStart=/usr/bin/find /var/lib/guacamole/drive -mindepth 1 -type f -mmin +43200 ! -exec fuser -s {} \; -delete
+ExecStart=/usr/bin/find /var/lib/guacamole/drive -mindepth 1 -type d -empty -mmin +43200 -delete

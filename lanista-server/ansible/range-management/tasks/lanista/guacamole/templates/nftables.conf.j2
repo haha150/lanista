@@ -1,0 +1,13 @@
+#!/usr/sbin/nft -f
+# Written by Lanista: only the Lanista server reaches this VM, on SSH and Guacamole.
+flush ruleset
+
+table inet lanista {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif lo accept
+    ct state established,related accept
+    ip saddr 192.0.2.254 tcp dport { 22, 8080 } accept
+    ip saddr 192.0.2.254 icmp type echo-request accept
+  }
+}

@@ -1,0 +1,9 @@
+# Here the Rust version differs on purpose, and what follows would differ too. So these steps come last.
+
+# Go starts a deployment when the body is not JSON.
+alice POST /api/v2/range/deploy?rangeID=AL not JSON
+wait
+
+# Go also has the address of PocketBase for a new password. The web UI uses /user/credentials (see 02).
+alice+token PATCH /api/collections/users/records/${id.alice} {"oldPassword": "alice-password-2", "password": "alice-password-3", "passwordConfirm": "alice-password-3"}
+alice+token GET /api/v2/user

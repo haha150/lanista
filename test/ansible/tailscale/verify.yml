@@ -1,0 +1,207 @@
+- name: Verify - Tailscale on the router
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  tasks:
+    - name: Read state
+      ansible.builtin.shell: |
+        set -e
+        echo "== version"; tailscale version | head -1
+        echo "== repo"; cat /etc/apt/sources.list.d/tailscale.list
+        echo "== forward"; sysctl -n net.ipv4.ip_forward; cat /etc/sysctl.d/99-lanista-tailscale.conf
+        echo "== args"; cat /etc/lanista/tailscale-up.args
+        echo "== filter"; iptables -S
+        echo "== nat"; iptables -t nat -S
+        echo "== saved"; cat /etc/iptables/rules.v4
+        echo "== secrets"; ls /etc/lanista; grep -rl NOT-A-REAL-KEY /etc /var/lib 2>/dev/null || echo "no key on disk"
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+
+    - name: Split the output into sections
+      ansible.builtin.set_fact:
+        sec: "{{ dict(st.stdout.split('== ')[1:] | map('split', '\n', 1) | map('list')) }}"
+
+    - name: Show the state
+      ansible.builtin.debug:
+        var: st.stdout_lines
+
+    - name: Package, repository, forwarding
+      ansible.builtin.assert:
+        that:
+          - sec.version | regex_search('^[0-9]+\.[0-9]+\.[0-9]+')
+          - "'https://pkgs.tailscale.com/stable/debian trixie main' in sec.repo"
+          - sec.forward.startswith('1')
+
+    - name: tailscale up arguments (only VLANs 10 and 20; deterministic order; no secret)
+      ansible.builtin.assert:
+        that:
+          - sec.args.strip().split('\n') == expected
+      vars:
+        expected:
+          - --hostname=ts-router
+          - --advertise-routes=10.7.10.0/24,10.7.20.0/24
+          - --accept-routes=true
+          - --advertise-exit-node=true
+          - --exit-node=
+          - --accept-dns=false
+          - --netfilter-mode=off
+          - --login-server=https://headscale.example.test
+          - --advertise-tags=tag:range,tag:lab
+
+    - name: Jumps come first in FORWARD / INPUT / POSTROUTING
+      ansible.builtin.assert:
+        that:
+          - (sec.filter.split('\n') | select('match', '^-A FORWARD') | first) is search('-j LANISTA_TAILSCALE$')
+          - (sec.filter.split('\n') | select('match', '^-A INPUT') | first) is search('-j LANISTA_TAILSCALE_IN$')
+          - (sec.nat.split('\n') | select('match', '^-A POSTROUTING') | first) is search('-j LANISTA_TAILSCALE_NAT$')
+
+    - name: Forwarding rules (order matters)
+      ansible.builtin.assert:
+        that:
+          - rules | length == 12
+          - rules[0] is search('-d 10.7.10.0/24 -i tailscale0 .*-j ACCEPT')
+          - rules[1] is search('-d 10.7.20.0/24 -i tailscale0 .*-j ACCEPT')
+          - rules[2] is search('-o tailscale0 .*RELATED,ESTABLISHED.*-j ACCEPT')
+          - rules[3] is search('-o tailscale0 .*-j REJECT')
+          - rules[4] is search('-i tailscale0 -o eth0 .*RELATED,ESTABLISHED.*-j ACCEPT')
+          - rules[5] is search('-d 192.0.2.0/24 -i tailscale0 .*-j REJECT')
+          - rules[6] is search('-d 198.51.100.0/24 -i tailscale0 .*-j REJECT')
+          - rules[7] is search('-d 192.168.50.10/32 -i tailscale0 .*-j REJECT')
+          - rules[8] is search('-d 203.0.113.10/32 -i tailscale0 .*-j REJECT')
+          - rules[9] is search('-d 192.168.99.0/24 -i tailscale0 .*-j REJECT')
+          - rules[10] is search('-s 100.64.0.0/10 -i tailscale0 -o eth0 .*-j ACCEPT')
+          - rules[11] is search('^-A LANISTA_TAILSCALE -i tailscale0 .*-j REJECT')
+          - sec.filter is not search('10.7.30.0/24')
+      vars:
+        rules: "{{ sec.filter.split('\n') | select('match', '^-A LANISTA_TAILSCALE ') | list }}"
+
+    - name: Router input and NAT rules
+      ansible.builtin.assert:
+        that:
+          - inrules | length == 5
+          - inrules[-1] is search('-i tailscale0 .*-j REJECT')
+          - inrules | select('search', '--dport 22') | list | length == 0
+          - sec.nat is search('-A LANISTA_TAILSCALE_NAT -s 100.64.0.0/10 -o eth0 .*-j MASQUERADE')
+      vars:
+        inrules: "{{ sec.filter.split('\n') | select('match', '^-A LANISTA_TAILSCALE_IN ') | list }}"
+
+    - name: Rules are persisted and the auth key is not on disk
+      ansible.builtin.assert:
+        that:
+          - "'-A FORWARD -m comment --comment \"Lanista: Tailscale rules\" -j LANISTA_TAILSCALE' in sec.saved"
+          - "'-A LANISTA_TAILSCALE_NAT' in sec.saved"
+          - "'no key on disk' in sec.secrets"
+          - "'tailscale-authkey' not in sec.secrets"
+
+- name: Verify - changing the config converges (exit node off, default VLANs) and the 2nd run is a no-op
+  hosts: localhost
+  gather_facts: true
+  vars_files: [vars.yml]
+  tasks:
+    - name: Re-apply with a smaller config
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-setup.yml"
+      vars:
+        router:
+          tailscale: {enabled: true, auth_key: tskey-auth-NOT-A-REAL-KEY}
+
+    - name: Read the rules
+      ansible.builtin.shell: iptables -S LANISTA_TAILSCALE; iptables -t nat -S LANISTA_TAILSCALE_NAT; cat /etc/lanista/tailscale-up.args
+      register: st
+      changed_when: false
+
+    - name: Exit node rules are gone, all range VLANs are advertised
+      ansible.builtin.assert:
+        that:
+          - st.stdout is not search('100.64.0.0/10')
+          - st.stdout is search('-d 10.7.30.0/24')
+          - "'--advertise-routes=10.7.10.0/24,10.7.20.0/24,10.7.30.0/24' in st.stdout_lines"
+          - "'--advertise-exit-node=false' in st.stdout_lines"
+          - "'--hostname=ts-router' in st.stdout_lines"
+          - st.stdout is not search('login-server|advertise-tags')
+
+    - name: Join a tailnet run by Lanista, with shared services
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-setup.yml"
+      vars:
+        router:
+          tailscale: {enabled: true, tailnet: team}
+        lanista_tailnet:
+          name: team
+          login_server: http://172.31.255.254:8480
+          auth_key_file: /nonexistent
+          services:
+            - {name: files, protocol: tcp, ports: "445,8000:8100", allowInTesting: false}
+            - {name: dns, protocol: udp, ports: "53", allowInTesting: true}
+
+    - name: Read the service rules
+      ansible.builtin.shell: iptables -S LANISTA_TAILSCALE; iptables -t nat -S LANISTA_TAILSCALE_NAT; cat /etc/lanista/tailscale-up.args
+      register: svc
+      changed_when: false
+
+    - name: Services are open on their ports only, before the rule that blocks everything else
+      ansible.builtin.assert:
+        that:
+          - svc.stdout is search('-s 10.7.0.0/16 -d 100.64.0.0/10 -o tailscale0 -p tcp -m multiport --dports 445,8000:8100 -j RETURN')
+          - svc.stdout is search('-s 10.7.0.0/16 -d 100.64.0.0/10 -o tailscale0 -p udp -m multiport --dports 53 -j ACCEPT')
+          - svc.stdout.index('--dports 53 -j ACCEPT') < svc.stdout.index('may not open connections into the tailnet')
+          - svc.stdout is search('-s 10.7.0.0/16 -o tailscale0 .*-j MASQUERADE')
+          - "'--login-server=http://172.31.255.254:8480' in svc.stdout_lines"
+
+    - name: Restore the suite config (so cleanup starts from the converge state)
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-setup.yml"
+
+- name: Verify - setting the firewall rules again (what sharing a range does) keeps the router reachable and closed
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    firewall_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/firewall/set-firewall-rules.yml"
+    access_grants_array: []
+    lanista_testing_enabled: false
+  tasks:
+    - name: Give the router its address
+      ansible.builtin.shell: ip link add wan0 type dummy && ip addr add 192.0.2.107/24 dev wan0 && ip link set wan0 up
+
+    - name: Set the rules a first time
+      ansible.builtin.include_tasks: "{{ firewall_tasks }}"
+
+    - name: Read the rules for the router itself
+      ansible.builtin.command: iptables -S INPUT
+      register: before
+
+    - name: A mistake in a firewall rule of the user
+      block:
+        - name: Set the rules, with ports but no protocol
+          ansible.builtin.include_tasks: "{{ firewall_tasks }}"
+          vars:
+            network: {rules: [{name: wrong, vlan_src: 10, vlan_dst: 20, ports: 80, action: ACCEPT}]}
+        - name: Not reached
+          ansible.builtin.fail:
+      rescue:
+        - name: Read the rules for the router itself
+          ansible.builtin.command: iptables -S INPUT
+          register: stopped
+
+    - name: Lanista can still reach the router to repair it
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == 'Check that ports are only set with supported protocols'
+          - stopped.stdout == before.stdout
+
+    - name: Set the rules
+      ansible.builtin.include_tasks: "{{ firewall_tasks }}"
+
+    - name: Read the rules
+      ansible.builtin.shell: iptables -S INPUT; iptables -S LANISTA_DEFAULTS
+      register: again
+
+    - name: The tailnet stays limited, and Lanista is let in before the rest is refused
+      ansible.builtin.assert:
+        that:
+          - input[0] is search('-j LANISTA_TAILSCALE_IN$')
+          - input[1] is search('-j LANISTA_DEFAULTS$')
+          - input | length == 4
+          - again.stdout.index('-s 192.0.2.254/32 -i wan0') < again.stdout.index('Deny traffic in on external interface')
+      vars:
+        input: "{{ again.stdout_lines | select('match', '^-A INPUT') | list }}"

@@ -1,0 +1,68 @@
+## 🏟️ Lanista
+
+Lanista is a system for building cyber ranges: isolated lab networks of VMs (Active Directory domains,
+Kali boxes, detection labs and more) for testing, training and development. It runs on
+[Proxmox](https://www.proxmox.com/en/) and automates templates, networks, VMs and their configuration.
+
+Everything is open source: no license keys and no paid features.
+
+> **Status: early.** Linux and Windows templates and ranges, Active Directory domains among them, have been built and
+> tested on a real Proxmox server. **macOS has not been run.** See [`PLAN.md`](PLAN.md#8-status-tracker) for the state of each feature.
+
+## Install
+
+On a clean Debian 12 or 13 server, or an existing Proxmox 8 or 9 host, as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
+```
+
+It installs the `lanista` client and asks before installing the server. On your own computer, use it for just the
+client. On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/haha150/lanista/main/install.ps1 | iex
+```
+
+Then follow **[Start here](docs/docs/quick-start/start-here.md)**: log in, connect your computer, build a template and deploy
+your first range. To update later, see [Updating](docs/docs/infrastructure-operations/updating.md).
+
+## Highlights
+
+- **Windows templates that do not expire**, downloaded from Microsoft: Windows 10/11 Pro and Enterprise, Server 2019 to 2025 Standard and
+  Datacenter ([templates/](templates/README.md)), with `templates build --var` and `templates iso upload`.
+- **[Tailnets](docs/docs/infrastructure-operations/tailnets.md):** private networks that connect your laptop, ranges and
+  shared services with the normal Tailscale app. Lanista runs the servers itself, so no account is needed. Joining an
+  existing [Tailscale](docs/docs/infrastructure-operations/tailscale.md) network works too.
+- **[Range links](docs/docs/infrastructure-operations/range-links.md):** allow exactly the traffic you list
+  between two ranges.
+- **`range plan`:** see what a deploy would change before running it.
+- **[Golden ranges](docs/docs/using-lanista/golden-ranges.md):** save a deployed range and deploy copies of it in minutes.
+- **[Exercises](docs/docs/using-lanista/exercises.md):** objectives, hints and a scoreboard, with export to CTFd.
+- **[Guacamole](docs/docs/infrastructure-operations/guacamole.md):** optional; all your machines in the browser, with file transfer
+  and shared sessions. One command deploys it for the whole server, and nobody needs another password.
+- **[Telemetry lab](source/blueprints/lanista-telemetry/README.md):** an AD blueprint with Wazuh and Sysmon.
+- **Also included:** [web UI](docs/docs/using-lanista/web-ui.md), roles on the router, outbound and inbound WireGuard per range,
+  quotas, auto-shutdown, and [SSH-key provisioning](docs/docs/using-lanista/ssh-key-authentication.md).
+- **Testability.** Every feature, the installer and every template can be tested with one command
+  ([test/](test/README.md)).
+
+## Features
+
+- **Automation:** from a Debian 12/13 install to a deployed Active Directory network with a few commands
+- **Complex networks:** up to 255 VLANs per range, with firewall rules between them
+- **Testing mode:** snapshots VMs and blocks them from the internet, with allow-listing of specific domains or IPs
+- **Ansible:** apply any Ansible role to VMs (from Galaxy, a URL, or a local directory)
+- **Templates:** build your own with Packer
+- **Multi-user:** ranges per user, sharing and groups
+
+## Docs
+
+The documentation is in [`docs/`](docs/). Once a server is installed, it's also served at `https://<server IP>:8080/lanista`.
+
+The [web UI](docs/docs/using-lanista/web-ui.md) is at `https://<server IP>:8080/ui`. Its source and dev setup are in [`webui/`](webui/);
+if you build the server yourself, include it with `make webui && make build-server TAGS=embedwebui`.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

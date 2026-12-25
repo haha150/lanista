@@ -1,0 +1,28 @@
+# L2: outbound WireGuard (tasks/router/{clear,setup}-outbound-wireguard.yml), called the way lanista.yml calls them.
+- name: Converge outbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../_wglab/vars.yml
+  vars:
+    router:
+      outbound_wireguard_vlans: [10]
+      outbound_wireguard_config: |-
+        [Interface]
+        PrivateKey = {{ lookup('ansible.builtin.file', '/tmp/wglab/router.key') }}
+        Address = 10.99.0.2/32
+        DNS = 10.99.0.1
+        PostUp = touch /tmp/wglab/user-postup-must-not-run
+
+        [Peer]
+        PublicKey = {{ lookup('ansible.builtin.file', '/tmp/wglab/peer.pub') }}
+        AllowedIPs = 0.0.0.0/0
+        Endpoint = 192.0.2.254:51820
+        PersistentKeepalive = 25
+  tasks:
+    - name: Build the lab
+      ansible.builtin.include_tasks: ../_wglab/lab.yml
+    - name: Clear any outbound WireGuard related configurations
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-outbound-wireguard.yml"
+    - name: Setup outbound WireGuard on the router
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/setup-outbound-wireguard.yml"

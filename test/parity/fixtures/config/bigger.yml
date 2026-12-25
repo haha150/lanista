@@ -1,0 +1,25 @@
+lanista:
+  - vm_name: "{{ range_id }}-a"
+    hostname: "{{ range_id }}-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 11
+    ram_gb: 4
+    cpus: 2
+    linux: true
+  - vm_name: "{{ range_id }}-b"
+    hostname: "{{ range_id }}-b"
+    template: debian-12-x64-server-template
+    vlan: 30
+    ip_last_octet: 20
+    ram_gb: 1
+    cpus: 1
+    linux: true
+  - vm_name: "{{ range_id }}-c"
+    hostname: "{{ range_id }}-c"
+    template: debian-12-x64-server-template
+    vlan: 30
+    ip_last_octet: 30
+    ram_gb: 1
+    cpus: 1
+    linux: true

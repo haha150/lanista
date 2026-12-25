@@ -1,0 +1,93 @@
+- name: Verify - Guacamole
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    tokens_url: http://127.0.0.1:8080/guacamole/api/tokens
+  tasks:
+    - name: The admin logs in with the header
+      ansible.builtin.uri: &login
+        url: "{{ tokens_url }}"
+        method: POST
+        headers: "{{ {guacamole_auth_header: guacamole_admin, 'Content-Type': 'application/x-www-form-urlencoded'} }}"
+      register: admin
+
+    - name: The admin may administer
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:8080/guacamole/api/session/data/postgresql/self/effectivePermissions"
+        headers:
+          Guacamole-Token: "{{ admin.json.authToken }}"
+      register: permissions
+      failed_when: "'ADMINISTER' not in permissions.json.systemPermissions"
+
+    - name: Nobody logs in without the right header
+      ansible.builtin.uri:
+        url: "{{ tokens_url }}"
+        method: POST
+        headers: "{{ item.headers | default({}) }}"
+        body_format: form-urlencoded
+        body: "{{ item.body | default({}) }}"
+        status_code: 403
+      loop:
+        - {body: {username: guacadmin, password: guacadmin}}
+        - {body: {username: lanista-sync, password: guacadmin}}
+        - {headers: {REMOTE_USER: lanista-sync}, body: {username: x}}
+
+    - name: Read the state
+      ansible.builtin.shell: |
+        cd /etc/lanista/guacamole
+        echo "== users"; docker compose exec -T postgres psql -U guacamole -tAc 'SELECT name FROM guacamole_entity'
+        echo "== listen"; ss -Hltn | awk '{print $4}'
+        echo "== modes"; stat -c '%a %n' postgres.env web.env
+        echo "== extensions"; docker compose exec -T web sh -c 'ls /tmp/guacamole-home.*/extensions'
+        echo "== end"
+      register: state
+      changed_when: false
+
+    - name: One user, local ports, private files, only the extensions we need
+      ansible.builtin.assert:
+        that:
+          - state.stdout is search('== users\nlanista-sync\n== listen')
+          - "'127.0.0.1:4822' in state.stdout and '127.0.0.1:5432' in state.stdout"
+          - state.stdout is not search('(0\.0\.0\.0|\*|\[::\]):(4822|5432)')
+          - "'600 postgres.env' in state.stdout and '600 web.env' in state.stdout"
+          - state.stdout is search('== extensions\nguacamole-auth-header.jar\nguacamole-auth-jdbc-postgresql.jar\nguacamole-history-recording-storage.jar\n== end')
+
+    # 192.0.2.254 is Lanista, 192.0.2.101 a range router
+    - name: Only Lanista reaches the web app
+      ansible.builtin.shell: |
+        set -eu
+        ip netns add peer
+        ip link add vm0 type veth peer name peer0 netns peer
+        ip addr add 192.0.2.4/24 dev vm0; ip link set vm0 up
+        ip -n peer addr add 192.0.2.254/24 dev peer0
+        ip -n peer addr add 192.0.2.101/24 dev peer0
+        ip -n peer link set peer0 up
+        try() { ip netns exec peer curl -s -m 5 -o /dev/null -w '%{http_code}' --interface "$1" http://192.0.2.4:8080/guacamole/ || true; }
+        echo "lanista=$(try 192.0.2.254) router=$(try 192.0.2.101)"
+      register: reach
+      changed_when: false
+      failed_when: reach.stdout != 'lanista=200 router=000'
+
+    - name: guacd writes a recording that the web app can read
+      ansible.builtin.shell: |
+        set -eu
+        cd /etc/lanista/guacamole
+        docker compose exec -T guacd sh -c 'umask 027; cd /var/lib/guacamole; mkdir recordings/new; echo x > recordings/new/a; echo x > drive/a'
+        docker compose exec -T web cat /var/lib/guacamole/recordings/new/a
+      changed_when: false
+
+    - name: The cleanup removes old files, but no new or open ones
+      ansible.builtin.shell: |
+        set -eu
+        cd /var/lib/guacamole
+        mkdir recordings/old
+        touch -d '8 days ago' recordings/old/a recordings/old/open
+        touch -d '31 days ago' drive/old
+        exec 9<recordings/old/open
+        run() { sed -n 's/^ExecStart=//p' /etc/systemd/system/lanista-guacamole-cleanup.service > /tmp/cleanup.sh; sh -e /tmp/cleanup.sh 9<&-; }
+        run
+        find recordings drive -type f | sort | xargs
+      register: left
+      changed_when: false
+      failed_when: left.stdout != 'drive/a recordings/new/a recordings/old/open'

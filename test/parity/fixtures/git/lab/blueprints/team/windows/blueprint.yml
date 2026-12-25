@@ -1,0 +1,7 @@
+manifest_version: 1
+id: team/windows
+name: Windows team
+description: The blueprint Windows team
+version: 1.2.0
+tags: [linux, parity]
+config: range-config.yml

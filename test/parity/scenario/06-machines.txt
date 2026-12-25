@@ -1,0 +1,152 @@
+# Power, snapshots, deleting VMs, consoles. ALPHA has VMs from 05.
+alice PUT /api/v2/range/config?rangeID=ALPHA
+  file file = config/small.yml
+alice POST /api/v2/range/deploy?rangeID=ALPHA {}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+  save vm.first = VMs.0.proxmoxID
+  save vm.second = VMs.1.proxmoxID
+  save vm.last = VMs.2.proxmoxID
+pve vm-set {"name": "ALPHA-b", "status": "stopped"}
+
+# power
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["ALPHA-b"]}
+wait
+alice PUT /api/v2/range/poweroff?rangeID=ALPHA {"machines": ["ALPHA-b"]}
+wait
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["ALPHA-b", "nothing"]}
+wait
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["nothing"]}
+wait
+alice PUT /api/v2/range/poweroff?rangeID=ALPHA {"machines": ["all"]}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["all"]}
+wait
+alice PUT /api/v2/range/shutdown?rangeID=ALPHA {"machines": ["ALPHA-a"]}
+wait
+alice PUT /api/v2/range/restart?rangeID=ALPHA {"machines": ["ALPHA-b"]}
+wait
+alice PUT /api/v2/range/restart?rangeID=ALPHA {"machines": ["ALPHA-b"], "force": true}
+wait
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["all"]}
+wait
+alice PUT /api/v2/range/poweron?rangeID=ALPHA {}
+alice PUT /api/v2/range/poweron?rangeID=ALPHA not JSON
+alice PUT /api/v2/range/poweroff?rangeID=ALPHA
+alice PUT /api/v2/range/shutdown?rangeID=ALPHA {}
+alice PUT /api/v2/range/restart?rangeID=ALPHA {}
+bob PUT /api/v2/range/poweron?rangeID=ALPHA {"machines": ["all"]}
+bob PUT /api/v2/range/poweroff?rangeID=ALPHA {"machines": ["all"]}
+bob PUT /api/v2/range/shutdown?rangeID=ALPHA {"machines": ["all"]}
+bob PUT /api/v2/range/restart?rangeID=ALPHA {"machines": ["all"]}
+nobody PUT /api/v2/range/poweron {"machines": ["all"]}
+nobody PUT /api/v2/range/poweroff {"machines": ["all"]}
+nobody PUT /api/v2/range/shutdown {"machines": ["all"]}
+nobody PUT /api/v2/range/restart {"machines": ["all"]}
+bob PUT /api/v2/range/poweron {"machines": ["all"]}
+wait
+
+# snapshots
+alice GET /api/v2/snapshots/list?rangeID=ALPHA
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "clean", "description": "Before the test", "includeRAM": false}
+wait
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "one", "vmids": [${vm.first}], "includeRAM": true}
+wait
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "one", "vmids": [${vm.first}]}
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "bad name!"}
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "current"}
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {}
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "ghost", "vmids": [99999]}
+alice POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "text", "vmids": ["a"]}
+alice GET /api/v2/snapshots/list?rangeID=ALPHA
+alice GET /api/v2/snapshots/list?rangeID=ALPHA&vmids=${vm.first}
+alice GET /api/v2/snapshots/list?rangeID=ALPHA&vmids=${vm.first},99999
+alice GET /api/v2/snapshots/list?rangeID=ALPHA&vmids=abc
+alice POST /api/v2/snapshots/rollback?rangeID=ALPHA {"name": "clean"}
+wait
+alice POST /api/v2/snapshots/rollback?rangeID=ALPHA {"name": "one"}
+wait
+alice POST /api/v2/snapshots/rollback?rangeID=ALPHA {"name": "never"}
+alice POST /api/v2/snapshots/rollback?rangeID=ALPHA {}
+pve fail {"method": "DELETE", "path": "/qemu/${vm.first}/snapshot/", "code": 500, "message": "snapshot is busy", "times": 1}
+alice POST /api/v2/snapshots/remove?rangeID=ALPHA {"name": "one"}
+wait
+pve fail-none
+alice POST /api/v2/snapshots/remove?rangeID=ALPHA {"name": "one", "vmids": [${vm.first}]}
+wait
+alice POST /api/v2/snapshots/remove?rangeID=ALPHA {"name": "never"}
+alice POST /api/v2/snapshots/remove?rangeID=ALPHA {}
+bob GET /api/v2/snapshots/list?rangeID=ALPHA
+bob POST /api/v2/snapshots/create?rangeID=ALPHA {"name": "bobs"}
+bob POST /api/v2/snapshots/rollback?rangeID=ALPHA {"name": "clean"}
+bob POST /api/v2/snapshots/remove?rangeID=ALPHA {"name": "clean"}
+nobody GET /api/v2/snapshots/list
+nobody POST /api/v2/snapshots/create {"name": "x"}
+nobody POST /api/v2/snapshots/rollback {"name": "x"}
+nobody POST /api/v2/snapshots/remove {"name": "x"}
+bob GET /api/v2/snapshots/list
+alice GET /api/v2/snapshots/list?rangeID=ALPHA
+
+# automatic shutdown
+alice GET /api/v2/range/auto-shutdown?rangeID=ALPHA
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "4h"}
+alice GET /api/v2/range/auto-shutdown?rangeID=ALPHA
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "a while"}
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "1s"}
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "-4h"}
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {}
+alice PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "0"}
+bob GET /api/v2/range/auto-shutdown?rangeID=ALPHA
+bob PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "4h"}
+nobody GET /api/v2/range/auto-shutdown
+nobody PUT /api/v2/range/auto-shutdown {"autoShutdownTimeout": "4h"}
+
+# consoles
+alice GET /api/v2/vm/console/ticket?VMID=${vm.first}
+  save ticket = ticket
+websocket /api/v2/vm/console/view?ticket=${ticket} echo-me
+websocket /api/v2/vm/console/view?ticket=${ticket} echo-me
+websocket /api/v2/vm/console/view?ticket=wrong
+nobody GET /api/v2/vm/console/view
+nobody GET /api/v2/vm/console/view?ticket=wrong
+bob GET /api/v2/vm/console/ticket?VMID=${vm.first}
+admin GET /api/v2/vm/console/ticket?VMID=${vm.first}
+alice GET /api/v2/vm/console/ticket?VMID=99999
+alice GET /api/v2/vm/console/ticket?VMID=abc
+alice GET /api/v2/vm/console/ticket
+nobody GET /api/v2/vm/console/ticket?VMID=${vm.first}
+alice GET /api/v2/vm/console/ticket?VMID=${vm.last}
+  save ticket = ticket
+# If the server accepts this origin, record the echo instead of waiting for VNC to close.
+websocket /api/v2/vm/console/view?ticket=${ticket} echo-me
+  header Origin = https://evil.example
+
+# remote desktop and SSH: nothing answers at the address of the VM
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.second}, "kind": "ssh", "user": "debian", "password": "debian"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.first}, "kind": "ssh", "user": "debian", "password": "debian"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.second}, "kind": "ssh", "user": "debian"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.second}, "kind": "ssh"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.second}, "kind": "rdp"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.second}, "kind": "telnet"}
+alice POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": 99999, "kind": "rdp"}
+alice POST /api/v2/range/connect?rangeID=ALPHA not JSON
+bob POST /api/v2/range/connect?rangeID=ALPHA {"proxmoxID": ${vm.first}, "kind": "rdp"}
+nobody POST /api/v2/range/connect {"proxmoxID": ${vm.first}, "kind": "rdp"}
+
+# deleting one VM, then all of them
+nobody DELETE /api/v2/vm/${vm.second}
+alice DELETE /api/v2/vm/99999
+alice DELETE /api/v2/vm/abc
+bob DELETE /api/v2/vm/${vm.second}
+alice DELETE /api/v2/vm/${vm.second}
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+bob DELETE /api/v2/range/ALPHA/vms
+nobody DELETE /api/v2/range/ALPHA/vms
+alice DELETE /api/v2/range/NOWHERE/vms
+alice DELETE /api/v2/range/ALPHA/vms
+wait
+alice GET /api/v2/range?rangeID=ALPHA
+alice DELETE /api/v2/range/ALPHA/vms
+wait

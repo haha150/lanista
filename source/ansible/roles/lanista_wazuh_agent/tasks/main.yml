@@ -1,0 +1,14 @@
+---
+- name: Require the server address
+  ansible.builtin.assert:
+    that: lanista_wazuh_manager is match('^[A-Za-z0-9.:-]+$')
+    fail_msg: "Set lanista_wazuh_manager to the address of the Wazuh server"
+    quiet: true
+
+- name: Install on Linux
+  ansible.builtin.include_tasks: linux.yml
+  when: ansible_facts['system'] | default('') == 'Linux'
+
+- name: Install on Windows
+  ansible.builtin.include_tasks: windows.yml
+  when: ansible_facts['os_family'] | default('') == 'Windows'

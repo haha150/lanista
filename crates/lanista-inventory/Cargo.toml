@@ -1,0 +1,23 @@
+[package]
+name = "lanista-inventory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "dynamic-inventory"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+rustls.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tempfile.workspace = true

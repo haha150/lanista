@@ -1,0 +1,21 @@
+---
+# lanista-ext: stop before anything is changed when the API sent something unusable
+- name: Read the image versions
+  ansible.builtin.include_vars: images.yml
+
+- name: Check the Guacamole version
+  ansible.builtin.assert:
+    that: guacamole_version == guacamole_image_version
+    fail_msg: "This Lanista installs Guacamole {{ guacamole_image_version }}, not {{ guacamole_version }}."
+    quiet: true
+
+# The values go into env files, SQL and an HTTP header without quoting. Guacamole makes user names from the header lower case.
+- name: Check the other variables
+  ansible.builtin.assert:
+    that:
+      - guacamole_auth_header is match('^[A-Za-z0-9-]+$')
+      - guacamole_db_password is match('^[A-Za-z0-9_-]+$')
+      - guacamole_admin is match('^[a-z0-9_-]+$')
+    fail_msg: "guacamole_auth_header, guacamole_db_password or guacamole_admin is not valid."
+    quiet: true
+  no_log: true

@@ -1,0 +1,3 @@
+# What the browser test needs: a built template, and a role for everybody like on a new server.
+pve vm-add {"name": "debian-12-x64-server-template", "pool": "SHARED", "template": 1, "status": "stopped"}
+admin POST /api/v2/ansible/role {"role": "geerlingguy.docker", "action": "install", "global": true}

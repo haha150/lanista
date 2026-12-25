@@ -1,0 +1,73 @@
+# Lanista: undo tailscale-setup.yml when router.tailscale is disabled or removed from the range config.
+# A no-op (one stat) on routers that never had Tailscale. Logging out deletes an ephemeral node and its routes.
+# Test knob: lanista_tailscale_connect=false skips the tailscaled/logout steps (L2 container tests).
+
+- name: Tailscale | Check whether Lanista set up Tailscale on this router
+  ansible.builtin.stat:
+    path: /etc/lanista/tailscale.rules
+  register: lanista_ts_marker
+
+- name: Tailscale | Remove Tailscale from the router
+  when: lanista_ts_marker.stat.exists
+  block:
+    - name: Tailscale | Log out of the tailnet and stop tailscaled
+      when: lanista_tailscale_connect | default(true) | bool
+      block:
+        - name: Tailscale | tailscale logout
+          ansible.builtin.command: tailscale logout
+          register: lanista_ts_logout
+          changed_when: lanista_ts_logout.rc == 0
+          failed_when: false
+
+        - name: Tailscale | Stop and disable tailscaled
+          ansible.builtin.service:
+            name: tailscaled
+            state: stopped
+            enabled: false
+          failed_when: false
+
+    - name: Tailscale | Remove the iptables jumps
+      ansible.builtin.iptables:
+        table: "{{ item.table }}"
+        chain: "{{ item.chain }}"
+        jump: "{{ item.jump }}"
+        comment: "Lanista: Tailscale rules"
+        state: absent
+      loop:
+        - {table: filter, chain: FORWARD, jump: LANISTA_TAILSCALE}
+        - {table: filter, chain: INPUT, jump: LANISTA_TAILSCALE_IN}
+        - {table: nat, chain: POSTROUTING, jump: LANISTA_TAILSCALE_NAT}
+
+    - name: Tailscale | Delete the Lanista Tailscale chains and save the firewall
+      ansible.builtin.shell: |
+        set -uo pipefail
+        for spec in filter:LANISTA_TAILSCALE filter:LANISTA_TAILSCALE_IN nat:LANISTA_TAILSCALE_NAT; do
+          t="${spec%%:*}"; c="${spec#*:}"
+          if iptables -t "$t" -S "$c" >/dev/null 2>&1; then
+            iptables -t "$t" -F "$c" && iptables -t "$t" -X "$c"
+          fi
+        done
+        mkdir -p /etc/iptables
+        iptables-save > /etc/iptables/rules.v4
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Tailscale | Uninstall tailscale
+      ansible.builtin.apt:
+        name: tailscale
+        state: absent
+        purge: true
+
+    - name: Tailscale | Remove Lanista Tailscale files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/apt/sources.list.d/tailscale.list
+        - /usr/share/keyrings/tailscale-archive-keyring.gpg
+        - /etc/sysctl.d/99-lanista-tailscale.conf
+        - /etc/lanista/tailscale-up.args
+        - /etc/lanista/tailscale-authkey
+        - /var/lib/tailscale
+        - /etc/lanista/tailscale.rules # the marker goes last, so a failed run is retried on the next deploy

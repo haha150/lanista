@@ -1,0 +1,23 @@
+# Weekly: evaluate packer data sources and check that every template download URL still works,
+# so a moved ISO (e.g. Debian's "current/" during a point release) is found before a build fails.
+name: downloads
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  downloads:
+    name: template download URLs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: make tools
+      - run: make check-downloads

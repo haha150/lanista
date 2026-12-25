@@ -1,0 +1,13 @@
+# L2: the feature's "off" path: inbound_wireguard.enabled set to false, lanista.yml runs clear.
+- name: Disable inbound WireGuard
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../_wglab/vars.yml
+  vars:
+    router:
+      inbound_wireguard:
+        enabled: false
+  tasks:
+    - name: Clear any inbound WireGuard related configurations
+      ansible.builtin.include_tasks: "{{ lanista_tasks }}/clear-inbound-wireguard.yml"

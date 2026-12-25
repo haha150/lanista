@@ -1,0 +1,19 @@
+---
+# L2 test matrix for tasks/bootstrap/bootstrap-ssh-key.yml (PLAN.md Phase 6, F7).
+# Every scenario is a "VM": its own sshd (port, config, pid file) on 127.0.0.1 with its own accounts.
+#   setup:  existing  provisioning account exists and is enabled
+#           missing   provisioning account does not exist
+#           disabled  provisioning account is expired and has a nologin shell
+#           template  no cert_auth_linux_user: the template account is kept
+#           root      root is the provisioning account
+#   expect: ok | fail (with cert_auth_create_accounts off, bootstrap must stop before changing anything)
+cert_auth_test_root: /var/lib/lanista-test
+cert_auth_test_creds: /var/lib/lanista-test/ranges/TEST/machine-credentials
+cert_auth_scenarios:
+  - {name: replace, port: 2201, template_user: tpl_a, template_password: pw-a-template, prov_user: prov_a, setup: existing, create: false, expect: ok}
+  - {name: keep, port: 2202, template_user: tpl_b, template_password: pw-b-template, prov_user: "", setup: template, create: false, expect: ok}
+  - {name: root, port: 2203, template_user: tpl_c, template_password: pw-c-template, prov_user: root, setup: root, create: false, expect: ok}
+  - {name: create, port: 2204, template_user: tpl_d, template_password: pw-d-template, prov_user: new_d, setup: missing, create: true, expect: ok}
+  - {name: enable, port: 2205, template_user: tpl_e, template_password: pw-e-template, prov_user: dis_e, setup: disabled, create: true, expect: ok}
+  - {name: missing-off, port: 2206, template_user: tpl_f, template_password: pw-f-template, prov_user: ghost_f, setup: missing, create: false, expect: fail}
+  - {name: disabled-off, port: 2207, template_user: tpl_g, template_password: pw-g-template, prov_user: dis_g, setup: disabled, create: false, expect: fail}

@@ -1,0 +1,1344 @@
+- name: Pre-run checks
+  ansible.builtin.import_playbook: pre-run-checks.yml
+
+- name: Deploy the router VM
+  tags: [network]
+  hosts: localhost
+  tasks:
+    - name: Deploy router VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+    - name: Refresh inventory after router VM deployment
+      ansible.builtin.meta: refresh_inventory
+    - name: Wait for the router VM to be available
+      ansible.builtin.include_tasks: tasks/proxmox/wait-for-vm-availability-linux.yml
+  vars:
+    template_vm_name: "{{ router.template | default(default_router_template_name) }}"
+    vm_name: "{{ router.vm_name | default(default_router_vm_name) }}"
+    bridge_interface: "{{ nat_bridge_name }}"
+    vm_groups: '"{{ range_id }}","{{ range_id }}_router"'
+    is_linux: true
+    ram: "{{ router.ram_gb | default(2) }}"
+    balloon_size: "{{ router.ram_min_gb if router.ram_min_gb is defined else ('0.5' if router.ram_gb is not defined else '0') }}"
+    cpu_cores: "{{ router.cpus | default(2) }}"
+    num_vcpus: "{{ router.cpus | default(2) }}"
+    unmanaged: false
+    target_ip: "192.0.2.{{ 100 + range_second_octet }}"  
+
+- name: Bootstrap SSH key auth on router
+  tags: [network, bootstrap-auth]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  gather_facts: false
+  tasks:
+    - name: Bootstrap router SSH key
+      ansible.builtin.include_tasks: tasks/bootstrap/bootstrap-ssh-key.yml
+      when: defaults.use_cert_auth | default(false)
+
+# This must come before the VLAN setup to install iptables etc
+- name: Configure the router
+  tags: [network]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  pre_tasks:
+    - name: Check if the .lanista-configured file exists
+      ansible.builtin.stat:
+        path: /etc/.lanista-configured
+      register: stat_result
+    - name: End play if configured
+      ansible.builtin.meta: end_play
+      when: stat_result.stat.exists
+  tasks:
+    - name: Configure IP and Hostname
+      ansible.builtin.include_tasks: tasks/proxmox/configure-ip-and-hostname.yml
+    - name: Configure router
+      ansible.builtin.include_tasks: tasks/router/configure-router.yml
+  vars:
+    vlan: 1
+    static_ip: "192.0.2.{{ 100 + range_second_octet }}"
+    cidr_netmask: "24"
+    default_gateway: "192.0.2.254"
+    vm_hostname: "{{ range_id }}-router"
+    primary_dns_server: "192.0.2.254"
+
+- name: Setup VLANs
+  tags: [network]
+  hosts: localhost
+  serial: 1
+  tasks:
+    - name: Collect VLANs
+      ansible.builtin.set_fact:
+        vlans: "{{ ((vlans | default([])) + [item.vlan]) | unique }}"
+      loop: "{{ lanista }}"
+    - name: Add all VLAN interfaces to the router
+      ansible.builtin.include_tasks: tasks/router/add-vlan-to-router.yml
+      loop: "{{ vlans | default([]) }}"
+  vars:
+    vmbr_number: "{{ range_second_octet + 1000 }}"
+
+- name: Apply all user defined network rules to the router
+  tags: [network, access-control]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  tasks:
+    - name: Set any user defined firewall rules
+      ansible.builtin.include_tasks: tasks/firewall/set-firewall-rules.yml
+
+# Lanista: must run after the firewall rules (they flush INPUT); see tasks/lanista/tailscale-setup.yml
+- name: Apply Tailscale to the router (Lanista)
+  tags: [network, access-control, tailscale]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  tasks:
+    - name: Set up Tailscale on the router
+      ansible.builtin.include_tasks: tasks/lanista/tailscale-setup.yml
+      when: router.tailscale.enabled | default(false)
+    - name: Remove Tailscale from the router if it was set up before
+      ansible.builtin.include_tasks: tasks/lanista/tailscale-remove.yml
+      when: not (router.tailscale.enabled | default(false))
+
+- name: Apply outbound WireGuard to the router
+  tags: [network]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  tasks:
+    - name: Clear any outbound WireGuard related configurations
+      ansible.builtin.include_tasks: tasks/router/clear-outbound-wireguard.yml
+      when:
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/clear-outbound-wireguard.yml') != []
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/setup-outbound-wireguard.yml') != []
+    - name: Setup outbound WireGuard on the router
+      ansible.builtin.include_tasks: tasks/router/setup-outbound-wireguard.yml
+      when:
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/clear-outbound-wireguard.yml') != []
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/setup-outbound-wireguard.yml') != []
+        - router.outbound_wireguard_config is defined
+        - router.outbound_wireguard_config | length > 0
+
+- name: Apply inbound WireGuard to the router
+  tags: [network]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  tasks:
+    - name: Clear any inbound WireGuard related configurations
+      ansible.builtin.include_tasks: tasks/router/clear-inbound-wireguard.yml
+      when:
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/clear-inbound-wireguard.yml') != []
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/setup-inbound-wireguard.yml') != []
+    - name: Setup inbound WireGuard on the router
+      ansible.builtin.include_tasks: tasks/router/setup-inbound-wireguard.yml
+      when:
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/clear-inbound-wireguard.yml') != []
+        - lookup('ansible.builtin.fileglob', playbook_dir + '/tasks/router/setup-inbound-wireguard.yml') != []
+        - router.inbound_wireguard is defined
+        - router.inbound_wireguard.enabled is defined
+        - router.inbound_wireguard.enabled
+
+# Lanista: after WireGuard, so linked ranges stay ahead of its traffic marking
+- name: Apply range-to-range links to the router # lanista (PLAN.md Phase 4)
+  tags: [network, links]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  become: true
+  tasks:
+    - name: Apply range links
+      ansible.builtin.include_tasks: tasks/lanista/links-apply.yml
+
+- name: Deploy DC VMs
+  tags: [vm-deploy]
+  hosts: localhost
+  serial: 5
+  tasks:
+    - name: Deploy VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+      vars:
+        template_vm_name: "{{ item.template }}"
+        vm_name: "{{ item.vm_name }}"
+        vmbr_number: "{{ range_second_octet + 1000 }}"
+        vlan: "{{ item.vlan }}"
+        custom_groups: "{{ item.ansible_groups | map('regex_replace', '^(.*)$', '\"\\1\"') | join(', ') if item.ansible_groups is defined }}"
+        vm_groups: '"{{ range_id }}", "{{ range_id }}_test_range_network", "{{ range_id }}_test_range_dc", {{ custom_groups }}' # this leaves a trailing comma if no custom_groups are defined but the parser is ok with that
+        is_linux: "{{ true if item.linux is defined and item.linux else false }}"
+        is_windows: "{{ true if item.windows is defined else false }}"
+        use_tablet_pointer: "{{ true if item.windows is defined else false }}"
+        balloon_size: "{{ item.ram_min_gb if item.ram_min_gb is defined else '0' }}"
+        ram: "{{ item.ram_gb }}"
+        cpu_cores: "{{ item.cpus }}"
+        num_vcpus: "{{ item.cpus }}"
+        full_clone: "{{ item.full_clone | default(false) }}"
+        unmanaged: false
+      loop: "{{ lanista }}"
+      when:
+        - 'item.windows is defined'
+        - 'item.domain is defined'
+        - 'item.domain.role is defined'
+        - 'item.domain.fqdn is defined'
+        - 'item.domain.role == "primary-dc" or item.domain.role == "alt-dc"'
+
+- name: Deploy non-DC VMs
+  tags: [vm-deploy]
+  hosts: localhost
+  serial: 5
+  tasks:
+    - name: Deploy VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+      vars:
+        windows_group: "{{ range_id }}_windows_endpoints"
+        linux_group: "{{ range_id }}_linux_endpoints"
+        macos_group: "{{ range_id }}_macos_endpoints"
+        template_vm_name: "{{ item.template }}"
+        vm_name: "{{ item.vm_name }}"
+        vmbr_number: "{{ range_second_octet + 1000 }}"
+        vlan: "{{ item.vlan }}"
+        custom_groups: "{{ item.ansible_groups | map('regex_replace', '^(.*)$', '\"\\1\"') | join(', ') if item.ansible_groups is defined }}"
+        vm_groups: '"{{ range_id }}", "{{ windows_group if item.windows is defined else linux_group if item.linux is defined else macos_group if item.macos is defined }}", {{ custom_groups }}' # this leaves a trailing comma if no custom_groups are defined but the parser is ok with that'
+        is_linux: "{{ true if item.linux is defined and item.linux else false }}"
+        is_windows: "{{ true if item.windows is defined else false }}"
+        is_macos: "{{ true if item.macos is defined and item.macos else false }}"
+        use_tablet_pointer: "{{ true if (item.windows is defined or item.macos is defined) else false }}"
+        balloon_size: "{{ item.ram_min_gb if item.ram_min_gb is defined else '0' }}"
+        ram: "{{ item.ram_gb }}"
+        cpu_cores: "{{ item.cpus }}"
+        num_vcpus: "{{ item.cpus }}"
+        boot_disk: "{{ item.boot_disk | default('sata0') }}"
+        full_clone: "{{ item.full_clone | default(false) }}"
+        unmanaged: "{{ item.unmanaged | default(false) }}"
+      loop: "{{ lanista }}"
+      when:
+        - 'item.linux is defined or item.macos is defined or (item.windows is defined and (item.domain is defined and item.domain.role is defined and item.domain.role == "member")) or (item.windows is defined and item.domain is undefined)'
+
+- name: Collect VM names
+  tags: [always, assign-ip]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect VM names
+      ansible.builtin.set_fact:
+        range_vms: "{{ ((range_vms | default([])) + [item.vm_name]) }}"
+      loop: "{{ lanista }}"
+      when: item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
+
+    - name: Collect managed Windows SSH bootstrap hosts
+      ansible.builtin.set_fact:
+        windows_ssh_vms: "{{ ((windows_ssh_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when:
+        - item.windows is defined
+        - not item.unmanaged | default(false)
+
+- name: Ensure all VMs have an IP address
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect VMs without an IP address
+      ansible.builtin.set_fact:
+        vms_without_ip: "{{ vms_without_ip | default([]) + [item] }}"
+      loop: "{{ range_vms | default([]) }}"
+      when: hostvars[item].ansible_host is undefined
+
+    - name: Display VMs without an IP address
+      ansible.builtin.debug:
+        msg: "The following VMs do not have an IP address and will be powered on: {{ vms_without_ip }}"
+      when: vms_without_ip | default([]) | length > 0
+
+    - name: Power on VMs without an IP address
+      ansible.builtin.include_tasks: tasks/proxmox/power-on-vm.yml
+      vars:
+        vm_name: "{{ item }}"
+      loop: "{{ vms_without_ip | default([]) }}"
+
+    # The 'until' is a way to fail if the VM has a self-assigned 169.254.0.0/16 or a Docker 172.17.0.0/16 IP
+    # We accept any IP that starts with 10.
+    - name: Wait for VMs to acquire an IP address
+      ansible.builtin.command:
+        argv:
+          - ansible-inventory
+          - -i
+          - "{{ lanista_install_path }}/ansible/range-management/dynamic-inventory"
+          - --host
+          - "{{ item }}"
+      register: nodecheck
+      changed_when: false
+      # ansible-inventory can return empty/non-JSON stdout while the VM is still
+      # registering; from_json would raise and abort the retry loop.
+      failed_when: false
+      until: >
+        nodecheck.stdout | default('') | regex_search('^\s*\{') is not none
+        and
+        nodecheck.stdout | from_json | json_query('ansible_host') | default('') |
+          regex_search('^(?!169\.254|172\.17)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$') is not none
+        and
+          (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[0] | int == 10
+      retries: 30
+      delay: 5
+      loop: "{{ vms_without_ip | default([]) }}"
+
+    - name: Refresh inventory
+      ansible.builtin.meta: refresh_inventory
+      when: vms_without_ip | default([]) | length > 0
+
+- name: Ensure all VM control interfaces are available
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Wait for Windows VMs to accept WinRM connections
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item.vm_name].ansible_host }}"
+        port: 5986
+        delay: 3
+        state: started
+        timeout: 900
+      loop: "{{ lanista }}"
+      loop_control:
+        label: "{{ item.vm_name }}"
+      when:
+        - item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
+        - item.windows is defined
+        - not defaults.use_cert_auth | default(false)
+
+    - name: Wait for Linux and macOS VMs to accept SSH connections
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item.vm_name].ansible_host }}"
+        port: 22
+        delay: 3
+        state: started
+        timeout: 900
+      loop: "{{ lanista }}"
+      loop_control:
+        label: "{{ item.vm_name }}"
+      when:
+        - item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
+        - (item.linux is defined and item.linux) or (item.macos is defined and item.macos)
+
+# ==========================================================
+# Bootstrap SSH key authentication on newly deployed VMs
+# (only when defaults.use_cert_auth is true)
+# ==========================================================
+- name: Bootstrap SSH key auth on Linux and macOS VMs
+  tags: [bootstrap-auth]
+  hosts: "{{ hostvars['localhost']['range_vms'] | default([]) }}"
+  gather_facts: false
+  tasks:
+    - name: Bootstrap Linux and macOS SSH keys
+      ansible.builtin.include_tasks: tasks/bootstrap/bootstrap-ssh-key.yml
+      when:
+        - defaults.use_cert_auth | default(false)
+        - (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows is not defined
+
+- name: Bootstrap SSH key authentication on Windows VMs
+  tags: [bootstrap-auth, sysprep]
+  hosts: "{{ hostvars['localhost']['windows_ssh_vms'] | default([]) }}"
+  serial: 1
+  any_errors_fatal: true
+  gather_facts: false
+  tasks:
+    - name: Bootstrap Windows SSH keys
+      ansible.builtin.include_tasks: tasks/bootstrap/bootstrap-windows-ssh-key.yml
+      when:
+        - defaults.use_cert_auth | default(false)
+
+- name: Retire Windows template credentials after all SSH bootstraps
+  tags: [bootstrap-auth, sysprep]
+  hosts: "{{ hostvars['localhost']['windows_ssh_vms'] | default([]) }}"
+  serial: 1
+  any_errors_fatal: true
+  gather_facts: false
+  tasks:
+    - name: Finalize verified Windows SSH authentication
+      ansible.builtin.include_tasks: tasks/bootstrap/finalize-windows-ssh-key.yml
+      when: defaults.use_cert_auth | default(false)
+
+
+- name: Configure IP and Hostname for all VMs
+  tags: [assign-ip]
+  hosts: "{{ hostvars['localhost']['range_vms'] | default([]) }}"
+  module_defaults: &windows_facts
+    ansible.builtin.setup:
+      gather_timeout: 120 # Windows leaves out facts that take longer, and 10 seconds is too short on a busy server
+  tasks:
+    - name: Configure IP and Hostname
+      ansible.builtin.include_tasks: tasks/proxmox/configure-ip-and-hostname.yml
+  vars:
+    vlan: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan }}"
+    static_ip: "10.{{ range_second_octet }}.{{ vlan }}.{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).ip_last_octet }}"
+    cidr_netmask: "24"
+    default_gateway: "10.{{ range_second_octet }}.{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan }}.254"
+    vm_hostname: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).hostname }}"
+    primary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).primary_dns_server | default('10.' + range_second_octet | string + '.' + (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan | string + '.254') }}"
+    secondary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).secondary_dns_server | default(omit) }}"
+
+# ==========================================================
+# Set up DNS on the router for range hosts
+# ==========================================================
+- name: Add all hosts to DNS on the router
+  tags: [dns-rewrites]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  tasks:
+    - name: Add host to router DNS
+      ansible.builtin.include_tasks: tasks/router/add-host-to-router-dns.yml
+
+- name: Collect VMs with rewrite rules
+  tags: [dns-rewrites]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect VMs with rewrite rules
+      ansible.builtin.set_fact:
+        rewrite_vms: "{{ ((rewrite_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.dns_rewrites is defined'
+
+- name: Add custom DNS rewrite rules
+  tags: [dns-rewrites]
+  hosts: "{{ router.vm_name | default(default_router_vm_name) }}"
+  tasks:
+    - name: Add user-defined rewrites to the router
+      ansible.builtin.include_tasks: tasks/router/add-user-defined-rewrites-to-router.yml
+      loop: "{{ hostvars['localhost']['rewrite_vms'] | default([]) }}"
+      loop_control:
+        loop_var: vm_name
+
+# ==========================================================
+# Sysprep
+# ==========================================================
+- name: Collect Windows VMs to sysprep
+  tags: [sysprep]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to sysprep
+      ansible.builtin.set_fact:
+        sysprep_vms: "{{ ((sysprep_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.windows.sysprep is defined and item.windows.sysprep'
+
+- name: Sysprep Windows VMs
+  tags: [sysprep]
+  hosts: "{{ hostvars['localhost']['sysprep_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  strategy: host_pinned # Don't wait for the whole range to finish each step (some boxes sysprep faster than others) 
+  tasks:
+    - name: Sysprep a VM
+      ansible.builtin.include_tasks: tasks/windows/sysprep.yml
+      when: not defaults.use_cert_auth | default(false)
+  vars:
+    vm_hostname: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).hostname }}"
+
+- name: Collect DC VM names
+  tags: [always, dcs]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect primary DC VM names
+      ansible.builtin.set_fact:
+        primary_dc_vms: "{{ ((primary_dc_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.domain is defined and item.domain.role is defined and item.domain.role == "primary-dc"'
+    - name: Collect alternate DCs VM names
+      ansible.builtin.set_fact:
+        alt_dc_vms: "{{ ((alt_dc_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.domain is defined and item.domain.role is defined and item.domain.role == "alt-dc"'
+
+# ==========================================================
+# Set up DCs
+# ==========================================================
+- name: Configure primary DC
+  tags: [dcs]
+  hosts: "{{ hostvars['localhost']['primary_dc_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Configure Windows VMs (general)
+      ansible.builtin.include_tasks: tasks/windows/configure-windows.yml
+    - name: Configure automatic login for Windows
+      ansible.builtin.include_tasks: tasks/windows/configure-autologon.yml
+    - name: Configure Domain Controller
+      ansible.builtin.include_tasks:
+        file: tasks/windows/configure-dc.yml
+        apply:
+          become: "{{ defaults.use_cert_auth | default(false) }}"
+          become_method: runas
+          become_user: SYSTEM
+    - name: Configure GPOs
+      ansible.builtin.include_tasks:
+        file: tasks/windows/gpo/gpo.yml
+        apply:
+          become: "{{ defaults.use_cert_auth | default(false) }}"
+          become_method: runas
+          become_user: SYSTEM
+  vars:
+    primary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).primary_dns_server | default('10.' + range_second_octet | string + '.' + (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan | string + '.254') }}"
+    secondary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).secondary_dns_server | default(omit) }}"
+    dc_ip: "{{ ansible_host }}"
+    # The autologon user should be the user defined user (if defined) or the domain admin
+    autologon_user: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user | default('')) | length > 0
+        else
+          defaults.ad_domain_admin
+      }}
+    autologon_password: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password | default('')) | length > 0
+        else
+          defaults.ad_domain_admin_password
+      }}
+    netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
+    fqdn_tail: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') }}"
+    enabled_gpos: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].windows.gpos | default([]) }}"
+
+- name: Configure additional DCs
+  tags: [dcs]
+  hosts: "{{ hostvars['localhost']['alt_dc_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Set FQDN
+      ansible.builtin.set_fact:
+        domain_fqdn: "{{ ((lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn) }}"
+    - name: Set primary DC VM name fact
+      ansible.builtin.set_fact:
+        dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+    - name: Set primary DC IP fact
+      ansible.builtin.set_fact:
+        dc_ip: "{{ hostvars[dc_vm_name].ansible_host | default('FAIL') }}"
+    - name: Check that we have a primary DC IP
+      ansible.builtin.fail:
+        msg: "The primary DC does not have an ansible_host value - it is likely unreachable. Reboot the primary DC ({{ dc_vm_name }}) and try again."
+      when: dc_ip == "FAIL"
+    - name: Configure Windows VMs (general)
+      ansible.builtin.include_tasks: tasks/windows/configure-windows.yml
+    - name: Configure automatic login for Windows
+      ansible.builtin.include_tasks: tasks/windows/configure-autologon.yml
+    - name: Configure additional Domain Controllers
+      ansible.builtin.include_tasks:
+        file: tasks/windows/configure-additional-dc.yml
+        apply:
+          become: "{{ defaults.use_cert_auth | default(false) }}"
+          become_method: runas
+          become_user: SYSTEM
+  vars:
+    primary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).primary_dns_server | default('10.' + range_second_octet | string + '.' + (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan | string + '.254') }}"
+    secondary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).secondary_dns_server | default(omit) }}"
+    netbios_name: "{{ (lanista | selectattr('vm_name', 'match', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
+    fqdn_tail: "{{ (lanista | selectattr('vm_name', 'match', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') }}"
+    domain_admin: "{{ defaults.ad_domain_admin }}"
+    domain_admin_password: "{{ defaults.ad_domain_admin_password }}"
+    domain_safe_mode_password: "{{ defaults.ad_domain_safe_mode_password }}"
+    # The autologon user should be the user defined user (if defined) or the domain admin
+    autologon_user: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user | default('')) | length > 0
+        else
+          defaults.ad_domain_admin
+      }}
+    autologon_password: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password | default('')) | length > 0
+        else
+          defaults.ad_domain_admin_password
+      }}
+# ==========================================================
+# Windows Endpoints
+# ==========================================================
+- name: Collect Non-DC Windows VM names
+  tags: [always, windows]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VM names
+      ansible.builtin.set_fact:
+        windows_vms: "{{ ((windows_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and ((item.domain is undefined) or (item.domain is defined and item.domain.role == "member"))'
+
+- name: Configure Windows VMs
+  tags: [windows]
+  hosts: "{{ hostvars['localhost']['windows_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Configure Windows VMs (general)
+      ansible.builtin.include_tasks: tasks/windows/configure-windows.yml
+    - name: Configure automatic login for Windows
+      ansible.builtin.include_tasks: tasks/windows/configure-autologon.yml
+    - name: Get Firewall Status
+      ansible.builtin.include_tasks: tasks/windows/get-firewall-status.yml
+    - name: Enable RDP
+      ansible.builtin.include_tasks: tasks/windows/enable-rdp.yml
+    - name: Enable SMB
+      ansible.builtin.include_tasks: tasks/windows/enable-smb.yml
+    - name: Enable Network Sharing
+      ansible.builtin.include_tasks: tasks/windows/enable-network-sharing.yml
+  vars:
+    primary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).primary_dns_server | default('10.' + range_second_octet | string + '.' + (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan | string + '.254') }}"
+    secondary_dns_server: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).secondary_dns_server | default(omit) }}"
+    # The autologon user should be the user defined user (if defined) or the domain user (if a domain is defined) otherwise localuser
+    autologon_user: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user | default('')) | length > 0
+        else
+          defaults.ad_domain_user if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).domain | default('')) | length > 0
+          else 'localuser'
+      }}
+    autologon_password: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password | default('')) | length > 0
+        else
+          defaults.ad_domain_user_password if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).domain | default('')) | length > 0
+          else 'password'
+      }}
+
+- name: Collect Windows VMs to install additional tools on
+  tags: [additional-tools]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to install additional tools on
+      ansible.builtin.set_fact:
+        additional_tool_vms: "{{ ((additional_tool_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.windows.install_additional_tools is defined and item.windows.install_additional_tools'
+
+- name: Install additional tools on Windows VMs
+  tags: [additional-tools]
+  hosts: "{{ hostvars['localhost']['additional_tool_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  serial: 5
+  tasks:
+    - name: Add additional tools to Windows VMs
+      ansible.builtin.include_tasks: tasks/windows/add-additional-windows-tools.yml
+      vars:
+        ignore_chocolatey_checksums: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.chocolatey_ignore_checksums | default(false) }}"
+
+- name: Collect Windows VMs to install custom chocolatey packages
+  tags: [custom-choco]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to install custom chocolatey packages
+      ansible.builtin.set_fact:
+        custom_choco_vms: "{{ ((custom_choco_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.windows.chocolatey_packages is defined'
+
+- name: Install additional tools on Windows VMs
+  tags: [custom-choco]
+  hosts: "{{ hostvars['localhost']['custom_choco_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  serial: 5
+  tasks:
+    - name: Install extra chocolatey packages
+      ansible.builtin.include_tasks: tasks/windows/install-extra-choco-packages.yml
+      vars:
+        chocolatey_packages: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.chocolatey_packages }}"
+        ignore_chocolatey_checksums: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.chocolatey_ignore_checksums | default(false) }}"
+
+- name: Collect Windows VMs to join to the domain
+  tags: [domain-join]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to join to the domain
+      ansible.builtin.set_fact:
+        join_domain_vms: "{{ ((join_domain_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.domain is defined and item.domain.role is defined and item.domain.role == "member"'
+
+- name: Domain join Windows VMs
+  tags: [domain-join]
+  hosts: "{{ hostvars['localhost']['join_domain_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  serial: 5
+  tasks:
+    - name: Find FQDN for role member
+      ansible.builtin.set_fact:
+        domain_fqdn: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn }}"
+    - name: Set dc_vm_name for the primary-dc with the same FQDN
+      ansible.builtin.set_fact:
+        dc_vm_name: "{{ item.vm_name }}"
+      loop: "{{ lanista }}"
+      when:
+        - item.domain is defined
+        - item.domain.role == 'primary-dc'
+        - item.domain.fqdn == domain_fqdn
+    - name: Check that we have a primary DC VM Name
+      ansible.builtin.fail:
+        msg: "The primary DC was not found for this VM ({{ inventory_hostname }}). Check your range config and make sure there is a primary-dc defined for the domain {{ domain_fqdn }}"
+      when: dc_vm_name is undefined or dc_vm_name == ''
+    - name: Set DC IP
+      ansible.builtin.set_fact:
+        dc_ip: "{{ hostvars[dc_vm_name].ansible_host | default('FAIL') }}"
+    - name: Check that we have a primary DC IP
+      ansible.builtin.fail:
+        msg: "The primary DC does not have an ansible_host value - it is likely unreachable. Reboot the primary DC ({{ dc_vm_name }}) and try again."
+      when: dc_ip == "FAIL"
+    - name: Join VMs to the domain
+      ansible.builtin.include_tasks: tasks/windows/join-domain.yml
+  vars:
+    netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
+    fqdn_tail: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') }}"
+    template_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].template | string }}"
+    domain_admin: "{{ defaults.ad_domain_admin }}"
+    domain_admin_password: "{{ defaults.ad_domain_admin_password }}"
+    ou_name: "{{ 'Servers' if template_name is defined and 'server' in (template_name | lower) else 'Workstations' }}"
+    # The autologon user should be the user defined user (if defined) or the domain user
+    autologon_user: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_user | default('')) | length > 0
+        else
+          defaults.ad_domain_user
+      }}
+    autologon_password: |-
+      {{
+        (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password
+          if ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.autologon_password | default('')) | length > 0
+        else
+          defaults.ad_domain_user_password
+      }}
+
+# ==========================================================
+# Office Install
+# ==========================================================
+- name: Collect Windows VMs to install Office on
+  tags: [install-office]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to install Office on
+      ansible.builtin.set_fact:
+        office_vms: "{{ ((office_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.windows.office_version is defined and (item.windows.office_version | string) in ["2013", "2016", "2019", "2021"]'
+
+- name: Install Office
+  tags: [install-office]
+  hosts: "{{ hostvars['localhost']['office_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Install Office (first attempt)
+      block:
+        - name: Install Office
+          ansible.builtin.include_tasks: tasks/windows/install-office.yml
+          vars:
+            office_version: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.office_version | string }}"
+            office_arch: "{{ ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.office_arch | string) | default('64bit') }}"
+            office_installer_version_lookback: "1"
+      # Sometimes the latest office installer fails - fall back to the last version and try again
+      rescue:
+        - name: Install Office (second attempt)
+          block:
+            - name: Install Office
+              ansible.builtin.include_tasks: tasks/windows/install-office.yml
+              vars:
+                office_version: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.office_version | string }}"
+                office_arch: "{{ ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.office_arch | string) | default('64bit') }}"
+                office_installer_version_lookback: "2"
+          # If Mircosoft has pulled the previous office install binary, it will fail with 404. Move on but warn the user at the end of the deploy
+          rescue:
+            - name: Warn user about failed Office install
+              ansible.builtin.set_fact:
+                office_install_failed: true
+              run_once: true
+              delegate_to: localhost
+              delegate_facts: true
+
+# ==========================================================
+# Development Box(s)
+# ==========================================================
+- name: Collect Windows VMs to install Visual Studio
+  tags: [install-visual-studio]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Windows VMs to install Visual Studio
+      ansible.builtin.set_fact:
+        vs_vms: "{{ ((vs_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.windows is defined and item.windows.visual_studio_version is defined and (item.windows.visual_studio_version | string) in ["2017", "2019", "2022"]'
+
+- name: Install Visual Studio
+  tags: [install-visual-studio]
+  hosts: "{{ hostvars['localhost']['vs_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Install Visual Studio
+      ansible.builtin.include_tasks: tasks/windows/install-visual-studio.yml
+      vars:
+        visual_studio_version: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).windows.visual_studio_version | string }}"
+
+# ==========================================================
+# Linux packages
+# ==========================================================
+- name: Collect Linux VMs to install packages on
+  tags: [linux-packages]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect Linux VMs to install packages on
+      ansible.builtin.set_fact:
+        linux_packages_vms: "{{ ((linux_packages_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.linux is defined and item.linux.packages is defined'
+
+- name: Install Linux packages
+  tags: [linux-packages]
+  hosts: "{{ hostvars['localhost']['linux_packages_vms'] | default([]) }}"
+  serial: 5
+  become: true
+  tasks:
+    - name: Install Linux packages
+      ansible.builtin.package:
+        name: "{{ item }}"
+        state: present
+        update_cache: true # Passed down to the package manager of the system, but they all seem to support this option https://stackoverflow.com/a/70650223/3006990
+      loop: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).linux.packages }}"
+
+# ==========================================================
+# User-Defined Roles
+# ==========================================================
+- name: Collect VMs with user-defined roles
+  tags: [user-defined-roles]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Collect VMs with user-defined roles
+      ansible.builtin.set_fact:
+        custom_roles_vms: "{{ ((custom_roles_vms | default([])) + [item.vm_name]) | unique }}"
+      loop: "{{ lanista }}"
+      when: 'item.roles is defined and ((item.roles | length) > 0)'
+
+    - name: Collect the router if it has user-defined roles
+      ansible.builtin.set_fact:
+        custom_roles_router: ["{{ router.vm_name | default(default_router_vm_name) }}"]
+      when: (router | default({})).roles | default([]) | length > 0
+
+- name: Add user-defined roles to VMs
+  hosts: "{{ hostvars['localhost']['custom_roles_vms'] | default([]) }}"
+  module_defaults: *windows_facts
+  tags: [user-defined-roles]
+  tasks:
+    - name: Check type of global_role_vars
+      ansible.builtin.assert:
+        that: global_role_vars | type_debug == 'dict'
+        fail_msg: "'global_role_vars' must be a dictionary. Remove the leading `-` from each value!"
+        success_msg: "'global_role_vars' is a dictionary"
+      when: global_role_vars is defined
+
+    - name: Set global role variables
+      ansible.builtin.set_fact:
+        "{{ global_role_var.key }}": "{{ global_role_var.value }}"
+      loop: "{{ global_role_vars | default({}) | dict2items }}"
+      loop_control:
+        loop_var: global_role_var
+
+    - name: Get roles for this VM
+      ansible.builtin.set_fact:
+        custom_roles_list: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).roles }}"
+
+    - name: Check type of role_vars
+      ansible.builtin.assert:
+        that: (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).role_vars | type_debug == 'dict'
+        fail_msg: "'role_vars' must be a dictionary. Remove the leading `-` from each value!"
+        success_msg: "'role_vars' is a dictionary"
+      when: (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).role_vars is defined
+
+    # This is required because you cannot simply add vars to include_role, see https://github.com/ansible/ansible/issues/19084
+    - name: Set all role variables for non-arrays
+      ansible.builtin.set_fact:
+        "{{ role_item.key }}": "{{ role_item.value }}"
+      loop: "{{ ((lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).role_vars | dict2items) if (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).role_vars is defined else [] }}"
+      loop_control:
+        loop_var: role_item
+
+    # Set standard Lanista variables
+    - name: Set standard Lanista variables
+      ansible.builtin.set_fact:
+        lanista_dns_server: "10.{{ range_second_octet }}.{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname) | first).vlan }}.254"
+
+    - name: Set Lanista domain variables
+      ansible.builtin.set_fact:
+        lanista_domain_fqdn: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn | default('') }}"
+        lanista_domain_netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] | default('') }}"
+        lanista_domain_fqdn_tail: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[1:] | join('.') | default('') }}"
+      when:
+        - (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain is defined
+
+    - name: Set lanista_dc_vm_name for the primary-dc with the same FQDN as this VM
+      ansible.builtin.set_fact:
+        lanista_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', lanista_domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+      when:
+        - lanista_domain_fqdn is defined
+
+    - name: Set DC IP
+      ansible.builtin.set_fact:
+        lanista_dc_ip: "{{ hostvars[lanista_dc_vm_name].ansible_host | default('') }}"
+      when:
+        - lanista_dc_vm_name is defined
+        - hostvars[lanista_dc_vm_name] is defined
+        - hostvars[lanista_dc_vm_name].ansible_host is defined
+
+    - name: Set DC Hostname
+      ansible.builtin.set_fact:
+        lanista_dc_hostname: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', lanista_domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].hostname }}"
+      when:
+        - lanista_domain_fqdn is defined
+    # End set standard Lanista variables
+
+    - name: Ensure /etc/docker directory exists if host is Linux and MTU is less than 1500
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        mode: '0755'
+      when:
+        - ansible_system == 'Linux'
+        - ansible_default_ipv4 is defined
+        - ansible_default_ipv4.mtu | int < 1500
+
+    # Dynamically inject the host's MTU (e.g., 1450) into the docker config
+    # This is needed in cluster deployments where the VXLAN network MTU is 1450 but Docker sets the MTU to 1500 by default
+    - name: Pre-configure Docker MTU to match host default interface if host is Linux and MTU is less than 1500
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        content: "{{ {'mtu': ansible_default_ipv4.mtu} | to_nice_json }}"
+        mode: '0644'
+      when:
+        - ansible_system == 'Linux'
+        - ansible_default_ipv4 is defined
+        - ansible_default_ipv4.mtu | int < 1500
+
+- name: Set role variables on the router
+  hosts: "{{ hostvars['localhost']['custom_roles_router'] | default([]) }}"
+  tags: [user-defined-roles]
+  gather_facts: false
+  tasks:
+    - name: Check type of global_role_vars
+      ansible.builtin.assert:
+        that: global_role_vars | type_debug == 'dict'
+        fail_msg: "'global_role_vars' must be a dictionary. Remove the leading `-` from each value!"
+        success_msg: "'global_role_vars' is a dictionary"
+      when: global_role_vars is defined
+
+    - name: Set global role variables
+      ansible.builtin.set_fact:
+        "{{ global_role_var.key }}": "{{ global_role_var.value }}"
+      loop: "{{ global_role_vars | default({}) | dict2items }}"
+      loop_control:
+        loop_var: global_role_var
+
+    - name: Check type of role_vars
+      ansible.builtin.assert:
+        that: router.role_vars | type_debug == 'dict'
+        fail_msg: "'role_vars' must be a dictionary. Remove the leading `-` from each value!"
+        success_msg: "'role_vars' is a dictionary"
+      when: router.role_vars is defined
+
+    # This is required because you cannot simply add vars to include_role, see https://github.com/ansible/ansible/issues/19084
+    - name: Set all role variables for non-arrays
+      ansible.builtin.set_fact:
+        "{{ role_item.key }}": "{{ role_item.value }}"
+      loop: "{{ (router.role_vars | dict2items) if router.role_vars is defined else [] }}"
+      loop_control:
+        loop_var: role_item
+
+- name: Run the user-defined roles playbook
+  tags: [user-defined-roles]
+  ansible.builtin.import_playbook: "{{ lanista_install_path }}/ranges/{{ range_id }}/user-defined-roles.yml"
+
+# ==========================================================
+# User management
+# ==========================================================
+- name: Add a user to AD that can RDP
+  tags: [never, user-management]
+  hosts: "{{ range_id | default('') }}_test_range_dc:{{ range_id | default('') }}_windows_endpoints"
+  module_defaults: *windows_facts
+  tasks:
+    - name: Add user to AD and RDP
+      ansible.builtin.include_tasks: tasks/windows/add-user-to-ad-and-rdp.yml
+      when: netbios_name is defined
+  vars:
+    username: "{{ new_username }}"
+    firstname: "{{ first }}"
+    lastname: "{{ last }}"
+    password: "{{ pass }}"
+    netbios_name: "{{ (lanista | selectattr('vm_name', 'equalto', inventory_hostname))[0].domain.fqdn.split('.')[0] }}"
+    ad_dc_vm_name: "{{ (lanista | selectattr('domain', 'defined') | selectattr('domain.fqdn', 'match', domain_fqdn) | selectattr('domain.role', 'match', 'primary-dc'))[0].vm_name }}"
+
+# ==========================================================
+# Nexus nuget cache
+# ==========================================================
+- name: Deploy Nexus nuget cache VM
+  tags: [never, nexus]
+  hosts: localhost
+  serial: 5
+  tasks:
+    - name: Deploy VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+      vars:
+        template_vm_name: debian-13-x64-server-template
+        vm_name: ADMIN-nexus-3-oss
+        bridge_interface: "{{ nat_bridge_name }}"
+        vm_groups: '"admin"'
+        is_linux: true
+        is_windows: false
+        os_type: l26
+        use_tablet_pointer: true
+        ram_gb: 4
+        balloon_size: 0 # don't balloon because java (nexus) will die with OOM with only 1GB of RAM
+        cpu_cores: 4
+        num_vcpus: 4
+        vm_pool: ADMIN
+        unmanaged: false
+
+- name: Configure Nexus nuget cache VM IP and Hostname
+  tags: [never, nexus]
+  hosts: ADMIN-nexus-3-oss
+  tasks:
+    - name: Configure IP and Hostname
+      ansible.builtin.include_tasks: tasks/proxmox/configure-ip-and-hostname.yml
+      vars:
+        bridge_interface: "{{ nat_bridge_name }}"
+        static_ip: "192.0.2.2"
+        cidr_netmask: "24"
+        default_gateway: "192.0.2.254"
+        vm_hostname: "nexus"
+        primary_dns_server: "192.0.2.254"
+        vlan: 1
+
+- name: Configure Nexus nuget cache VM requirements
+  tags: [never, nexus]
+  hosts: ADMIN-nexus-3-oss
+  become: true
+  tasks:
+    - name: Install pre-reqs
+      ansible.builtin.apt:
+        name:
+          - gnupg
+          - wget
+          - ca-certificates
+        update_cache: true
+    - name: Install openjdk repo
+      ansible.builtin.shell: |
+        wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | gpg --dearmor | tee /etc/apt/trusted.gpg.d/adoptium.gpg > /dev/null
+        echo "deb https://packages.adoptium.net/artifactory/deb $(awk -F= '/^VERSION_CODENAME/{print$2}' /etc/os-release) main" | tee /etc/apt/sources.list.d/adoptium.list
+    - name: Install openjdk and rsync
+      ansible.builtin.apt:
+        name:
+          - rsync
+          - temurin-17-jdk
+        update_cache: true
+
+- name: Generate a password for the Nexus admin user
+  tags: [never, nexus]
+  hosts: ADMIN-nexus-3-oss
+  become: true
+  tasks:
+    - name: Generate a password for the Nexus admin user
+      ansible.builtin.set_fact:
+        nexus_admin_password: "{{ lookup('password', lanista_install_path + '/install/nexus-admin-password length=24 chars=ascii_letters,digits') }}"
+
+- name: Configure Nexus nuget cache VM
+  tags: [never, nexus]
+  hosts: ADMIN-nexus-3-oss
+  become: true
+  roles:
+    - role: ansible-thoteam.nexus3-oss
+  vars:
+    nexus_version: 3.71.0-06
+    nexus_timezone: 'Etc/UTC'
+    nexus_admin_password: "{{ nexus_admin_password }}"
+    nexus_public_hostname: '192.0.2.2'
+    nexus_public_scheme: http
+    nexus_download_dir: '/tmp'
+    nexus_default_port: 8081
+    nexus_application_host: "0.0.0.0"
+    nexus_default_context_path: '/'
+    nexus_os_group: 'nexus'
+    nexus_os_user: 'nexus'
+    nexus_os_user_home_dir: '/home/nexus'
+    nexus_installation_dir: '/opt'
+    nexus_data_dir: '/var/nexus'
+    nexus_tmp_dir: '/tmp/nexus'
+    nexus_min_heap_size: "1200M"
+    nexus_max_heap_size: "{{ nexus_min_heap_size }}"
+    nexus_max_direct_memory: "2G"
+    nexus_plugin_urls: []
+    nexus_onboarding_wizard: false
+    nexus_anonymous_access: true
+    nexus_branding_header: "Nexus"
+    nexus_branding_footer: "Last provisioned {{ ansible_date_time.iso8601 }}"
+    nexus_download_retries: 3
+    httpd_setup_enable: false
+    nexus_blobstores:
+      - name: chocolatey-artifacts
+        type: file
+        path: /var/nexus/blobs/chocolatey
+      - name: nuget-artifacts
+        type: file
+        path: /var/nexus/blobs/nuget
+      - name: raw-artifacts
+        type: file
+        path: /var/nexus/blobs/raw
+    nexus_config_maven: false
+    nexus_config_nuget: true
+    nexus_config_raw: true
+    nexus_repos_raw_proxy:
+      - name: raw-proxy
+        blob_store: raw-artifacts
+        remote_url: https://chocolatey.org
+    nexus_repos_raw_hosted:
+      - name: raw-hosted
+        blob_store: raw-artifacts
+    nexus_repos_raw_group:
+      - name: raw
+        blob_store: raw-artifacts
+        member_repos:
+          - raw-proxy
+          - raw-hosted
+    nexus_repos_nuget_proxy:
+      - name: nuget-proxy
+        blob_store: nuget-artifacts
+        remote_url: http://www.nuget.org/api/v2
+      - name: chocolatey-proxy
+        blob_store: chocolatey-artifacts
+        remote_url: https://chocolatey.org/api/v2
+    nexus_repos_nuget_hosted:
+      - name: chocolatey-hosted
+        blob_store: chocolatey-artifacts
+      - name: nuget-hosted
+        blob_store: nuget-artifacts
+    nexus_repos_nuget_group:
+      - name: chocolatey
+        blob_store: chocolatey-artifacts
+        member_repos:
+          - chocolatey-proxy
+          - chocolatey-hosted
+      - name: nuget
+        blob_store: nuget-artifacts
+        member_repos:
+          - nuget-proxy
+          - nuget-hosted
+  tasks:
+    - name: Operator Action Required
+      ansible.builtin.debug:
+        msg:
+          - ==================================================================================================
+          -              Operator Action Required
+          - ==================================================================================================
+          - You must manually toggle the chocolatey-proxy repository to Nuget V2 via the web interface!
+          -  1. RDP into a windows box
+          -  '2. Browse to: http://192.0.2.2:8081'
+          -  3. Log in with admin:{{ nexus_admin_password }}
+          -  4. Navigate to Repositories -> chocolatey-proxy
+          -  5. Click the radio button for NuGet V2
+          -  6. Click save (at the bottom of the page)
+          - ==================================================================================================
+
+# ==========================================================
+# Lanista Share Setup
+# ==========================================================
+- name: Deploy Lanista Share VM
+  tags: [never, share]
+  hosts: localhost
+  serial: 5
+  tasks:
+    - name: Deploy VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+      vars:
+        template_vm_name: debian-12-x64-server-template
+        vm_name: ADMIN-share
+        bridge_interface: "{{ nat_bridge_name }}"
+        vm_groups: '"admin"'
+        is_linux: true
+        is_windows: false
+        os_type: l26
+        use_tablet_pointer: true
+        ram_gb: 4
+        balloon_size: 0 # don't balloon because java (nexus) will die with OOM with only 1GB of RAM
+        cpu_cores: 4
+        num_vcpus: 4
+        vm_pool: ADMIN
+        unmanaged: false
+
+- name: Configure Lanista Share VM IP and Hostname
+  tags: [never, share]
+  hosts: ADMIN-share
+  tasks:
+    - name: Configure IP and Hostname
+      ansible.builtin.include_tasks: tasks/proxmox/configure-ip-and-hostname.yml
+      vars:
+        bridge_interface: "{{ nat_bridge_name }}"
+        static_ip: "192.0.2.3"
+        cidr_netmask: "24"
+        default_gateway: "192.0.2.254"
+        vm_hostname: "share"
+        primary_dns_server: "192.0.2.254"
+        vlan: 1
+
+- name: Configure Lanista share VM requirements
+  tags: [never, share]
+  hosts: ADMIN-share
+  become: true
+  tasks:
+    - name: Install pre-reqs
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - software-properties-common
+        update_cache: true
+
+    - name: Include role
+      ansible.builtin.include_role:
+        name: vladgh.samba.server
+      vars:
+        samba_netbios_name: SHARE
+        samba_server_string: SHARE
+        samba_realm: LANISTA
+        samba_workgroup: WORKGROUP
+        samba_log: /var/log/samba.log
+        samba_log_size: 60000
+        samba_log_level: '3 passdb:5 auth:10 winbind:2'
+        samba_map_to_guest: Bad User
+        samba_shares_root: /srv/samba
+        samba_shares:
+          - name: readonlyshare
+            comment: 'Share that is ready only'
+            guest_ok: true
+            readable: true
+            writeable: false
+            browseable: true
+            path: /srv/samba/readonlyshare
+            user: nobody
+          - name: readwriteshare
+            comment: 'Share that is readable and writeable by everyone'
+            guest_ok: true
+            public: true
+            readable: true
+            writeable: true
+            browseable: true
+            path: /srv/samba/readwriteshare
+            user: debian
+
+- name: Configure Windows VMs to allow anonymous access to SMB Shares
+  tags: [never, allow-share-access]
+  hosts: windows
+  module_defaults: *windows_facts
+  tasks:
+    - name: Allow anonymous access to SMB Shares
+      ansible.windows.win_shell: |
+        Set-SmbClientConfiguration -RequireSecuritySignature $false -Confirm:$false
+        Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -Confirm:$false
+
+# ==========================================================
+# Write RDP Files
+# ==========================================================
+- name: Write out etc-hosts
+  tags: [never, generate-rdp]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Make RDP files
+      ansible.builtin.include_tasks: tasks/make-rdp-files.yml
+
+# ==========================================================
+# Set groups after VM deploy
+# ==========================================================
+- name: Configure groups for all VMs
+  tags: [custom-groups]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Set custom ansible groups for non-DC VMs
+      ansible.builtin.include_tasks: tasks/proxmox/set-custom-groups.yml
+      vars:
+        windows_group: "{{ range_id }}_windows_endpoints"
+        linux_group: "{{ range_id }}_linux_endpoints"
+        macos_group: "{{ range_id }}_macos_endpoints"
+        custom_groups: "{{ item.ansible_groups | map('regex_replace', '^(.*)$', '\"\\1\"') | join(', ') if item.ansible_groups is defined }}"
+        vm_groups: '"{{ range_id }}", "{{ windows_group if item.windows is defined else linux_group if item.linux is defined else macos_group if item.macos is defined }}", {{ custom_groups }}' # this leaves a trailing comma if no custom_groups are defined but the parser is ok with that'
+        vm_name: "{{ item.vm_name }}"
+      loop: "{{ lanista }}"
+      when:
+        - item.ansible_groups is defined
+        - 'item.linux is defined or item.macos is defined or (item.windows is defined and (item.domain is defined and item.domain.role is defined and item.domain.role == "member")) or (item.windows is defined and item.domain is undefined)'
+    - name: Set custom ansible groups for DC VMs
+      ansible.builtin.include_tasks: tasks/proxmox/set-custom-groups.yml
+      vars:
+        windows_group: "{{ range_id }}_windows_endpoints"
+        linux_group: "{{ range_id }}_linux_endpoints"
+        macos_group: "{{ range_id }}_macos_endpoints"
+        custom_groups: "{{ item.ansible_groups | map('regex_replace', '^(.*)$', '\"\\1\"') | join(', ') if item.ansible_groups is defined }}"
+        vm_groups: '"{{ range_id }}", "{{ range_id }}_test_range_network", "{{ range_id }}_test_range_dc", {{ custom_groups }}' # this leaves a trailing comma if no custom_groups are defined but the parser is ok with that
+        vm_name: "{{ item.vm_name }}"
+      loop: "{{ lanista }}"
+      when:
+        - item.ansible_groups is defined
+        - 'item.windows is defined'
+        - 'item.domain is defined'
+        - 'item.domain.role is defined'
+        - 'item.domain.fqdn is defined'
+        - 'item.domain.role == "primary-dc" or item.domain.role == "alt-dc"'
+
+# ==========================================================
+# Write etc-hosts
+# ==========================================================
+# Do this at the end, after the router and all hosts have been powered on
+- name: Write out etc-hosts
+  tags: [always]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Generate an /etc/hosts formatted file for use on WG clients
+      ansible.builtin.template:
+        src: etc-hosts.j2
+        dest: "{{ lanista_install_path }}/ranges/{{ range_id }}/etc-hosts"
+      # Skip this when doing a destroy-range, but run for every other tag
+      when:
+        - '"destroy-range" not in ansible_run_tags'
+        - ansible_limit is undefined
+        - '"nexus" not in ansible_run_tags'
+        - '"share" not in ansible_run_tags'
+
+# ==========================================================
+# Alert the user on failed office install
+# ==========================================================
+- name: Check for office install status
+  tags: [always]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Check if the office install did not complete
+      ansible.builtin.fail:
+        msg: |
+          Office was unable to be installed. This is either due to an upstream issue or your Windows VM is not up to date enough.
+          You can update your vm with:
+          lanista testing update -n [VM NAME]
+          Install office manually, or attempt the office install again with:
+          lanista range deploy -t install-office
+      when: office_install_failed is defined and office_install_failed
+
+# ==========================================================
+# Debug!
+# ==========================================================
+- name: Debug
+  tags: [never, debug]
+  hosts: localhost
+  gather_facts: true
+  tasks:
+    - name: set local nameservers
+      ansible.builtin.set_fact:
+        local_nameserver: >-
+          {{
+            (
+              ansible_dns.nameservers
+              | reject('match', '^127\.|^::1')
+              | list
+              | default(['1.1.1.1'], true)
+            )[0]
+          }}
+
+    - name: Debug
+      ansible.builtin.debug:
+        var: local_nameserver

@@ -1,0 +1,16 @@
+# Runs the tasks for one VLAN; verify.yml looks at the output
+- name: Add a VLAN
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  environment: {PATH: "{{ fake_path }}"}
+  tasks:
+    - name: The tasks read these from the host
+      ansible.builtin.set_fact:
+        proxmox_full_token_id: user@pam!t
+        proxmox_token_secret: TOP-SECRET
+      no_log: true
+
+    - name: Add it
+      ansible.builtin.include_tasks: "{{ add_vlan }}"
+      loop: [10]

@@ -1,0 +1,76 @@
+---
+# lanista-ext: packages, firewall, Docker and the daily cleanup of the Guacamole VM.
+# lanista_guacamole_services: false leaves systemd alone (for tests in a container).
+- name: Create the Docker configuration directory
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+# All containers use the host's network. Written before Docker is installed, so Docker never adds its bridge or firewall rules.
+- name: Configure Docker without its own network
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "bridge": "none",
+        "iptables": false,
+        "ip6tables": false,
+        "ip-forward": false,
+        "log-driver": "json-file",
+        "log-opts": {"max-size": "10m", "max-file": "3"}
+      }
+    mode: "0644"
+  register: guacamole_docker_config
+
+- name: Install Docker, nftables and fuser
+  ansible.builtin.apt:
+    name: [docker.io, docker-cli, docker-compose, apparmor, ca-certificates, nftables, psmisc]
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+  register: guacamole_packages
+  until: guacamole_packages is successful
+  retries: 3
+  delay: 10
+
+- name: Write the firewall
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0644"
+    validate: nft -c -f %s
+  register: guacamole_firewall
+
+- name: Load the firewall now and at every start
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: "{{ 'restarted' if guacamole_firewall is changed else 'started' }}"
+  when: lanista_guacamole_services | default(true)
+
+# The way to the ranges goes in and out of the same bridge of the Proxmox host, which then sends redirects
+- name: Ignore ICMP redirects
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-lanista-guacamole.conf
+    content: |
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv4.conf.default.accept_redirects = 0
+      net.ipv4.conf.*.accept_redirects = 0
+    mode: "0644"
+  register: guacamole_sysctl
+
+- name: Apply the ICMP setting
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/99-lanista-guacamole.conf
+  when: guacamole_sysctl is changed
+  changed_when: true
+
+- name: Start Docker now and at every start
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: "{{ 'restarted' if guacamole_docker_config is changed else 'started' }}"
+  when: lanista_guacamole_services | default(true)
+
+- name: Set up the daily cleanup
+  ansible.builtin.include_tasks: cleanup.yml

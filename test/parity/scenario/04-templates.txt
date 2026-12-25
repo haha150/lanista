@@ -1,0 +1,156 @@
+# Templates: Packer builds, uploads, ISO files.
+pve vm-add {"name": "debian-12-x64-server-template", "pool": "SHARED", "template": 1, "status": "stopped"}
+pve vm-add {"name": "win2022-server-x64-standard-template", "pool": "SHARED", "template": 1, "status": "stopped", "os": "windows"}
+pve vm-add {"name": "by-hand-template", "pool": "SHARED", "template": 1, "status": "stopped"}
+alice GET /api/v2/templates
+admin GET /api/v2/templates?userID=BO
+nobody GET /api/v2/templates
+root GET /api/v2/templates
+alice GET /api/v2/templates/status
+nobody GET /api/v2/templates/status
+alice GET /api/v2/templates/logs
+nobody GET /api/v2/templates/logs
+
+# own templates as a tar
+alice PUT /api/v2/templates
+  file file = tar:templates/parity-one as parity-one.tar
+alice PUT /api/v2/templates
+  file file = tar:templates/parity-one as parity-one.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = tar:templates/parity-one as parity-one.tar
+  form force = true
+bob PUT /api/v2/templates
+  file file = tar:templates/parity-one as parity-one.tar
+  form force = false
+bob PUT /api/v2/templates
+  file file = tar:templates/parity-two as parity-two.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = tar:templates/no-packer-file as no-packer-file.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = tar:templates/debian-again as debian-again.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = tar:templates/broken as broken.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = outside:templates/parity-two as outside.tar
+  form force = false
+alice PUT /api/v2/templates
+  file file = outsidetar:templates/broken as outside.tar
+  form force = true
+alice PUT /api/v2/templates
+  file file = linktar:templates/broken as link.tar
+  form force = true
+alice PUT /api/v2/templates
+  file file = text:not-a-tar as text.tar
+  form force = false
+alice PUT /api/v2/templates
+  form force = true
+alice PUT /api/v2/templates
+nobody PUT /api/v2/templates
+  file file = tar:templates/parity-one as parity-one.tar
+  form force = false
+sh find /opt/lanista/users/alice-parity/packer /opt/lanista/users/bob/packer | sort
+alice GET /api/v2/templates
+
+# building
+nobody POST /api/v2/templates {"templates": ["all"]}
+alice POST /api/v2/templates {"templates": ["no-such-template"]}
+wait
+alice POST /api/v2/templates {}
+wait
+alice POST /api/v2/templates {"templates": ["parity-one-template"], "vars": {"vm_disk_size": "30G", "none_such": "1"}}
+wait
+alice POST /api/v2/templates {"templates": ["parity-one-template"], "vars": {"vm_disk_size": "30G"}}
+wait
+alice GET /api/v2/templates
+alice GET /api/v2/templates/logs
+alice GET /api/v2/templates/logs?tail=2
+alice GET /api/v2/templates/logs/history
+  save log.template = 0.id
+alice GET /api/v2/templates/logs/history/${log.template}
+bob GET /api/v2/templates/logs/history/${log.template}
+bob GET /api/v2/templates/logs/history
+admin GET /api/v2/templates/logs/history?userID=AL
+alice GET /api/v2/templates/logs/history/nothing
+nobody GET /api/v2/templates/logs/history
+nobody GET /api/v2/templates/logs/history/${log.template}
+bob GET /api/v2/templates/logs?logID=${log.template}
+command {"command": "packer", "code": 1, "output": "Build 'parity' errored: no space left"}
+bob POST /api/v2/templates {"templates": ["parity-two-template"], "parallel": 2}
+wait
+bob GET /api/v2/templates/logs
+bob GET /api/v2/templates/logs/history
+command {"command": "packer", "seconds": 20}
+bob POST /api/v2/templates {"templates": ["parity-two-template"]}
+  nowait
+bob GET /api/v2/templates/status
+  until 0.template = parity-two-template
+  nowait
+bob POST /api/v2/templates {"templates": ["parity-two-template"]}
+  nowait
+sleep 1.5
+bob POST /api/v2/templates/abort
+wait
+bob GET /api/v2/templates/status
+bob POST /api/v2/templates/abort
+nobody POST /api/v2/templates/abort
+
+alice DELETE /api/v2/template/parity-two-template
+alice DELETE /api/v2/template/no-such-template
+alice DELETE /api/v2/template/debian-12-x64-server-template
+nobody DELETE /api/v2/template/parity-one-template
+bob DELETE /api/v2/template/parity-one-template
+alice DELETE /api/v2/template/parity-one-template
+alice DELETE /api/v2/template/parity-one-template
+alice GET /api/v2/templates
+
+# ISO files
+alice GET /api/v2/templates/isos
+nobody GET /api/v2/templates/isos
+alice PUT /api/v2/templates/isos/parity.iso?offset=-1
+admin PUT /api/v2/templates/isos/parity.iso?offset=-1
+admin PUT /api/v2/templates/isos/parity.iso?offset=0
+  data = zeros:100000
+admin PUT /api/v2/templates/isos/parity.iso?offset=-1
+admin PUT /api/v2/templates/isos/parity.iso?offset=5
+  data = zeros:100
+admin PUT /api/v2/templates/isos/parity.iso?offset=100000
+  data = text:the-end
+admin PUT /api/v2/templates/isos/parity.iso?offset=many
+  data = text:x
+admin PUT /api/v2/templates/isos/parity.img?offset=0
+  data = text:x
+admin PUT /api/v2/templates/isos/..%2Fparity.iso?offset=0
+  data = text:x
+nobody PUT /api/v2/templates/isos/parity.iso?offset=0
+  data = text:x
+alice POST /api/v2/templates/isos/parity.iso/complete {"size": 100007}
+admin POST /api/v2/templates/isos/parity.iso/complete {"sha256": "", "size": 5}
+admin POST /api/v2/templates/isos/parity.iso/complete {"size": 100007}
+wait
+admin POST /api/v2/templates/isos/parity.iso/complete {"size": 100007}
+admin POST /api/v2/templates/isos/none.iso/complete {}
+nobody POST /api/v2/templates/isos/parity.iso/complete {}
+# A checksum mismatch discards the staged file.
+admin PUT /api/v2/templates/isos/dropped.iso?offset=0
+  data = text:half
+admin POST /api/v2/templates/isos/dropped.iso/complete {"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "size": 4}
+admin PUT /api/v2/templates/isos/dropped.iso?offset=-1
+alice GET /api/v2/templates/isos
+alice DELETE /api/v2/templates/isos/parity.iso
+admin DELETE /api/v2/templates/isos/parity.iso
+admin DELETE /api/v2/templates/isos/parity.iso
+nobody DELETE /api/v2/templates/isos/dropped.iso
+alice POST /api/v2/templates/isos/download {"url": "https://parity.example/small.iso", "name": "small.iso"}
+admin POST /api/v2/templates/isos/download {"url": "https://parity.example/small.iso", "name": "small.iso"}
+admin POST /api/v2/templates/isos/download {"url": "https://parity.example/checked.iso", "checksum": "abc", "checksum_algorithm": "sha256"}
+admin POST /api/v2/templates/isos/download {"url": "file:///etc/passwd", "name": "bad.iso"}
+admin POST /api/v2/templates/isos/download {"url": "https://parity.example/none", "name": "none.txt"}
+admin POST /api/v2/templates/isos/download {}
+nobody POST /api/v2/templates/isos/download {"url": "https://parity.example/small.iso", "name": "small.iso"}
+wait
+alice GET /api/v2/templates/isos

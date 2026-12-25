@@ -1,0 +1,30 @@
+---
+# The newest versions that support ansible-core 2.18.
+collections:
+  - name: ansible.windows
+    version: 3.9.2
+  - name: ansible.posix
+    version: 2.2.2
+  - name: ansible.utils
+    version: 6.1.1
+  - name: community.general
+    version: 13.5.2
+  - name: community.proxmox
+    version: 2.1.0
+  - name: community.windows
+    version: 3.3.0
+  - name: chocolatey.chocolatey
+    version: 1.6.0
+  - name: microsoft.ad
+    version: 1.12.1
+  - name: vladgh.samba
+    version: 3.5.10
+
+roles:
+  - name: lae.proxmox
+    src: lae.proxmox
+    version: v1.10.0 # not 1.10.1: on Proxmox 8 it leaves the enterprise repository enabled, and the install fails
+  - name: geerlingguy.packer
+    version: 1.0.2
+  - name: ansible-thoteam.nexus3-oss
+    version: v2.5.2

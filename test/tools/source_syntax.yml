@@ -1,0 +1,13 @@
+# Syntax check only (never run): every role and task file of source/, including the Windows ones.
+- name: Lanista source roles
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - role: ../../source/ansible/roles/lanista_wazuh_server
+    - role: ../../source/ansible/roles/lanista_wazuh_agent
+    - role: ../../source/ansible/roles/lanista_sysmon
+  tasks:
+    - name: Files that the roles include dynamically
+      ansible.builtin.import_tasks: ../../source/ansible/roles/lanista_wazuh_agent/tasks/linux.yml
+    - name: Windows
+      ansible.builtin.import_tasks: ../../source/ansible/roles/lanista_wazuh_agent/tasks/windows.yml

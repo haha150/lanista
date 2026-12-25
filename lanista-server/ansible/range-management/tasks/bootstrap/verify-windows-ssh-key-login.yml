@@ -1,0 +1,62 @@
+---
+# lanista (F7): prove that the range key gives an administrator PowerShell session over a brand-new SSH
+# connection from the controller (no ControlMaster reuse, no password fallback), then through Ansible's
+# own SSH connection (group_vars/windows.yml). Inputs: lanista_cw_user, lanista_cw_target_host.
+- name: Wait for SSH on the Windows host
+  ansible.builtin.wait_for:
+    host: "{{ lanista_cw_target_host }}"
+    port: 22
+    timeout: 600
+  delegate_to: localhost
+  become: false
+
+- name: Log in with the range key over a fresh connection
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -i
+      - "{{ lanista_ssh_private_key_path }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - IdentitiesOnly=yes
+      - -o
+      - PasswordAuthentication=no
+      - -o
+      - KbdInteractiveAuthentication=no
+      - -o
+      - ControlMaster=no
+      - -o
+      - ControlPath=none
+      - -o
+      - StrictHostKeyChecking=no
+      - -o
+      - UserKnownHostsFile=/dev/null
+      - -o
+      - ConnectTimeout=20
+      - -o
+      - LogLevel=ERROR
+      - "{{ lanista_cw_user }}@{{ lanista_cw_target_host }}"
+      - "([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.SecurityIdentifier]'S-1-5-32-544')"
+  delegate_to: localhost
+  become: false
+  register: lanista_cw_verify
+  until: lanista_cw_verify.rc == 0 and 'True' in lanista_cw_verify.stdout
+  retries: 10
+  delay: 6
+  changed_when: false
+
+- name: Drop cached provisioning connections
+  ansible.builtin.meta: reset_connection
+
+- name: Run a module over the key-only SSH connection
+  ansible.windows.win_ping:
+  vars:
+    ansible_connection: ssh
+    ansible_user: "{{ lanista_cw_user }}"
+    ansible_password: "{{ none }}"
+    ansible_ssh_pass: "{{ none }}"
+  register: lanista_cw_ping
+  until: lanista_cw_ping is succeeded
+  retries: 5
+  delay: 6

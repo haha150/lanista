@@ -1,0 +1,43 @@
+[package]
+name = "lanista-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "lanista"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+flate2.workspace = true
+hex.workspace = true
+ratatui.workspace = true
+regex.workspace = true
+rustls.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+sha2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+unicode-width.workspace = true
+# Not the workspace's features: "rustls" would bring aws-lc next to ring, and --verify needs the system's certificates.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "socks-proxy", "gzip"] }
+url.workspace = true
+walkdir.workspace = true
+
+# macOS keeps keys with the `security` program, see src/keyring.rs
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { workspace = true, features = ["async-secret-service", "async-io", "crypto-rust"] }
+[target.'cfg(windows)'.dependencies]
+keyring = { workspace = true, features = ["windows-native"] }

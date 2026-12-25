@@ -1,0 +1,26 @@
+- name: Verify cleanup - nothing of Tailscale is left
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Read state
+      ansible.builtin.shell: |
+        echo "bin=$(command -v tailscale || echo none)"
+        iptables-save
+        ls /etc/apt/sources.list.d/ /etc/lanista /etc/sysctl.d
+      args:
+        executable: /bin/bash
+      register: st
+      changed_when: false
+
+    - name: Package, chains, jumps and files are gone
+      ansible.builtin.assert:
+        that:
+          - "'bin=none' in st.stdout"
+          - st.stdout is not search('LANISTA_TAILSCALE')
+          - st.stdout is not search('tailscale.list|tailscale.rules|tailscale-up.args|99-lanista-tailscale')
+
+    - name: The saved firewall has no Tailscale rules either
+      ansible.builtin.command: grep -c LANISTA_TAILSCALE /etc/iptables/rules.v4
+      register: saved
+      changed_when: false
+      failed_when: saved.stdout | int != 0

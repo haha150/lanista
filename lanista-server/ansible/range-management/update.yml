@@ -1,0 +1,15 @@
+- name: Pre-run checks
+  ansible.builtin.import_playbook: pre-run-checks.yml
+
+# ==========================================================
+# Update
+# ==========================================================
+- name: Update
+  tags: [never, update]
+  hosts: "{{ update_host | default([]) }}"
+  module_defaults: &windows_facts
+    ansible.builtin.setup:
+      gather_timeout: 120 # Windows leaves out facts that take longer, and 10 seconds is too short on a busy server
+  tasks:
+    - name: Update Windows
+      ansible.builtin.include_tasks: tasks/windows/update-windows.yml

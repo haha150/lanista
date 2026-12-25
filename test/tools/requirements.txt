@@ -1,0 +1,6 @@
+# Lanista test tooling (installed by `make tools` into .venv)
+yamllint==1.38.0
+jsonschema==4.26.0
+PyYAML==6.0.2
+shellcheck-py==0.12.0.1
+ansible-core==2.18.20

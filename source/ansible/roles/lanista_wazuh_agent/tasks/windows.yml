@@ -1,0 +1,29 @@
+---
+- name: Install the agent (Windows)
+  ansible.windows.win_package:
+    path: "https://packages.wazuh.com/4.x/windows/wazuh-agent-{{ lanista_wazuh_agent_version }}-1.msi"
+    arguments:
+      - /quiet
+      - "WAZUH_MANAGER={{ lanista_wazuh_manager }}"
+    creates_path: C:\Program Files (x86)\ossec-agent\wazuh-agent.exe
+    state: present
+
+- name: Point the agent at the server (Windows)
+  ansible.windows.win_powershell:
+    parameters:
+      Manager: "{{ lanista_wazuh_manager }}"
+    script: |
+      param([string]$Manager)
+      $ErrorActionPreference = 'Stop'
+      $path = 'C:\Program Files (x86)\ossec-agent\ossec.conf'
+      $old = [IO.File]::ReadAllText($path)
+      $new = [regex]::Replace($old, '<address>[^<]*</address>', "<address>$Manager</address>")
+      $Ansible.Changed = $new -cne $old
+      if ($Ansible.Changed) { [IO.File]::WriteAllText($path, $new) }
+  register: lanista_wazuh_win_config
+
+- name: Run the agent (Windows)
+  ansible.windows.win_service:
+    name: WazuhSvc
+    state: "{{ 'restarted' if lanista_wazuh_win_config is changed else 'started' }}"
+    start_mode: auto

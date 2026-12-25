@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# A named tailnet and a key of your own exclude each other.
+router:
+  tailscale:
+    enabled: true
+    tailnet: team
+    auth_key: tskey-mixed
+
+lanista:
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true

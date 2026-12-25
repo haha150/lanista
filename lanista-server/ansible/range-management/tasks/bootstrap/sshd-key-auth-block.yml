@@ -1,0 +1,53 @@
+---
+# lanista (F7): manage the "# BEGIN/END SSH KEY AUTH" block at the top of sshd_config (Linux, macOS).
+# sshd uses the first value it reads, so a block before any Include/Match wins over distro defaults
+# and cloud-init drop-ins. Input: lanista_ca_sshd, lanista_ca_account, lanista_ca_darwin,
+# lanista_ca_disable_passwords (false while the key is not verified yet).
+- name: Write the managed sshd block
+  ansible.builtin.blockinfile:
+    path: "{{ lanista_ca_sshd }}"
+    marker: "# {mark} SSH KEY AUTH"
+    insertbefore: BOF
+    block: |
+      PubkeyAuthentication yes
+      {% if lanista_ca_disable_passwords | bool %}
+      PasswordAuthentication no
+      ChallengeResponseAuthentication no
+      {% endif %}
+      {% if lanista_ca_account.uid | string == '0' %}
+      PermitRootLogin prohibit-password
+      {% endif %}
+    validate: /usr/sbin/sshd -t -f %s
+  register: lanista_ca_sshd_block
+
+# macOS starts sshd per connection (launchd), so new connections read the new file.
+- name: Reload sshd
+  ansible.builtin.shell: |
+    set -e
+    if [ -d /run/systemd/system ]; then
+      for unit in ssh.service sshd.service; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then
+          systemctl try-reload-or-restart "$unit"
+          exit 0
+        fi
+      done
+    fi
+    pidfile=$(/usr/sbin/sshd -T -f {{ lanista_ca_sshd | quote }} 2>/dev/null | awk '$1 == "pidfile" {print $2}')
+    if [ -n "$pidfile" ] && [ -s "$pidfile" ]; then
+      kill -HUP "$(cat "$pidfile")"
+    elif command -v service >/dev/null 2>&1; then
+      service ssh reload 2>/dev/null || service sshd reload
+    else
+      echo "cannot find a running sshd to reload" >&2
+      exit 1
+    fi
+  when:
+    - lanista_ca_sshd_block is changed
+    - not lanista_ca_darwin
+
+- name: Give sshd a moment to reload
+  ansible.builtin.pause:
+    seconds: 2
+  when:
+    - lanista_ca_sshd_block is changed
+    - not lanista_ca_darwin

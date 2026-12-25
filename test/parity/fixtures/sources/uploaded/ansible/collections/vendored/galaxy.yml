@@ -1,0 +1,6 @@
+namespace: up
+name: vendored
+version: 0.3.0
+description: A collection of the source
+readme: README.md
+authors: [Parity]

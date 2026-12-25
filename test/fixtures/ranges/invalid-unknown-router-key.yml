@@ -1,0 +1,12 @@
+# Negative schema test: unknown router keys must be rejected.
+lanista:
+  - vm_name: "{{ range_id }}-x"
+    hostname: "{{ range_id }}-x"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+router:
+  not_a_real_key: true

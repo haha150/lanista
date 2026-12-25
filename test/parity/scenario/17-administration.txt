@@ -1,0 +1,37 @@
+# Last: setup and migration requests may change the disposable installation.
+admin GET /api/v2/diagnostics
+alice GET /api/v2/diagnostics
+nobody GET /api/v2/diagnostics
+admin GET /api/v2/migrate/sdn/status
+alice GET /api/v2/migrate/sdn/status
+nobody GET /api/v2/migrate/sdn/status
+alice POST /api/v2/sdn/setup {}
+nobody POST /api/v2/sdn/setup {}
+admin POST /api/v2/sdn/setup {}
+admin@admin POST /api/v2/sdn/setup {}
+alice POST /api/v2/migrate/sdn {}
+nobody POST /api/v2/migrate/sdn {}
+admin POST /api/v2/migrate/sdn {}
+admin GET /api/v2/migrate/sdn/status
+
+# Isolated provisioning fixture, after scenarios that enumerate users.
+nobody POST /api/v2/user/provision-oauth2 {}
+nobody@admin POST /api/v2/user/provision-oauth2 {}
+nobody@admin POST /api/v2/user/provision-oauth2 {"name":"Fixture User","userID":"FX","email":"fx@parity.example","password":"fixture-password","proxmoxUsername":"fixtureuser"}
+nobody@admin POST /api/v2/user/provision-oauth2 {"name":"Fixture User","userID":"FX","email":"fx@parity.example","password":"fixture-password","proxmoxUsername":"fixtureuser"}
+  provision user = FX
+wait
+# Repeat the same handoff under the opt-in policy in this disposable container.
+restart {"sso_require_existing_user":false}
+nobody@admin POST /api/v2/user/provision-oauth2 {"name":"Fixture User","userID":"FX","email":"fx@parity.example","password":"fixture-password","proxmoxUsername":"fixtureuser"}
+  provision user = FX
+wait
+restart {"sso_require_existing_user":true}
+
+# Who is an administrator
+alice PUT /api/v2/user/NR/admin {"isAdmin": true}
+nobody PUT /api/v2/user/NR/admin {"isAdmin": true}
+admin PUT /api/v2/user/NR/admin {}
+admin PUT /api/v2/user/PA/admin {"isAdmin": false}
+admin PUT /api/v2/user/NR/admin {"isAdmin": true}
+admin PUT /api/v2/user/NR/admin {"isAdmin": false}

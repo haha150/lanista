@@ -1,0 +1,38 @@
+# One link between range 2 (A) and range 3 (B): only A VLAN 10 -> B VLAN 20 on tcp/22.
+# These are the links that the server works out for both routers (see crates/lanista-api/src/links).
+range_second_octet: 2
+links_a:
+  - link_id: L1
+    peer_number: 3
+    peer_cidr: 10.3.0.0/16
+    peer_wan: 192.0.2.103
+    allow_in_testing: false
+    rules:
+      - {direction: out, src: 10.2.10.0/24, dst: 10.3.20.0/24, protocol: tcp, ports: "22"}
+links_b:
+  - link_id: L1
+    peer_number: 2
+    peer_cidr: 10.2.0.0/16
+    peer_wan: 192.0.2.102
+    allow_in_testing: false
+    rules:
+      - {direction: in, src: 10.2.10.0/24, dst: 10.3.20.0/24, protocol: tcp, ports: "22"}
+links_a_both_ways:
+  - link_id: L2
+    peer_number: 3
+    peer_cidr: 10.3.0.0/16
+    peer_wan: 192.0.2.103
+    allow_in_testing: true
+    rules:
+      - {direction: out, src: 10.2.0.0/16, dst: 10.3.0.0/16, protocol: all, ports: ""}
+      - {direction: in, src: 10.3.0.0/16, dst: 10.2.0.0/16, protocol: all, ports: ""}
+links_b_both_ways:
+  - link_id: L2
+    peer_number: 2
+    peer_cidr: 10.2.0.0/16
+    peer_wan: 192.0.2.102
+    allow_in_testing: true
+    rules:
+      - {direction: in, src: 10.2.0.0/16, dst: 10.3.0.0/16, protocol: all, ports: ""}
+      - {direction: out, src: 10.3.0.0/16, dst: 10.2.0.0/16, protocol: all, ports: ""}
+blocked: ["a10 b20 22 no", "a10 b20 80 no", "a20 b20 22 no", "a10 b10 22 no", "b20 a10 22 no", "a10 c10 22 no", "c10 a10 22 no", "c10 b20 22 no"]

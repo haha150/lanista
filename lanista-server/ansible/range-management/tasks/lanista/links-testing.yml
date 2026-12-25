@@ -1,0 +1,27 @@
+---
+# lanista: switch range links to or from testing mode. While testing, links without
+# allow_in_testing are blocked. Input: lanista_links_testing (bool). No-op without links.
+- name: Check for range links on this router
+  ansible.builtin.stat:
+    path: /usr/local/sbin/lanista-links.sh
+  register: lanista_links_script
+
+- name: Update range links for testing mode
+  when: lanista_links_script.stat.exists
+  block:
+    - name: Set the testing flag
+      ansible.builtin.copy:
+        dest: /etc/lanista/testing-mode
+        content: "on\n"
+        mode: "0644"
+      when: lanista_links_testing | bool
+
+    - name: Clear the testing flag
+      ansible.builtin.file:
+        path: /etc/lanista/testing-mode
+        state: absent
+      when: not (lanista_links_testing | bool)
+
+    - name: Re-apply range links
+      ansible.builtin.command: /usr/local/sbin/lanista-links.sh
+      changed_when: true

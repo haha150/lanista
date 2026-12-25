@@ -1,0 +1,7 @@
+---
+- name: Restart the Wazuh agent
+  ansible.builtin.service:
+    name: wazuh-agent
+    state: restarted
+  become: true
+  when: lanista_wazuh_systemd.stat.exists

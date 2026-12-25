@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E (Phase 2): roles and role_vars on the range router (a paid feature upstream).
+# Needs the test role: lanista ansible role add -d test/fixtures/roles/lanista_test_marker
+router:
+  roles:
+    - lanista_test_marker
+  role_vars:
+    lanista_marker_text: router-roles-ok
+
+lanista:
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+    roles:
+      - lanista_test_marker
+    role_vars:
+      lanista_marker_text: vm-roles-ok

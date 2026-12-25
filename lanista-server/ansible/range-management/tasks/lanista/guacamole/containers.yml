@@ -1,0 +1,154 @@
+---
+# lanista-ext: guacd, the web app and its database in Docker
+- name: Check the variables
+  ansible.builtin.include_tasks: check-vars.yml
+
+# guacd (user 1000) writes the recordings, the web app (group 1001) only reads them: files get the group from the setgid bit.
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/lanista, owner: "0", group: "0", mode: "0700"}
+    - {path: /etc/lanista/guacamole, owner: "0", group: "0", mode: "0700"}
+    - {path: /var/lib/guacamole, owner: "0", group: "0", mode: "0755"}
+    - {path: /var/lib/guacamole/db, owner: "70", group: "70", mode: "0700"} # postgres in the image
+    - {path: /var/lib/guacamole/recordings, owner: "1000", group: "1001", mode: "2750"}
+    - {path: /var/lib/guacamole/drive, owner: "1000", group: "1000", mode: "0700"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write the secrets
+  ansible.builtin.copy:
+    dest: "/etc/lanista/guacamole/{{ item.name }}"
+    content: "{{ item.content }}"
+    mode: "0600"
+  loop:
+    - name: postgres.env
+      content: |
+        POSTGRES_PASSWORD={{ guacamole_db_password }}
+    - name: web.env
+      content: |
+        POSTGRESQL_PASSWORD={{ guacamole_db_password }}
+        HTTP_AUTH_HEADER={{ guacamole_auth_header }}
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: /etc/lanista/guacamole/compose.yml
+    mode: "0600"
+
+- name: Download the images
+  ansible.builtin.shell: |
+    docker image inspect {{ item.value }} >/dev/null 2>&1 && exit 0
+    docker pull -q {{ item.value }}
+  loop: "{{ guacamole_images | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: guacamole_pull
+  until: guacamole_pull is successful
+  retries: 5
+  delay: 15
+  changed_when: guacamole_pull.stdout | length > 0
+
+- name: Start the database
+  ansible.builtin.command: docker compose up -d postgres
+  args: &compose
+    chdir: /etc/lanista/guacamole
+  register: guacamole_up
+  changed_when: guacamole_up.stderr is search('Started')
+
+- name: Wait for the database
+  ansible.builtin.command: docker compose exec -T postgres pg_isready -h 127.0.0.1 -U guacamole
+  args: *compose
+  register: guacamole_db_ready
+  until: guacamole_db_ready is successful
+  retries: 60
+  delay: 2
+  changed_when: false
+
+- name: Look for the database schema
+  ansible.builtin.command: docker compose exec -T postgres psql -U guacamole -tAc "SELECT to_regclass('guacamole_user') IS NOT NULL"
+  args: *compose
+  register: guacamole_schema
+  changed_when: false
+
+# The schema comes with the account guacadmin/guacadmin. It becomes our admin without a usable password in the same
+# transaction, before the web app starts, so nobody can ever log in with it.
+- name: Create the database schema
+  ansible.builtin.shell: |
+    set -eu
+    schema=$(docker run --rm --network none {{ guacamole_images.web }} /opt/guacamole/bin/initdb.sh --postgresql)
+    docker compose exec -T postgres psql -U guacamole -q -v ON_ERROR_STOP=1 --single-transaction <<SQL
+    $schema
+    UPDATE guacamole_user SET password_salt = NULL,
+      password_hash = sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()))
+      WHERE entity_id = (SELECT entity_id FROM guacamole_entity WHERE name = 'guacadmin' AND type = 'USER');
+    UPDATE guacamole_entity SET name = '{{ guacamole_admin }}' WHERE name = 'guacadmin' AND type = 'USER';
+    SQL
+  args: *compose
+  when: guacamole_schema.stdout | trim != 't'
+  changed_when: true
+
+# The password in the database stays the old one when the API sends a new one
+- name: Make the database password match
+  ansible.builtin.command:
+    chdir: /etc/lanista/guacamole
+    argv:
+      - docker
+      - compose
+      - exec
+      - -T
+      - postgres
+      - sh
+      - -ec
+      - |
+        export PGPASSWORD="$POSTGRES_PASSWORD"
+        psql -h 127.0.0.1 -U guacamole -c 'SELECT 1' >/dev/null 2>&1 && exit 0
+        echo "ALTER ROLE guacamole PASSWORD :'pw'" | psql -U guacamole -q -v ON_ERROR_STOP=1 -v pw="$POSTGRES_PASSWORD"
+        echo changed
+  register: guacamole_db_password_set
+  changed_when: "'changed' in guacamole_db_password_set.stdout"
+
+- name: Start Guacamole
+  ansible.builtin.command: docker compose up -d --remove-orphans
+  args: *compose
+  register: guacamole_up
+  changed_when: guacamole_up.stderr is search('Started')
+
+- name: Check Guacamole
+  block:
+    - name: Wait for the web app
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/guacamole/
+      register: guacamole_web
+      until: guacamole_web is successful
+      retries: 60
+      delay: 5
+
+    - name: Log in as the admin
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/guacamole/api/tokens
+        method: POST
+        headers: "{{ {guacamole_auth_header: guacamole_admin, 'Content-Type': 'application/x-www-form-urlencoded'} }}"
+      register: guacamole_login
+      until: guacamole_login is successful and 'postgresql' in guacamole_login.json.availableDataSources
+      retries: 6
+      delay: 5
+      no_log: true
+  rescue:
+    - name: Get the container logs
+      ansible.builtin.command: docker compose logs --no-color --tail 40
+      args: *compose
+      register: guacamole_logs
+      changed_when: false
+
+    - name: Guacamole does not work
+      ansible.builtin.fail:
+        msg: "Guacamole does not answer or refuses its admin. Container logs:\n{{ guacamole_logs.stdout }}"

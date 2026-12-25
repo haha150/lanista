@@ -1,0 +1,12 @@
+- name: Cleanup - Tailscale disabled again
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    router: {}
+  tasks:
+    - name: Apply the Lanista tailscale removal tasks
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-remove.yml"
+
+    - name: Removal is idempotent (second run is a no-op)
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/tailscale-remove.yml"

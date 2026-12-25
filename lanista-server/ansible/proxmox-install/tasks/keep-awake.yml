@@ -1,0 +1,14 @@
+# A desktop Debian suspends after 15 minutes without keyboard or mouse, no matter how busy the VMs or the
+# network are. A server must not: mask everything that leads to sleep. Works without a running systemd.
+- name: Keep this machine awake
+  ansible.builtin.file:
+    src: /dev/null
+    dest: "/etc/systemd/system/{{ item }}"
+    state: link
+    force: true
+  loop:
+    - sleep.target
+    - suspend.target
+    - hibernate.target
+    - hybrid-sleep.target
+    - suspend-then-hibernate.target

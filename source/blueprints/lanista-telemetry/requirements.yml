@@ -1,0 +1,5 @@
+# All roles ship with this source (ansible/roles/), nothing comes from Galaxy.
+roles:
+  - name: lanista.wazuh_server
+  - name: lanista.wazuh_agent
+  - name: lanista.sysmon

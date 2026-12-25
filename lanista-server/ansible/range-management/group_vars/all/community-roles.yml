@@ -1,0 +1,27 @@
+# Community roles (badsectorlabs.ludus_*, synzack.ludus_sccm, ...) read these variables. Group variables are evaluated
+# when they are used, so they follow the lanista_* variables, whether those are extra vars (config.yml,
+# server-config.yml, the range config) or facts set for the VM in lanista.yml.
+
+# The range config
+ludus: "{{ lanista }}"
+ludus_extensions: "{{ lanista_extensions }}"
+
+# The server
+ludus_install_path: "{{ lanista_install_path }}"
+ludus_install_directory: "{{ lanista_install_path }}" # badsectorlabs.ludus_mssql
+# badsectorlabs.ludus_mssql takes SQL Server from archive.org, which can need hours. This is Microsoft's own copy of the
+# free Developer edition, with every feature.
+ludus_mssql_iso_url: https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso
+ludus_mssql_iso_checksum: sha256:575d5f32bce655cf6fa3c3a0f5a525adfcab3a5469107ef8f05bf92c43741218
+ludus_mssql_iso_directory: C:\lanista
+ludus_nat_interface: "{{ lanista_nat_interface }}"
+ludus_testing_enabled: "{{ lanista_testing_enabled }}"
+
+# The VM a role runs on. Without a domain, all but the first are undefined.
+ludus_dns_server: "{{ lanista_dns_server }}"
+ludus_domain_fqdn: "{{ lanista_domain_fqdn }}"
+ludus_domain_netbios_name: "{{ lanista_domain_netbios_name }}"
+ludus_domain_fqdn_tail: "{{ lanista_domain_fqdn_tail }}"
+ludus_dc_vm_name: "{{ lanista_dc_vm_name }}"
+ludus_dc_ip: "{{ lanista_dc_ip }}"
+ludus_dc_hostname: "{{ lanista_dc_hostname }}"

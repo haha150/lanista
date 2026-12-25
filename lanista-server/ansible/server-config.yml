@@ -1,0 +1,36 @@
+---
+############################
+## Lanista default settings ##
+############################
+
+defaults:
+  snapshot_with_RAM: true
+  stale_hours: 0
+  ad_domain_functional_level: Win2012R2
+  ad_forest_functional_level: Win2012R2
+  ad_domain_admin: domainadmin
+  ad_domain_admin_password: password
+  ad_domain_user: domainuser
+  ad_domain_user_password: password
+  ad_domain_safe_mode_password: password
+  timezone: "America/New_York"
+  enable_dynamic_wallpaper: true
+  use_cert_auth: false
+  cert_auth_create_accounts: false
+
+########################################################################################
+#### Nothing below needs to be manually changed unless you know what you are doing #####
+########################################################################################
+
+lanista_install_path: /opt/lanista
+lanista_users_dir: "{{ lanista_install_path }}/users"
+lanista_ranges_dir: "{{ lanista_install_path }}/ranges"
+lanista_machine_credentials_dir: "{{ lanista_ranges_dir }}/{{ range_id }}/machine-credentials"
+lanista_ssh_private_key_path: "{{ lanista_machine_credentials_dir }}/ssh/lanista_ed25519"
+lanista_ssh_public_key_path: "{{ lanista_ssh_private_key_path }}.pub"
+
+# Wireguard config
+wg_server_allowed_ips: "198.51.100.0/24"
+
+default_router_vm_name: "{{ range_id }}-router-debian13-x64"
+default_router_template_name: "debian-13-x64-server-template"

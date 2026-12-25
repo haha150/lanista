@@ -1,0 +1,93 @@
+# Making ranges, giving them to users, the default range.
+alice GET /api/v2/ranges/accessible
+admin GET /api/v2/ranges/accessible
+nora GET /api/v2/ranges/accessible
+nobody GET /api/v2/ranges/accessible
+alice POST /api/v2/ranges/create {"rangeID": "ALPHA", "name": "Alpha", "description": "The first one", "purpose": "tests"}
+alice@admin POST /api/v2/ranges/create {"rangeID": "BETA", "name": "Beta"}
+admin POST /api/v2/ranges/create {"rangeID": "TEAM", "name": "Team range", "userID": ["AL", "BO"]}
+admin POST /api/v2/ranges/create {"rangeID": "EMPTY", "name": "Empty", "rangeNumber": 40}
+admin POST /api/v2/ranges/create?userID=BO {"rangeID": "FORBOB", "name": "Made for Bob"}
+admin POST /api/v2/ranges/create {"rangeID": "N41", "name": "Number is taken", "rangeNumber": 40}
+admin POST /api/v2/ranges/create {"rangeID": "N4", "name": "Number is reserved", "rangeNumber": 4}
+admin POST /api/v2/ranges/create {"rangeID": "N999", "name": "Number is too high", "rangeNumber": 999}
+admin POST /api/v2/ranges/create {"rangeID": "NNEG", "name": "Number is negative", "rangeNumber": -3}
+alice POST /api/v2/ranges/create {"rangeID": "ALPHA", "name": "Again"}
+alice POST /api/v2/ranges/create {"rangeID": "alpha", "name": "Small letters"}
+alice POST /api/v2/ranges/create {"rangeID": "bad id!", "name": "Bad"}
+alice POST /api/v2/ranges/create {"rangeID": "1ST", "name": "Starts with a number"}
+alice POST /api/v2/ranges/create {"rangeID": "ADMIN", "name": "Reserved"}
+alice POST /api/v2/ranges/create {"rangeID": "NONAME"}
+alice POST /api/v2/ranges/create {"name": "No ID"}
+alice POST /api/v2/ranges/create {}
+alice POST /api/v2/ranges/create not JSON
+alice POST /api/v2/ranges/create {"rangeID": "FORB", "name": "For somebody else", "userID": ["BO"]}
+admin POST /api/v2/ranges/create {"rangeID": "GHOSTS", "name": "Unknown user", "userID": ["GHOST"]}
+alice POST /api/v2/ranges/create {"rangeID": "NOPLAN", "name": "Unknown blueprint", "blueprintID": "nothing"}
+nobody POST /api/v2/ranges/create {"rangeID": "NOBODY", "name": "Nobody"}
+pve fail {"method": "POST", "path": "^/pools", "code": 500, "message": "cannot create pool", "times": 1}
+alice POST /api/v2/ranges/create {"rangeID": "UNLUCKY", "name": "No pool"}
+pve fail-none
+sh ls /opt/lanista/ranges /sys/class/net
+
+alice GET /api/v2/range
+alice GET /api/v2/range?rangeID=ALPHA
+alice GET /api/v2/range?rangeID=FORBOB
+alice GET /api/v2/range?rangeID=NOWHERE
+admin GET /api/v2/range?rangeID=ALPHA
+admin GET /api/v2/range?rangeID=ALPHA&userID=BO
+admin GET /api/v2/range?userID=AL
+bob GET /api/v2/range?userID=AL
+nora GET /api/v2/range
+root GET /api/v2/range
+root GET /api/v2/range?rangeID=ALPHA
+nobody GET /api/v2/range
+admin GET /api/v2/range/all
+alice GET /api/v2/range/all
+nobody GET /api/v2/range/all
+alice GET /api/v2/ranges/accessible
+admin GET /api/v2/ranges/accessible?userID=BO
+
+admin GET /api/v2/ranges/TEAM/users
+alice GET /api/v2/ranges/TEAM/users
+nora GET /api/v2/ranges/TEAM/users
+admin GET /api/v2/ranges/NOWHERE/users
+nobody GET /api/v2/ranges/TEAM/users
+
+admin POST /api/v2/ranges/assign/MG/TEAM
+admin POST /api/v2/ranges/assign/MG/TEAM
+admin POST /api/v2/ranges/assign/GHOST/TEAM
+admin POST /api/v2/ranges/assign/MG/NOWHERE
+bob POST /api/v2/ranges/assign/NR/TEAM
+bob POST /api/v2/ranges/assign/NR/FORBOB
+nobody POST /api/v2/ranges/assign/MG/TEAM
+admin GET /api/v2/ranges/TEAM/users
+mgr GET /api/v2/range?rangeID=TEAM
+admin DELETE /api/v2/ranges/revoke/MG/TEAM
+admin DELETE /api/v2/ranges/revoke/MG/TEAM
+admin DELETE /api/v2/ranges/revoke/MG/TEAM?force=true
+admin DELETE /api/v2/ranges/revoke/GHOST/TEAM
+admin DELETE /api/v2/ranges/revoke/MG/NOWHERE
+bob DELETE /api/v2/ranges/revoke/AL/TEAM
+nobody DELETE /api/v2/ranges/revoke/AL/TEAM
+mgr GET /api/v2/range?rangeID=TEAM
+
+alice POST /api/v2/user/default-range {"defaultRangeID": "ALPHA"}
+alice GET /api/v2/user/default-range
+alice GET /api/v2/range
+alice POST /api/v2/user/default-range {"defaultRangeID": "FORBOB"}
+alice POST /api/v2/user/default-range {"defaultRangeID": "NOWHERE"}
+alice POST /api/v2/user/default-range {}
+admin POST /api/v2/user/default-range?userID=AL {"defaultRangeID": "AL"}
+nobody POST /api/v2/user/default-range {"defaultRangeID": "ALPHA"}
+
+alice DELETE /api/v2/range?rangeID=FORBOB
+nobody DELETE /api/v2/range?rangeID=BETA
+alice DELETE /api/v2/range?rangeID=NOWHERE
+alice DELETE /api/v2/range?rangeID=BETA
+wait
+alice GET /api/v2/range?rangeID=BETA
+admin DELETE /api/v2/range?rangeID=EMPTY&force=true
+wait
+admin GET /api/v2/range/all
+sh ls /opt/lanista/ranges /sys/class/net

@@ -1,0 +1,7 @@
+roles:
+  - name: parity.role
+    version: 2.1.0
+collections:
+  - name: community.docker
+    version: 4.0.0
+  - name: up.vendored

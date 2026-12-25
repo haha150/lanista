@@ -1,0 +1,40 @@
+---
+# lanista (F7): log in with the range key over a brand-new SSH connection from the controller
+# (no ControlMaster reuse, no password fallback) and require root, via sudo -n for non-root accounts.
+- name: Log in with the range key over a fresh connection
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -i
+      - "{{ lanista_ssh_private_key_path }}"
+      - -p
+      - "{{ lanista_ca_target_port }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - IdentitiesOnly=yes
+      - -o
+      - PasswordAuthentication=no
+      - -o
+      - KbdInteractiveAuthentication=no
+      - -o
+      - ControlMaster=no
+      - -o
+      - ControlPath=none
+      - -o
+      - StrictHostKeyChecking=no
+      - -o
+      - UserKnownHostsFile=/dev/null
+      - -o
+      - ConnectTimeout=20
+      - -o
+      - LogLevel=ERROR
+      - "{{ lanista_ca_user }}@{{ lanista_ca_target_host }}"
+      - "{{ 'id -u' if lanista_ca_account.uid | string == '0' else 'sudo -n id -u' }}"
+  delegate_to: localhost
+  become: false
+  register: lanista_ca_verify
+  until: lanista_ca_verify.rc == 0 and lanista_ca_verify.stdout | trim == '0'
+  retries: 5
+  delay: 3
+  changed_when: false

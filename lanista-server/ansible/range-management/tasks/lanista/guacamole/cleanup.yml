@@ -1,0 +1,24 @@
+---
+# lanista-ext: a daily timer that removes old recordings and transferred files. guacamole_recording_days 0 keeps no
+# recordings. Files that are still open stay in any case.
+- name: Check the number of days
+  ansible.builtin.assert:
+    that: guacamole_recording_days | string is match('^[0-9]+$')
+    fail_msg: "guacamole_recording_days must be a number of days."
+    quiet: true
+
+- name: Write the daily cleanup of recordings and transferred files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [lanista-guacamole-cleanup.service, lanista-guacamole-cleanup.timer]
+  register: guacamole_cleanup
+
+- name: Start the daily cleanup
+  ansible.builtin.systemd:
+    name: lanista-guacamole-cleanup.timer
+    enabled: true
+    state: "{{ 'restarted' if guacamole_cleanup is changed else 'started' }}"
+    daemon_reload: "{{ guacamole_cleanup is changed }}"
+  when: lanista_guacamole_services | default(true)

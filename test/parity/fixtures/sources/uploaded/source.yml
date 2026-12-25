@@ -1,0 +1,6 @@
+manifest_version: 1
+name: The up source
+description: Blueprints for the parity test
+authors: [Parity]
+homepage: https://parity.example
+license: MIT

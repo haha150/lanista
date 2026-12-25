@@ -1,0 +1,91 @@
+# Sign-in with a password, and the addresses of PocketBase that the web UI uses (webui/src/api/client.ts).
+nobody POST /api/collections/users/auth-with-password {"identity": "alice@parity.example", "password": "alice-password"}
+  save token.alice = token
+  save id.alice = record.id
+nobody POST /api/collections/users/auth-with-password {"identity": "admin@parity.example", "password": "parity-admin-1"}
+  save token.admin = token
+  save id.admin = record.id
+nobody POST /api/collections/users/auth-with-password {"identity": "nobody@parity.example", "password": "alice-password"}
+nobody POST /api/collections/users/auth-with-password {"identity": "mary@parity.example", "password": "wrong-password"}
+nobody POST /api/collections/users/auth-with-password {"identity": "", "password": ""}
+nobody POST /api/collections/users/auth-with-password {"identity": "alice@parity.example"}
+nobody POST /api/collections/users/auth-with-password not JSON
+nobody POST /api/collections/users/auth-with-password {"identity": "AL", "password": "alice-password"}
+nobody GET /api/collections/users/auth-methods
+alice+token POST /api/collections/users/auth-refresh
+nobody POST /api/collections/users/auth-refresh
+
+# the token instead of the key
+alice+token GET /api/v2/user
+alice+token GET /api/v2/whoami
+alice+token GET /api/v2/range
+alice+token GET /api/v2/user/all
+admin+token GET /api/v2/user?userID=BO
+admin+token GET /api/v2/whoami
+nobody GET /api/v2/user
+  header Authorization = Bearer ${token.alice}
+
+# records
+alice+token GET /api/collections/users/records/${id.alice}
+alice+token GET /api/collections/users/records/${id.admin}
+admin+token GET /api/collections/users/records/${id.alice}
+nobody GET /api/collections/users/records/${id.alice}
+alice+token GET /api/collections/users/records?perPage=200&sort=userID
+admin+token GET /api/collections/users/records?perPage=200&sort=userID
+nobody GET /api/collections/users/records
+alice+token GET /api/collections/ranges/records?perPage=200&sort=rangeID
+admin+token GET /api/collections/ranges/records?perPage=200&sort=rangeID
+nobody GET /api/collections/ranges/records
+alice+token GET /api/collections/groups/records
+alice+token GET /api/collections/templates/records?sort=name&perPage=200
+alice+token GET /api/collections/vms/records
+alice+token GET /api/collections/logs/records
+alice+token GET /api/collections/blueprints/records
+alice+token GET /api/collections/tailnets/records
+alice+token GET /api/collections/no_such_collection/records
+alice+token GET /api/collections/users/records?filter=(userID='BO')
+alice+token GET /api/collections/users/records?filter=(((broken
+alice+token GET /api/collections
+nobody POST /api/collections/users/records {"email": "me@parity.example", "password": "12345678", "passwordConfirm": "12345678"}
+alice+token PATCH /api/collections/users/records/${id.alice} {"isAdmin": true}
+alice+token DELETE /api/collections/users/records/${id.alice}
+
+# the picture and the password of a user
+alice+token PATCH /api/collections/users/records/${id.alice}
+  file avatar = blueprints/imported/icon.png
+  save avatar = avatar
+nobody GET /api/files/users/${id.alice}/${avatar}
+nobody GET /api/files/users/${id.alice}/${avatar}?thumb=100x100
+nobody GET /api/files/users/${id.alice}/none.png
+alice+token PATCH /api/collections/users/records/${id.alice}
+  file avatar = text:not-a-picture as picture.png
+alice+token PATCH /api/collections/users/records/${id.alice} {"avatar": null}
+alice+token PATCH /api/collections/users/records/${id.alice} {"oldPassword": "wrong", "password": "alice-password-2", "passwordConfirm": "alice-password-2"}
+alice+token PATCH /api/collections/users/records/${id.alice} {"oldPassword": "alice-password", "password": "alice-password-2", "passwordConfirm": "different"}
+# The normal way to a new password. It ends the old session.
+alice POST /api/v2/user/credentials {"userID": "AL", "proxmoxPassword": "alice-password-2"}
+alice+token GET /api/v2/user
+nobody POST /api/collections/users/auth-with-password {"identity": "alice@parity.example", "password": "alice-password-2"}
+  save token.alice = token
+alice+token GET /api/v2/user
+
+# too many failures close the account for a while, even for the right password
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 1"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 2"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 3"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 4"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 5"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 6"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 7"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 8"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 9"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 10"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "wrong 11"}
+nobody POST /api/collections/users/auth-with-password {"identity": "second@parity.example", "password": "second-password"}
+nobody POST /api/collections/users/auth-with-password {"identity": "SECOND@parity.example", "password": "second-password"}
+nobody POST /api/collections/users/auth-with-password {"identity": "bob@parity.example", "password": "bob-password"}
+
+# the superusers of PocketBase are not for the outside
+nobody POST /api/collections/_superusers/auth-with-password {"identity": "a@b.example", "password": "12345678"}
+nobody GET /api/settings
+nobody GET /api/logs

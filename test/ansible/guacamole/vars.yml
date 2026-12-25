@@ -1,0 +1,8 @@
+# What lanista-api passes to guacamole.yml
+guacamole_version: "1.6.0"
+guacamole_auth_header: X-Lanista-Test0123
+guacamole_db_password: test-password_1
+guacamole_admin: lanista-sync
+guacamole_recording_days: 7
+lanista_guacamole_services: false # no systemd in the test container
+guacamole_tasks: "{{ lanista_repo }}/lanista-server/ansible/range-management/tasks/lanista/guacamole"

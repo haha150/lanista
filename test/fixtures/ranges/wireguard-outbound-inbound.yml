@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E wireguard: outbound WireGuard for VLAN 10 only, inbound WireGuard server reaching VLAN 10 only.
+# The marked values are filled by test/e2e/wireguard_e2e_test.go: the outbound peer is a WireGuard interface the
+# test creates on the Lanista host.
+lanista:
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+  - vm_name: "{{ range_id }}-e2e-b"
+    hostname: "{{ range_id }}-e2e-b"
+    template: debian-12-x64-server-template
+    vlan: 20
+    ip_last_octet: 20
+    ram_gb: 1
+    cpus: 1
+    linux: true
+
+network:
+  inter_vlan_default: ACCEPT
+  external_default: ACCEPT
+
+router:
+  outbound_wireguard_config: |-
+    [Interface]
+    PrivateKey = __ROUTER_PRIVATE_KEY__
+    Address = 10.99.0.2/32
+
+    [Peer]
+    PublicKey = __PEER_PUBLIC_KEY__
+    AllowedIPs = 0.0.0.0/0
+    Endpoint = __PEER_ENDPOINT__
+  outbound_wireguard_vlans:
+    - 10
+  inbound_wireguard:
+    enabled: true
+    server_cidr: 10.254.254.0/24
+    port: 51820
+    allowed_vlans:
+      - 10
+    clients: 2

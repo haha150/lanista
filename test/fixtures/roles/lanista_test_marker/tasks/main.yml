@@ -1,0 +1,8 @@
+---
+# Test-only role: proves a role (and its role_vars) ran on a host.
+- name: Write the Lanista test marker
+  ansible.builtin.copy:
+    dest: /etc/lanista-test-marker
+    content: "{{ lanista_marker_text }}\n"
+    mode: "0644"
+  become: true

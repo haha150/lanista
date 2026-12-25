@@ -1,0 +1,80 @@
+# A copy of a golden range starts with the fixed address of the range it was saved from, and nothing can reach it there.
+# Give it a temporary address in this range through the QEMU guest agent. The normal steps then set the final one, as
+# for every new VM: they look for "dynamic" (Linux) or DHCP (Windows).
+- name: Wait for the guest agent of the copy
+  ansible.builtin.uri:
+    url: "{{ golden_agent_url }}/ping"
+    method: POST
+    validate_certs: false
+    headers: "{{ golden_headers }}"
+  register: golden_agent
+  until: golden_agent.status == 200
+  retries: 120
+  delay: 5
+  no_log: true
+
+- name: Move the copy to this range's network
+  ansible.builtin.uri:
+    url: "{{ golden_agent_url }}/exec"
+    method: POST
+    validate_certs: false
+    headers: "{{ golden_headers }}"
+    body_format: json
+    body:
+      command: "{{ golden_windows_command if is_windows else golden_linux_command }}"
+  # Right after the boot the guest agent can be too busy to answer in time. The command may have started anyway, so it must
+  # be safe to run twice.
+  register: golden_exec
+  until: golden_exec.status == 200
+  retries: 30
+  delay: 10
+  no_log: true
+  vars:
+    golden_prefix: "10.{{ range_second_octet }}"
+    golden_linux_command:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        i=0
+        until dev=$(ip -o -4 addr show | awk '$4 ~ /^10\./ {print $2; exit}') && [ -n "$dev" ]; do
+          i=$((i+1)); [ $i -lt 60 ]; sleep 2
+        done
+        ip -4 addr flush dev "$dev" scope global
+        ip addr add {{ golden_ip }}/24 dev "$dev" valid_lft 86400 preferred_lft 86400
+        ip route replace default via {{ golden_prefix }}.{{ vlan }}.254 dev "$dev"
+        [ -L /etc/resolv.conf ] || sed -i -E 's/^(nameserver +)10\.[0-9]+\./\1{{ golden_prefix }}./' /etc/resolv.conf
+    golden_windows_command:
+      - powershell.exe
+      - -NoProfile
+      - -Command
+      - |
+        $ErrorActionPreference = 'Stop'
+        $lock = New-Object Threading.Mutex($false, 'Global\lanista-golden')
+        [void]$lock.WaitOne()
+        for ($i = 0; $i -lt 60 -and -not ($a = Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '10.*' | Select-Object -First 1); $i++) { Start-Sleep 2 }
+        $n = $a.InterfaceIndex
+        if ((Get-NetIPInterface -InterfaceIndex $n -AddressFamily IPv4).Dhcp -eq 'Enabled') { exit 0 }
+        $dns = @((Get-DnsClientServerAddress -InterfaceIndex $n -AddressFamily IPv4).ServerAddresses) -replace '^10\.\d+\.', '{{ golden_prefix }}.'
+        Remove-NetIPAddress -InterfaceIndex $n -AddressFamily IPv4 -Confirm:$false
+        Remove-NetRoute -InterfaceIndex $n -DestinationPrefix 0.0.0.0/0 -Confirm:$false -ErrorAction SilentlyContinue
+        Set-NetIPInterface -InterfaceIndex $n -AddressFamily IPv4 -Dhcp Enabled
+        if ($dns) { Set-DnsClientServerAddress -InterfaceIndex $n -ServerAddresses $dns }
+        ipconfig /renew | Out-Null
+
+- name: Wait until the copy has moved
+  ansible.builtin.uri:
+    url: "{{ golden_agent_url }}/exec-status?pid={{ golden_exec.json.data.pid }}"
+    validate_certs: false
+    headers: "{{ golden_headers }}"
+  register: golden_status
+  until: golden_status.status == 200 and golden_status.json.data.exited | default(0) | int == 1
+  retries: 60
+  delay: 5
+  no_log: true
+
+- name: Stop if the copy could not be moved
+  ansible.builtin.assert:
+    that: golden_status.json.data.exitcode | default(1) | int == 0
+    fail_msg: "{{ vm_name }} kept its old address: {{ golden_status.json.data['err-data'] | default('') }}{{ golden_status.json.data['out-data'] | default('') }}"
+    quiet: true

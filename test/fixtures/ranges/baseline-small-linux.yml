@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E baseline: two tiny Debian VMs on two VLANs with an explicit firewall matrix.
+# Used by test/e2e (baseline, testing mode, snapshots, connectivity matrix).
+lanista:
+  - vm_name: "{{ range_id }}-e2e-a"
+    hostname: "{{ range_id }}-e2e-a"
+    template: debian-12-x64-server-template
+    vlan: 10
+    ip_last_octet: 10
+    ram_gb: 1
+    cpus: 1
+    linux: true
+  - vm_name: "{{ range_id }}-e2e-b"
+    hostname: "{{ range_id }}-e2e-b"
+    template: debian-12-x64-server-template
+    vlan: 20
+    ip_last_octet: 20
+    ram_gb: 1
+    cpus: 1
+    linux: true
+
+network:
+  inter_vlan_default: REJECT
+  external_default: ACCEPT
+  rules:
+    - name: Allow SSH from VLAN 10 to VLAN 20
+      vlan_src: 10
+      vlan_dst: 20
+      protocol: tcp
+      ports: 22
+      action: ACCEPT

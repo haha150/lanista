@@ -1,0 +1,20 @@
+- name: Verify nothing is left of the link
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../_linkslab/vars.yml]
+  tasks:
+    - name: Firewall and routes are exactly as before the link
+      ansible.builtin.shell: |
+        set -euo pipefail
+        diff <(iptables-save | grep -v '^[#:*]\|^COMMIT') /tmp/pristine.rules
+        diff <(ip route) /tmp/pristine.routes
+        for f in /usr/local/sbin/lanista-links.sh /etc/systemd/system/lanista-links.service /etc/lanista/testing-mode; do
+          if [ -e "$f" ]; then echo "left behind: $f"; exit 1; fi
+        done
+        if grep LANISTA_LINKS /etc/iptables/rules.v4; then exit 1; fi
+      args:
+        executable: /bin/bash
+
+    - name: The ranges are isolated again
+      ansible.builtin.command:
+        argv: "{{ ['bash', lanista_repo ~ '/test/ansible/_linkslab/matrix.sh'] + blocked + ['a10 a20 22 yes'] }}"

@@ -1,0 +1,119 @@
+---
+# lanista (F7): ensure a Windows SSH provisioning account exists, is enabled and is in BUILTIN\Administrators.
+# Local account on standalone/member hosts, domain account on domain controllers.
+# Inputs:  lanista_cw_account (SAM name, validated), lanista_cw_allow_create (bool),
+#          lanista_cw_local_scope (VM name), lanista_cw_domain_scope (primary DC VM name or '')
+# Outputs: lanista_cw_account_state (is_dc, exists, enabled, sid, domain_sid), lanista_cw_password_scope
+- name: Forget passwords from earlier includes
+  ansible.builtin.set_fact:
+    lanista_cw_account_password: ""
+
+- name: Read the provisioning account state
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_account }}"
+    script: |
+      param([string]$User)
+      $ErrorActionPreference = 'Stop'
+      $isDc = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4
+      $result = @{ is_dc = $isDc; exists = $false; enabled = $false; sid = ''; domain_sid = '' }
+      if ($isDc) {
+        Import-Module ActiveDirectory
+        $result.domain_sid = (Get-ADDomain).DomainSID.Value
+        $account = Get-ADUser -Filter "SamAccountName -eq '$User'" -Properties Enabled
+      } else {
+        $account = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
+      }
+      if ($account) {
+        $result.exists = $true
+        $result.enabled = [bool]$account.Enabled
+        $result.sid = $account.SID.Value
+      }
+      $Ansible.Result = $result
+      $Ansible.Changed = $false
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  register: lanista_cw_account_query
+
+- name: Record the provisioning account state
+  ansible.builtin.set_fact:
+    lanista_cw_account_state: "{{ lanista_cw_account_query.result }}"
+    lanista_cw_password_scope: >-
+      {{ (lanista_cw_domain_scope | default('', true) or ('domain-' ~ lanista_cw_account_query.result.domain_sid))
+         if lanista_cw_account_query.result.is_dc else lanista_cw_local_scope }}
+
+- name: Refuse a missing or disabled provisioning account without cert_auth_create_accounts
+  ansible.builtin.fail:
+    msg: >-
+      The Windows SSH provisioning account '{{ lanista_cw_account }}'
+      {{ 'does not exist' if not lanista_cw_account_state.exists else 'is disabled' }}
+      {{ 'in the domain of' if lanista_cw_account_state.is_dc else 'on' }} {{ inventory_hostname }}.
+      Create or enable it in the template, or set defaults.cert_auth_create_accounts: true. Nothing was changed.
+  when:
+    - not (lanista_cw_account_state.exists and lanista_cw_account_state.enabled)
+    - not lanista_cw_allow_create | bool
+
+- name: Generate or reuse the saved password for a created or enabled account
+  ansible.builtin.set_fact:
+    lanista_cw_account_password: >-
+      {{ lookup('ansible.builtin.password',
+                lanista_machine_credentials_dir ~ '/passwords/' ~ lanista_cw_key_hash ~ '/' ~ lanista_cw_password_scope ~ '/'
+                ~ (lanista_cw_account | lower | urlencode) ~ '.password',
+                length=64, chars=['ascii_letters', 'digits']) }}
+  no_log: true
+  when: not (lanista_cw_account_state.exists and lanista_cw_account_state.enabled)
+
+- name: Create or enable the provisioning account and make it an administrator
+  ansible.windows.win_powershell:
+    parameters:
+      User: "{{ lanista_cw_account }}"
+      Password: "{{ lanista_cw_account_password }}"
+    script: |
+      param([string]$User, [string]$Password)
+      $ErrorActionPreference = 'Stop'
+      $changed = $false
+      $isDc = (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4
+      if ($Password) { $secure = ConvertTo-SecureString -String $Password -AsPlainText -Force }
+      if ($isDc) {
+        Import-Module ActiveDirectory
+        $account = Get-ADUser -Filter "SamAccountName -eq '$User'" -Properties Enabled
+        if (-not $account) {
+          New-ADUser -Name $User -SamAccountName $User -AccountPassword $secure -Enabled $true -PasswordNeverExpires $true `
+            -Description 'Lanista SSH provisioning account'
+          $changed = $true
+        } elseif (-not $account.Enabled) {
+          Set-ADAccountPassword -Identity $account -Reset -NewPassword $secure
+          Enable-ADAccount -Identity $account
+          $changed = $true
+        }
+        $account = Get-ADUser -Filter "SamAccountName -eq '$User'"
+        $admins = Get-ADGroup -Identity 'S-1-5-32-544'
+        $members = @(Get-ADGroupMember -Identity $admins | ForEach-Object { $_.SID.Value })
+        if ($members -notcontains $account.SID.Value) {
+          Add-ADGroupMember -Identity $admins -Members $account
+          $changed = $true
+        }
+      } else {
+        $account = Get-LocalUser -Name $User -ErrorAction SilentlyContinue
+        if (-not $account) {
+          New-LocalUser -Name $User -Password $secure -PasswordNeverExpires -AccountNeverExpires `
+            -Description 'Lanista SSH provisioning account' | Out-Null
+          $changed = $true
+        } elseif (-not $account.Enabled) {
+          Set-LocalUser -Name $User -Password $secure
+          Enable-LocalUser -Name $User
+          $changed = $true
+        }
+        try {
+          Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $User -ErrorAction Stop
+          $changed = $true
+        } catch [Microsoft.PowerShell.Commands.MemberExistsException] {
+          # already an administrator
+        }
+      }
+      $Ansible.Changed = $changed
+  become: true
+  become_method: runas
+  become_user: SYSTEM
+  no_log: "{{ lanista_cw_account_password | length > 0 }}"

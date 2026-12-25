@@ -1,0 +1,185 @@
+- name: Verify - firewall of the router
+  hosts: localhost
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars:
+    wrong_rule: {name: wrong, vlan_src: all, ip_last_octet_src: 5, vlan_dst: 20, protocol: tcp, ports: 80, action: ACCEPT}
+    never: # whatever the range config says
+      - vm10 10.2.10.254 22 no
+      - vm10 10.2.10.254 3000 no
+      - vm10 192.0.2.254 8006 no
+      - vm10 192.168.50.10 8006 no
+      - vm10 203.0.113.10 8006 no
+      - vm10 198.51.100.1 8006 no
+      - vm10 192.0.2.60 22 no
+      - vm10 192.0.2.103 22 no
+      - 192.0.2.103 192.0.2.102 22 no
+      - 192.0.2.103 192.0.2.102 3000 no
+      - 192.0.2.103 10.2.10.10 80 no
+    always: # Lanista and the owner of the range
+      - 192.0.2.254 192.0.2.102 22 yes
+      - 192.0.2.254 10.2.10.10 22 yes
+      - 198.51.100.7 10.2.10.254 3000 yes
+      - 198.51.100.7 10.2.10.10 22 yes
+  tasks:
+    - name: The first run stops at a wrong rule of the user
+      block:
+        - name: Set the rules
+          ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
+          vars: {network: {rules: ["{{ wrong_rule }}"]}}
+        - name: Not reached
+          ansible.builtin.set_fact: {went_on: true}
+      rescue:
+        - name: The router is closed, but Lanista gets in
+          ansible.builtin.command:
+            argv: "{{ try + never + ['vm10 1.1.1.1 80 no', 'vm10 10.2.20.20 80 no', '192.0.2.254 192.0.2.102 22 yes'] }}"
+
+        - name: Also after a restart
+          ansible.builtin.shell: iptables -F; iptables -P FORWARD ACCEPT; iptables-restore < /etc/iptables/rules.v4
+
+        - name: Still closed
+          ansible.builtin.command:
+            argv: "{{ try + never + ['vm10 1.1.1.1 80 no', '192.0.2.254 192.0.2.102 22 yes'] }}"
+
+    - name: It did stop
+      ansible.builtin.assert: {that: went_on is undefined}
+
+    - name: Set the rules
+      ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
+      vars: &open
+        network:
+          rules:
+            - {name: callbacks, vlan_src: all, vlan_dst: wireguard, action: ACCEPT}
+            - {name: no web on 20, vlan_src: 10, vlan_dst: 20, protocol: tcp, ports: 80, action: REJECT}
+
+    - name: Only what should be open is open
+      ansible.builtin.command:
+        argv: "{{ try + never + always + open_now }}"
+      vars: &open_now
+        open_now: [vm10 1.1.1.1 80 yes, vm10 192.0.2.2 80 yes, vm10 198.51.100.7 80 yes, vm10 10.2.20.20 80 no, vm10 10.2.20.20 22 yes]
+
+    - name: A chain of inbound WireGuard, and a snapshot of the rules
+      ansible.builtin.shell: |
+        iptables -N LANISTA_INBOUND_WG_INPUT
+        iptables -A LANISTA_INBOUND_WG_INPUT -p udp --dport 51820 -j ACCEPT
+        iptables -I INPUT -j LANISTA_INBOUND_WG_INPUT
+        iptables -S | grep -v _NEW > /tmp/before.rules
+        touch /tmp/watching
+
+    - name: Watch what gets through while the rules are written again
+      ansible.builtin.command:
+        argv: "{{ try + ['--watch', '/tmp/watching', '192.0.2.103 192.0.2.102 22', 'vm10 10.2.10.254 3000', 'vm10 192.0.2.254 8006', 'vm10 192.168.50.10 8006'] }}"
+      async: 300
+      poll: 0
+      register: watch
+
+    - name: A run that stops at a wrong rule
+      block:
+        - name: Set the rules
+          ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
+          vars: {network: {rules: ["{{ wrong_rule }}"]}}
+        - name: Not reached
+          ansible.builtin.set_fact: {went_on: true}
+      rescue:
+        - name: It changed nothing
+          ansible.builtin.shell: iptables -S | grep -v _NEW | diff /tmp/before.rules -
+
+    - name: It did stop
+      ansible.builtin.assert: {that: went_on is undefined}
+
+    - name: A good run
+      ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
+      vars: *open
+
+    - name: Stop watching
+      ansible.builtin.file: {path: /tmp/watching, state: absent}
+
+    - name: Get what was seen
+      ansible.builtin.async_status: {jid: "{{ watch.ansible_job_id }}"}
+      register: seen
+      until: seen is finished
+      retries: 30
+      delay: 1
+
+    - name: The same rules again, with the jump of inbound WireGuard, and never an open moment
+      ansible.builtin.shell: iptables -S | diff /tmp/before.rules -
+      failed_when: seen.stdout != '' or same.rc != 0
+      register: same
+
+    - name: Still only what should be open is open
+      ansible.builtin.command:
+        argv: "{{ try + never + always + open_now + ['vm10 192.168.50.11 8006 yes'] }}"
+      vars: *open_now
+
+    # ---------------------------------------------------------------- testing mode
+    - name: The external default changes in the range config, but is not deployed, and testing starts
+      ansible.builtin.include_tasks: "{{ firewall }}/firewall-management.yml"
+      vars:
+        testing_action: block
+        network: {external_default: REJECT}
+        action_ips: [10.2.20.20]
+
+    - name: Only the VM that may is online
+      ansible.builtin.command:
+        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes', 'vm10 10.2.20.20 22 yes'] }}"
+
+    - name: Rules written again during testing
+      ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
+      vars: {lanista_testing_enabled: true}
+
+    - name: The range stays offline
+      ansible.builtin.command:
+        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes'] }}"
+
+    - name: Allow one address
+      ansible.builtin.include_tasks: "{{ firewall }}/firewall-management.yml"
+      vars: {testing_action: open, ip: 1.1.1.1}
+
+    - name: It is reachable
+      ansible.builtin.command:
+        argv: "{{ try + ['vm10 1.1.1.1 80 yes'] }}"
+
+    - name: Deny it again
+      ansible.builtin.include_tasks: "{{ firewall }}/firewall-management.yml"
+      vars: {testing_action: close, ip: 1.1.1.1}
+
+    - name: It is not
+      ansible.builtin.command:
+        argv: "{{ try + ['vm10 1.1.1.1 80 no'] }}"
+
+    - name: Testing stops
+      ansible.builtin.include_tasks: "{{ firewall }}/firewall-management.yml"
+      vars: {testing_action: allow}
+
+    - name: The range is online
+      ansible.builtin.command:
+        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 yes'] }}"
+
+    # ---------------------------------------------------------------- cluster
+    - name: Create a directory for it
+      ansible.builtin.file: {path: /tmp/fake, state: directory}
+
+    - name: Answer for the Proxmox API
+      ansible.builtin.copy:
+        dest: /tmp/fake/curl
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          case "$*" in
+            *8006/api2/json/cluster/status*) echo '{"data":[{"type":"cluster","name":"c"},{"type":"node","ip":"192.168.50.10"},{"type":"node","ip":"192.168.50.11"}]}' ;;
+            *) exec /usr/bin/curl "$@" ;;
+          esac
+
+    - name: The tasks read these from the host
+      ansible.builtin.set_fact: {proxmox_full_token_id: none, proxmox_token_secret: none}
+
+    - name: Rules on a cluster
+      ansible.builtin.include_tasks:
+        file: "{{ firewall }}/set-firewall-rules.yml"
+        apply:
+          environment: {PATH: "/tmp/fake:{{ lookup('env', 'PATH') }}"}
+      vars: {lanista_cluster_mode: true}
+
+    - name: The second node is closed too
+      ansible.builtin.command:
+        argv: "{{ try + never + always + ['vm10 192.168.50.11 8006 no', 'vm10 1.1.1.1 80 yes'] }}"

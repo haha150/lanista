@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../lanista-server/ansible/user-files/range-config.jsonschema
+# E2E (Phase 6, F7): SSH-key provisioning on Windows. A new provisioning account replaces the template
+# account "localuser" (created because cert_auth_create_accounts is on). Needs a built Windows template.
+defaults:
+  use_cert_auth: true
+  cert_auth_windows_user: lanistaprov
+  cert_auth_create_accounts: true
+
+lanista:
+  - vm_name: "{{ range_id }}-e2e-win"
+    hostname: "{{ range_id }}-e2e-win"
+    template: win2022-server-x64-standard-template
+    vlan: 10
+    ip_last_octet: 30
+    ram_gb: 4
+    cpus: 2
+    windows:
+      sysprep: false

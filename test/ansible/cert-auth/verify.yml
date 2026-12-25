@@ -1,0 +1,160 @@
+---
+# Assert the end state of every scenario from the "controller" side, with fresh SSH connections.
+- name: Verify SSH-key provisioning
+  hosts: localhost
+  gather_facts: false
+  vars_files: [scenarios.yml]
+  vars:
+    key: "{{ cert_auth_test_creds }}/ssh/lanista_ed25519"
+    key_hash: "{{ lookup('ansible.builtin.file', key ~ '.pub') | hash('sha256') }}"
+    ssh_opts: >-
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ControlMaster=no -o ControlPath=none
+      -o ConnectTimeout=10 -o LogLevel=ERROR
+    ok_scenarios: "{{ cert_auth_scenarios | selectattr('expect', 'equalto', 'ok') | list }}"
+    fail_scenarios: "{{ cert_auth_scenarios | selectattr('expect', 'equalto', 'fail') | list }}"
+  tasks:
+    # --- every successful scenario -------------------------------------------------------------
+    - name: Key login as the provisioning account gives root (sudo -n for non-root)
+      ansible.builtin.command: >-
+        ssh -i {{ key }} -o BatchMode=yes -o IdentitiesOnly=yes -o PasswordAuthentication=no {{ ssh_opts }}
+        -p {{ item.port }} {{ item.prov_user or item.template_user }}@127.0.0.1
+        {{ 'id -u' if item.prov_user == 'root' else 'sudo -n id -u' }}
+      loop: "{{ ok_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: key_login
+      changed_when: false
+      failed_when: key_login.rc != 0 or key_login.stdout | trim != '0'
+
+    - name: The old template password is rejected over SSH
+      ansible.builtin.command: >-
+        sshpass -p {{ item.template_password }} ssh -o PubkeyAuthentication=no
+        -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 {{ ssh_opts }}
+        -p {{ item.port }} {{ item.template_user }}@127.0.0.1 true
+      loop: "{{ ok_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: old_password
+      changed_when: false
+      failed_when: old_password.rc == 0 or old_password.rc == 127
+
+    - name: Even a valid password is refused (password authentication is off in sshd)
+      ansible.builtin.command: >-
+        sshpass -p {{ lookup('ansible.builtin.file', cert_auth_test_creds ~ '/passwords/' ~ key_hash ~ '/vm-keep/tpl_b.password') }}
+        ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive
+        -o NumberOfPasswordPrompts=1 {{ ssh_opts }} -p 2202 tpl_b@127.0.0.1 true
+      register: new_password
+      changed_when: false
+      failed_when: new_password.rc == 0
+      no_log: true
+
+    - name: Read the managed sshd blocks
+      ansible.builtin.command: sed -n '/# BEGIN SSH KEY AUTH/,/# END SSH KEY AUTH/p' /etc/ssh/sshd_config_{{ item.name }}
+      loop: "{{ ok_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: sshd_blocks
+      changed_when: false
+
+    - name: The managed block disables passwords and allows key-only root where needed
+      ansible.builtin.assert:
+        that:
+          - "'PasswordAuthentication no' in item.stdout"
+          - "'PubkeyAuthentication yes' in item.stdout"
+          - "('PermitRootLogin prohibit-password' in item.stdout) == (item.item.prov_user == 'root')"
+          - (lookup('ansible.builtin.file', '/etc/ssh/sshd_config_' ~ item.item.name).splitlines() | first) == '# BEGIN SSH KEY AUTH'
+        quiet: true
+      loop: "{{ sshd_blocks.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Read account state
+      ansible.builtin.shell: |
+        for u in tpl_a prov_a tpl_b tpl_c new_d tpl_d dis_e tpl_e; do
+          if getent passwd "$u" >/dev/null; then
+            echo "$u exists shell=$(getent passwd "$u" | cut -d: -f7) expire=$(getent shadow "$u" | cut -d: -f8) home=$([ -d /home/$u ] && echo yes || echo no)"
+          else
+            echo "$u absent home=$([ -d /home/$u ] && echo yes || echo no)"
+          fi
+        done
+      register: accounts
+      changed_when: false
+
+    - name: Replaced template accounts are gone with their homes, kept and new ones are usable
+      ansible.builtin.assert:
+        that:
+          - "'tpl_a absent home=no' in accounts.stdout_lines"
+          - "'tpl_c absent home=no' in accounts.stdout_lines"
+          - "'tpl_d absent home=no' in accounts.stdout_lines"
+          - "'tpl_e absent home=no' in accounts.stdout_lines"
+          - "'tpl_b exists shell=/bin/bash expire= home=yes' in accounts.stdout_lines"
+          - "'prov_a exists shell=/bin/bash expire= home=yes' in accounts.stdout_lines"
+          - "'new_d exists shell=/bin/bash expire= home=yes' in accounts.stdout_lines"
+          - "'dis_e exists shell=/bin/bash expire= home=yes' in accounts.stdout_lines"
+        fail_msg: "{{ accounts.stdout_lines }}"
+
+    - name: Check which saved password each kept, created or enabled account really has
+      ansible.builtin.shell: |
+        python3 -W ignore - <<'PY'
+        import subprocess
+        def crypt(password, h):  # Python 3.13 has no crypt module, so use libcrypt through perl
+            return subprocess.run(['perl', '-e', 'print crypt($ARGV[0], $ARGV[1])', password, h], capture_output=True, text=True, check=True).stdout
+        shadow = {l.split(':')[0]: l.split(':')[1] for l in open('/etc/shadow')}
+        def check(user, password):
+            h = shadow[user]
+            return h not in ('', '!', '*') and crypt(password, h) == h
+        base = '{{ cert_auth_test_creds }}/passwords/{{ key_hash }}'
+        for vm, user, template in [('keep', 'tpl_b', 'pw-b-template'), ('create', 'new_d', None), ('enable', 'dis_e', None)]:
+            saved = open(f'{base}/vm-{vm}/{user}.password').read().strip()
+            print(user, 'saved-len', len(saved), 'saved-ok', check(user, saved),
+                  'template-ok', bool(template) and check(user, template))
+        PY
+      register: passwords
+      changed_when: false
+
+    - name: Random 64-character passwords were saved before they were applied
+      ansible.builtin.assert:
+        that:
+          - "'tpl_b saved-len 64 saved-ok True template-ok False' in passwords.stdout_lines"
+          - "'new_d saved-len 64 saved-ok True template-ok False' in passwords.stdout_lines"
+          - "'dis_e saved-len 64 saved-ok True template-ok False' in passwords.stdout_lines"
+        fail_msg: "{{ passwords.stdout_lines }}"
+
+    - name: Saved passwords and sudoers drop-ins have safe permissions
+      ansible.builtin.shell: |
+        stat -c '%a %n' {{ cert_auth_test_creds }}/passwords/{{ key_hash }}/vm-*/*.password
+        stat -c '%a %n' /etc/sudoers.d/99-ssh-provisioning-*
+        ls /etc/sudoers.d/
+      register: perms
+      changed_when: false
+
+    - name: Only owner-readable password files; no sudoers entry for root or the failed scenarios
+      ansible.builtin.assert:
+        that:
+          - perms.stdout_lines | select('match', '^600 .*[.]password$') | list | length == 3
+          - perms.stdout_lines | select('match', '^440 /etc/sudoers.d/99-ssh-provisioning-') | list | length == 4
+          - "'99-ssh-provisioning-root' not in perms.stdout"
+          - "'99-ssh-provisioning-missing-off' not in perms.stdout"
+        fail_msg: "{{ perms.stdout_lines }}"
+
+    # --- scenarios that had to fail closed -----------------------------------------------------
+    - name: The template password still works where bootstrap refused to run
+      ansible.builtin.command: >-
+        sshpass -p {{ item.template_password }} ssh -o PubkeyAuthentication=no {{ ssh_opts }}
+        -p {{ item.port }} {{ item.template_user }}@127.0.0.1 true
+      loop: "{{ fail_scenarios }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: false
+
+    - name: Nothing was changed where bootstrap refused to run
+      ansible.builtin.shell: |
+        getent passwd ghost_f && echo ghost_f-created
+        [ "$(getent shadow dis_g | cut -d: -f8)" = 1 ] || echo dis_g-enabled
+        [ -e /home/dis_g/.ssh/authorized_keys ] && echo dis_g-key
+        grep -l 'SSH KEY AUTH' /etc/ssh/sshd_config_missing-off /etc/ssh/sshd_config_disabled-off
+        ls {{ cert_auth_test_creds }}/passwords/{{ key_hash }}/vm-missing-off {{ cert_auth_test_creds }}/passwords/{{ key_hash }}/vm-disabled-off 2>/dev/null
+        true
+      register: untouched
+      changed_when: false
+      failed_when: untouched.stdout | trim | length > 0

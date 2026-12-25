@@ -1,0 +1,160 @@
+# Lanista: outbound WireGuard on the range router (router.outbound_wireguard_config / outbound_wireguard_vlans).
+#
+# Traffic that starts in one of the listed VLANs and leaves the range is marked in mangle/PREROUTING and routed by
+# an `ip rule` into a dedicated routing table whose default route is the WireGuard interface. Everything else keeps
+# the normal route out of the WAN interface. Never marked (always local): the range itself, the Lanista host network
+# 192.0.2.0/24, the Lanista user WireGuard network, and the inbound WireGuard client network when that is enabled.
+#
+# Kill switch: if the tunnel is down, the table falls back to an `unreachable` default route, and a filter rule
+# rejects any marked packet that would leave through another interface, so listed VLANs never leak to the WAN.
+#
+# Testing mode: forwarded tunnel traffic goes through the stock FORWARD chains like any other egress; nothing here
+# accepts it, so when testing mode removes the "User Default: External Rule" the tunnel egress is blocked too.
+#
+# Not supported (as upstream): IPv6, split tunnels. The config's DNS/Table/FwMark/Pre*/Post*/SaveConfig keys are
+# dropped: routing is ours, and the VLANs keep using the router for DNS.
+- name: Load Lanista WireGuard variables
+  ansible.builtin.include_tasks: lanista-wg-vars.yml
+
+- name: Validate the outbound WireGuard settings
+  ansible.builtin.assert:
+    that:
+      - lanista_owg_vlans | length > 0
+      - router.outbound_wireguard_config is search('(?im)^\s*\[Interface\]')
+      - router.outbound_wireguard_config is search('(?im)^\s*\[Peer\]')
+      - router.outbound_wireguard_config is search('(?im)^\s*PrivateKey\s*=')
+    fail_msg: >-
+      router.outbound_wireguard_vlans must list at least one VLAN and router.outbound_wireguard_config must be a
+      WireGuard client config with an [Interface] (PrivateKey, Address) and a [Peer] section
+    quiet: true
+
+- name: Check for wireguard-tools
+  ansible.builtin.command: which wg-quick
+  register: lanista_owg_which
+  changed_when: false
+  failed_when: false
+
+- name: Install wireguard-tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: lanista_owg_which.rc != 0
+
+# Debian 13 ships its iproute2 defaults in /usr/share and has no /etc/iproute2
+- name: Create the directory for routing table names
+  ansible.builtin.file:
+    path: /etc/iproute2/rt_tables.d
+    state: directory
+    mode: "0755"
+
+- name: Name the outbound WireGuard routing table
+  ansible.builtin.copy:
+    dest: /etc/iproute2/rt_tables.d/lanista-outbound-wg.conf
+    content: "{{ lanista_owg_table }} {{ lanista_owg_if }}\n"
+    mode: "0644"
+
+- name: Write the outbound WireGuard interface config
+  ansible.builtin.copy:
+    dest: "/etc/wireguard/{{ lanista_owg_if }}.conf"
+    mode: "0600"
+    owner: root
+    group: root
+    content: |
+      # Managed by Lanista (setup-outbound-wireguard.yml). Edit outbound_wireguard_config in the range config instead.
+      {% for raw in router.outbound_wireguard_config.splitlines() %}
+      {% set line = raw | trim %}
+      {% set key = (line.split('=')[0] | trim | lower) if '=' in line else '' %}
+      {% if key not in ['dns', 'table', 'fwmark', 'preup', 'predown', 'postup', 'postdown', 'saveconfig'] %}
+      {{ line }}
+      {% endif %}
+      {% if line | lower == '[interface]' %}
+      Table = off
+      PostUp = ip route replace default dev %i table {{ lanista_owg_table }}
+      PostUp = ip route replace unreachable default metric 4096 table {{ lanista_owg_table }}
+      PostUp = ip rule show | grep 'fwmark {{ lanista_owg_mark }} lookup' >/dev/null || ip rule add fwmark {{ lanista_owg_mark }} lookup {{ lanista_owg_table }} priority {{ lanista_owg_priority }}
+      PostUp = sysctl -q -w net.ipv4.conf.%i.rp_filter=2
+      {% endif %}
+      {% endfor %}
+  register: lanista_owg_conf
+
+# The rule and the fallback route are also kept while the tunnel is down (kill switch); wg-quick's PostUp re-adds
+# them at boot.
+- name: Ensure the policy routing rule and the kill-switch route
+  ansible.builtin.shell: |
+    set -euo pipefail
+    changed=0
+    if ! ip rule show | grep -E 'fwmark {{ lanista_owg_mark }} lookup ({{ lanista_owg_table }}|{{ lanista_owg_if }})' >/dev/null; then
+      ip rule add fwmark {{ lanista_owg_mark }} lookup {{ lanista_owg_table }} priority {{ lanista_owg_priority }}
+      changed=1
+    fi
+    if ! ip route show table {{ lanista_owg_table }} | grep '^unreachable default' >/dev/null; then
+      ip route replace unreachable default metric 4096 table {{ lanista_owg_table }}
+      changed=1
+    fi
+    echo "changed=$changed"
+  args:
+    executable: /bin/bash
+  register: lanista_owg_policy
+  changed_when: "'changed=1' in lanista_owg_policy.stdout"
+
+- name: Start the outbound WireGuard tunnel (systemd)
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ lanista_owg_if }}"
+    enabled: true
+    state: "{{ 'restarted' if lanista_owg_conf is changed else 'started' }}"
+  when: lanista_wg_systemd | bool
+
+- name: Start the outbound WireGuard tunnel (wg-quick)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if ip link show {{ lanista_owg_if }} >/dev/null 2>&1; then
+      {% if lanista_owg_conf is changed %}
+      wg-quick down {{ lanista_owg_if }}
+      wg-quick up {{ lanista_owg_if }}
+      echo changed
+      {% endif %}
+      true
+    else
+      wg-quick up {{ lanista_owg_if }}
+      echo changed
+    fi
+  args:
+    executable: /bin/bash
+  register: lanista_owg_up
+  changed_when: "'changed' in lanista_owg_up.stdout"
+  when: not (lanista_wg_systemd | bool)
+
+- name: Route the listed VLANs through the tunnel
+  ansible.builtin.include_tasks: lanista-wg-iptables.yml
+  vars:
+    lanista_wg_chains_state: present
+    lanista_wg_chains:
+      # mangle: mark VLAN traffic that leaves the range (exclusions RETURN first)
+      - table: mangle
+        chain: LANISTA_OUTBOUND_WG
+        parent: PREROUTING
+        position: 1
+        rules: "{{ lanista_owg_mangle_rules }}"
+      # mangle: clamp TCP MSS to the tunnel MTU
+      - table: mangle
+        chain: LANISTA_OUTBOUND_WG_MSS
+        parent: FORWARD
+        position: 1
+        rules:
+          - "-o {{ lanista_owg_if }} -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+      # nat: source NAT to the tunnel address
+      - table: nat
+        chain: LANISTA_OUTBOUND_WG
+        parent: POSTROUTING
+        position: 1
+        rules:
+          - "-o {{ lanista_owg_if }} -j MASQUERADE"
+      # filter: kill switch, marked traffic may only leave through the tunnel
+      - table: filter
+        chain: LANISTA_OUTBOUND_WG
+        parent: FORWARD
+        position: 1
+        rules:
+          - "-m mark --mark {{ lanista_owg_mark }} ! -o {{ lanista_owg_if }} -j REJECT --reject-with icmp-net-unreachable"

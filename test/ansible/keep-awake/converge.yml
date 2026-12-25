@@ -1,0 +1,7 @@
+# The installer must stop a server from going to sleep. A Debian with a desktop suspends after 15 idle minutes.
+- name: Keep the server awake
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Apply the installer's tasks
+      ansible.builtin.include_tasks: "{{ lanista_repo }}/lanista-server/ansible/proxmox-install/tasks/keep-awake.yml"
