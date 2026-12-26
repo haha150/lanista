@@ -484,12 +484,10 @@ from the Go versions: install from scratch.
 
 - New certificates have an ECDSA key instead of RSA. Every current browser knows it.
 - Should requests of the inventory program to Proxmox have a time limit? Without one a hanging Proxmox blocks Ansible forever.
-- Aborting a template build ends Packer at once, so a half-built VM can stay in Proxmox. Give Packer time to clean up?
 - A `requirements.yml` goes to ansible-galaxy unchanged, so it can name local paths. Refuse local paths and `include:`?
 - `lanista range config edit` keeps the text in `/tmp/lanista-config.yml`: a fixed name in a shared folder. Move it to the user's
   own folder? (advice: yes)
 - Sign-in with other services (SSO): the web UI has no button for it; the API has it. Decided by the user on 2026-12-24: no button for now.
-- `docs/docs/configuration.mdx` names `script:///file` for notifications, which never worked. Remove the line?
 - Keep the built-in remote desktop next to Guacamole?
 - `check_router_addresses` (the host checks the addresses of routers) is off by default. On for everybody after some time in use?
 - `lanista --verbose` shows the first and last three characters of the API key. Hide them too?

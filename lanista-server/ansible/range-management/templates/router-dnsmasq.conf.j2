@@ -1,5 +1,9 @@
 server=10.{{ range_second_octet }}.{{ item }}.254
 interface={{ interface_name }}
 dhcp-range=10.{{ range_second_octet }}.{{ item }}.100,10.{{ range_second_octet }}.{{ item }}.253,255.255.255.0,12h
+# The addresses of VMs in the range config are for nobody else
+{% for octet in lanista | selectattr('vlan', 'equalto', item) | map(attribute='ip_last_octet') | map('int') | unique | sort if octet >= 100 %}
+dhcp-host=id:config-{{ octet }},10.{{ range_second_octet }}.{{ item }}.{{ octet }}
+{% endfor %}
 dhcp-option={{ interface_name }},3,10.{{ range_second_octet }}.{{ item }}.254
 dhcp-option={{ interface_name }},6,10.{{ range_second_octet }}.{{ item }}.254

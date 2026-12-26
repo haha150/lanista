@@ -2843,7 +2843,7 @@ Flags:
 #### `lanista templates abort`
 
 ```text
-Finds any running packer processes with the given user's username and kills them. It uses a SIGINT signal, which should cause packer to clean up the running VMs
+Stops the running template builds of the user and empties their queue. Packer deletes the VMs it was building; the answer says so if one is left
 
 Usage:
   lanista templates abort [flags]

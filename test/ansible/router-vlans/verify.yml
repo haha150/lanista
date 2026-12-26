@@ -21,6 +21,11 @@
           - state.stdout is search('vlan100 .* 10\.2\.100\.254/24')
           - state.stdout_lines | select('search', '-s 10.2.10.0/24 .*-o wan0 -j MASQUERADE') | length == 1
           - "'interface=vlan10\n' in state.stdout"
+          - state.stdout_lines | select('match', 'dhcp-host=') | list == ['dhcp-host=id:config-150,10.2.10.150']
+
+    - name: The DHCP server understands its config
+      ansible.builtin.command: dnsmasq --test --conf-dir=/etc/dnsmasq.d
+      changed_when: false
 
     - name: The last run stopped right after it added the interface
       ansible.builtin.shell: |

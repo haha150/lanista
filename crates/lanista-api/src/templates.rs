@@ -315,10 +315,12 @@ pub fn abort_packer(ctx: &Ctx) -> Answer {
     let user = ctx.user()?;
     let error = |text| fail(StatusCode::INTERNAL_SERVER_ERROR, text);
     let name = user.proxmox_username();
-    if !packer_builds::abort(&ctx.app, user) {
+    let Some(warnings) = packer_builds::abort(&ctx.app, user) else {
         return Err(error(format!("No packer processes found for user {name}")));
-    }
-    ok(format!("Packer process(es) aborted for user {name}"))
+    };
+    let mut lines = vec![format!("Packer process(es) aborted for user {name}")];
+    lines.extend(warnings);
+    ok(lines.join("\n"))
 }
 
 /// The only directory at the top of a tar file.
@@ -828,6 +830,51 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn warns_about_vms_that_are_left() {
+        // What a build makes has the name of the template, and is not a template yet
+        let p = pretend::start(|_, _| {
+            Ok(object!([
+                {"type": "qemu", "template": 1, "vmid": 100, "name": "other", "node": "pve"},
+                {"type": "qemu", "vmid": 101, "name": "global", "node": "pve"},
+            ]))
+        });
+        let (t, _, key) = setup(&p);
+        let build = || {
+            t.call(
+                "POST",
+                "/templates",
+                &key,
+                object!({"templates": ["global"]}),
+            )
+            .0
+        };
+        let warning = "Warning: the build left the VM global (101) in Proxmox. Delete it there.";
+        t.program("packer", "echo begin; exit 1");
+        assert_eq!(build(), 200);
+        let (status, log) = wait_for_end(&t, 1).remove(0);
+        assert_eq!(status, "failure");
+        assert!(log.contains(warning), "{log}");
+
+        until("the queue is empty", || t.state::<Builds>().is_empty());
+        t.program("packer", "echo again; sleep 60");
+        assert_eq!(build(), 200);
+        until("the build runs", || {
+            t.call("GET", "/templates/logs", &key, object!(null)).1["result"]
+                .as_str()
+                .is_some_and(|log| log.starts_with("again"))
+        });
+        let (status, answer) = t.call("POST", "/templates/abort", &key, object!(null));
+        assert_eq!(status, 200);
+        let answer = answer["result"].as_str().unwrap();
+        assert!(
+            answer.contains("aborted for user aa\n") && answer.ends_with(warning),
+            "{answer}"
+        );
+        let log = fs::read_to_string(t.path("users/aa/packer.log")).unwrap();
+        assert!(log.starts_with("again") && log.contains(warning), "{log}");
     }
 
     #[test]

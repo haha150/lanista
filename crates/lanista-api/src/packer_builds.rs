@@ -16,11 +16,14 @@ use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
 /// Between the starts of two builds, so that Proxmox does not get all of them at once.
 const STAGGER: Duration = Duration::from_secs(3);
+
+/// How long an abort waits for Packer to delete its VMs, which takes about 4 seconds. After that the user gets an answer.
+const ABORT_WAIT: Duration = Duration::from_secs(12);
 
 const COMPLETE: &str = "\n\n=>================\n=> Build complete!\n=>================\n\n";
 
@@ -123,8 +126,9 @@ pub fn start(
     }
 }
 
-/// Stops the builds of a user and empties their queue. Returns whether something was running.
-pub fn abort(app: &Arc<App>, user: &User) -> bool {
+/// Stops the builds of a user and empties their queue. `None` when nothing was running, or else what the user has to know
+/// about VMs that are left.
+pub fn abort(app: &Arc<App>, user: &User) -> Option<Vec<String>> {
     let mut builds = Vec::new();
     app.state::<Builds>().0.lock().retain(|b| {
         let mine = b.user.id() == user.id();
@@ -135,23 +139,44 @@ pub fn abort(app: &Arc<App>, user: &User) -> bool {
     });
     // Before any process ends: its thread must know that this was not a failure, and must not start the next build
     builds.retain(|build| build.finish(app, "aborted"));
-    let found = !builds.is_empty();
+    if builds.is_empty() {
+        return None;
+    }
+    let mut waiting: Vec<_> = builds.iter().map(|b| b.template.clone()).collect();
+    let (sender, ended) = mpsc::channel();
     for build in builds {
-        let app = app.clone();
+        let (app, sender) = (app.clone(), sender.clone());
         app.state::<CommandManager>().stop(&build.id);
         // Packer deletes its VM now, which can take a while. Or the build is between two commands, and starts the next one
         // just now.
         std::thread::spawn(move || {
             let mut quiet = 0;
-            while quiet < 50 {
+            while quiet < 10 {
                 std::thread::sleep(Duration::from_millis(100));
                 if !app.state::<CommandManager>().stop(&build.id) {
                     quiet += 1;
                 }
             }
+            let left = build.left_vm(&app);
+            if let Some(text) = &left {
+                append(&user_path(&app, &build.user, "packer.log"), text);
+            }
+            let _ = sender.send((build.template.clone(), left));
         });
     }
-    found
+    drop(sender);
+    let end = Instant::now() + ABORT_WAIT;
+    let mut warnings = Vec::new();
+    while let Ok((template, left)) =
+        ended.recv_timeout(end.saturating_duration_since(Instant::now()))
+    {
+        waiting.retain(|t| *t != template);
+        warnings.extend(left);
+    }
+    warnings.extend(waiting.iter().map(|template| {
+        format!("Packer is still deleting the VM {template}. Check in Proxmox in a few minutes that it is gone.")
+    }));
+    Some(warnings)
 }
 
 impl Build {
@@ -177,6 +202,9 @@ impl Build {
                 tracing::error!("building {} failed: {e:#}", self.template);
                 if !self.is_aborted() {
                     append(&log, &format!("Error: {e:#}\n"));
+                    if let Some(text) = self.left_vm(app) {
+                        append(&log, &format!("{text}\n"));
+                    }
                 }
                 "failure"
             }
@@ -208,6 +236,30 @@ impl Build {
             log_history::finish(app, &log.id, status, &log.file, Utc::now());
         }
         true
+    }
+
+    /// After a build that did not succeed: a warning when Packer has not deleted its VM.
+    fn left_vm(&self, app: &App) -> Option<String> {
+        let vms = app
+            .proxmox_for(&self.user)
+            .and_then(|proxmox| Ok(proxmox.resources("vm")?));
+        let text = match vms {
+            Ok(vms) => {
+                let vm = vms
+                    .iter()
+                    .find(|vm| vm.name == self.template && !vm.template)?;
+                format!(
+                    "Warning: the build left the VM {} ({}) in Proxmox. Delete it there.",
+                    vm.name, vm.vmid
+                )
+            }
+            Err(e) => format!(
+                "Warning: cannot check whether the build left the VM {} in Proxmox: {e:#}",
+                self.template
+            ),
+        };
+        tracing::warn!("{text}");
+        Some(text)
     }
 
     fn log_of(&self) -> LogOf<'_> {

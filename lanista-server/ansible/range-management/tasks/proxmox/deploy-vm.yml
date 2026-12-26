@@ -212,7 +212,8 @@
 # The 'until' is a way to fail if the VM has a self-assigned 169.254.0.0/16 or a Docker 172.17.0.0/16 IP
 # Since all VMs are created with DHCP, we need to check that the last octet of the IP address is >= 100 if it starts with 10
 # If the IP starts with 192, we accept the IP as valid as it is the router WAN network and a user can't force that IP
-# If the user has specified force_ip, the inventory will return the config IP if the VM is still booting and hasn't DHCP'd yet
+# If the user has specified force_ip, the inventory will return the config IP if the VM is still booting and hasn't DHCP'd yet:
+# that one does not count, also when it is >= 100. DHCP gives it to nobody (router-dnsmasq.conf.j2)
 - name: Wait for VM to acquire an IP address
   delegate_to: localhost
   ansible.builtin.command:
@@ -240,6 +241,9 @@
         (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[-1] | int >= 100
         and
         (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).split('.')[0] | int == 10
+        and
+        not ((item | default({})).force_ip | default(false) | bool and
+             (nodecheck.stdout | from_json | json_query('ansible_host') | default('')).endswith('.' ~ item.vlan ~ '.' ~ item.ip_last_octet))
       )
       or
       (golden_ip != '' and nodecheck.stdout | from_json | json_query('ansible_host') | default('') == golden_ip)

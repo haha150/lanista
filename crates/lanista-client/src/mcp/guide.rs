@@ -94,6 +94,46 @@ const PAGES: &[(&str, &str, &str)] = &[
         "docs/infrastructure-operations/range-links.md"
     ),
     page!(
+        "tailnets",
+        "reaching and sharing ranges with the Tailscale app",
+        "docs/infrastructure-operations/tailnets.md"
+    ),
+    page!(
+        "dns",
+        "names in a range, and the DNS servers that routers ask",
+        "docs/infrastructure-operations/DNS.md"
+    ),
+    page!(
+        "guacamole",
+        "all machines in the browser",
+        "docs/infrastructure-operations/guacamole.md"
+    ),
+    page!(
+        "quotas",
+        "limits for users",
+        "docs/administration/quotas.md"
+    ),
+    page!(
+        "cluster",
+        "using several Proxmox servers",
+        "docs/infrastructure-operations/cluster.md"
+    ),
+    page!(
+        "web-proxy",
+        "a server that reaches the internet through a proxy",
+        "docs/infrastructure-operations/web-proxy.md"
+    ),
+    page!(
+        "backups",
+        "backing up and restoring Lanista itself",
+        "docs/infrastructure-operations/backups.md"
+    ),
+    page!(
+        "updating",
+        "updating the server and the client",
+        "docs/infrastructure-operations/updating.md"
+    ),
+    page!(
         "active-directory",
         "an example of a small domain",
         "docs/environment-guides/basic-ad-network.md"

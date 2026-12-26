@@ -64,7 +64,7 @@ pub fn register(root: &mut Command) {
             )
             .sub(
                 Command::new("abort", "Kill any running packer processes for the given user (default: calling user)")
-                    .long("Finds any running packer processes with the given user's username and kills them. It uses a SIGINT signal, which should cause packer to clean up the running VMs")
+                    .long("Stops the running template builds of the user and empties their queue. Packer deletes the VMs it was building; the answer says so if one is left")
                     .args(Args::None)
                     .run(|ctx, _| print_result(&ctx.send_empty("POST", "/templates/abort")?)),
             )

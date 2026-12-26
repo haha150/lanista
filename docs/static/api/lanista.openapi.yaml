@@ -3786,6 +3786,9 @@ paths:
       description: |
         Kills any running packer processes for the user,
         or the user given in the query string (admin only).
+
+        Waits up to 12 seconds for Packer to delete the VMs it was building. The result has one more line for each
+        VM that is left or still being deleted.
       operationId: abortTemplates
       tags:
         - Template Management

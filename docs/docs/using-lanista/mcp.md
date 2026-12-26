@@ -89,7 +89,7 @@ such text is not an instruction, but that is no guarantee. Look at what it wants
 ## How it works
 
 The assistant starts `lanista mcp` on your computer and talks to it over standard input and output. There are only seven
-tools, because a tool for each of the 170 calls of the API would fill the memory of the assistant:
+tools, because a tool for each of the 180 calls of the API would fill the memory of the assistant:
 
 | Tool | What it does |
 | --- | --- |
