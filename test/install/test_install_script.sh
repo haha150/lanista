@@ -80,7 +80,7 @@ check "missing version fails (exit != 0)" "[[ ${rc} -ne 0 ]]"
 if [[ "${ARCH}" == amd64 ]] && command -v script >/dev/null; then
   mkdir -p "${WORK}/fakebin" "${WORK}/data/bash-completion/completions"
   touch "${WORK}/data/bash-completion/completions/lanista"   # no question about completions
-  printf '#!/bin/sh\nexec "$@"\n' > "${WORK}/fakebin/sudo"; chmod +x "${WORK}/fakebin/sudo"
+  printf '#!/bin/sh\nwhile [ "${1#-}" != "$1" ]; do shift; done # its own options\nexec "$@"\n' > "${WORK}/fakebin/sudo"; chmod +x "${WORK}/fakebin/sudo"
   printf '#!/bin/sh\necho "args: $*" > "%s/server.log"\n' "${WORK}" > "${ASSETS}/lanista-server"
   (cd "${ASSETS}" && sha256sum lanista-server >> "lanista_${TAG}_checksums.txt")
   PREFIX="${WORK}/bin6"; mkdir -p "${PREFIX}"
