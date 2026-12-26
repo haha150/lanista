@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::models::{Table, User};
 use crate::sources::sync;
 use crate::{
-    address_check, antisandbox, auto_shutdown, default_roles, files, guacamole, host_users,
+    address_check, antisandbox, auto_shutdown, backup, default_roles, files, guacamole, host_users,
     inbound_wireguard, log_history, processes, provisioning, proxmox, ranges, sdn, tailnets,
     templates, updates, users,
 };
@@ -24,6 +24,7 @@ const SERVICE_USER: &str = "lanista";
 pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     auto_shutdown::register_job(app);
     updates::register_job(app);
+    backup::register_job(app);
     tailnets::register_job(app);
     guacamole::register_job(app);
     antisandbox::register_job(app);
@@ -133,7 +134,7 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
 
 /// Makes the user ROOT with a new API key and a new Proxmox token. When there is one already, only these change, because
 /// blueprints and sources can belong to it.
-fn create_root(app: &App) -> anyhow::Result<()> {
+pub fn create_root(app: &App) -> anyhow::Result<()> {
     let mut root = User::find(&app.db, "userID", "ROOT")?.unwrap_or_else(User::create);
     let (token_id, token_secret) = proxmox::create_root_token(app)?;
     let key = crypto::new_api_key("ROOT");

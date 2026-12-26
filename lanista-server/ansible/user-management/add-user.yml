@@ -44,7 +44,9 @@
         owner: lanista
         group: lanista
         mode: '0600'
-      when: user_has_default_range | default(create_default_range | default(true)) | bool
+      when:
+        - user_has_default_range | default(create_default_range | default(true)) | bool
+        - not user_is_restored | default(false)
 
     - name: Add the user to the host
       ansible.builtin.user:
@@ -121,6 +123,7 @@
         directory_mode: '0770'
         owner: "{{ username }}"
         group: lanista
+      when: not user_is_restored | default(false)
 
     - name: Chown the user's directory
       ansible.builtin.file:

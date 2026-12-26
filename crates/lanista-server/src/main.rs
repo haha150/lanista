@@ -4,6 +4,7 @@
 
 mod args;
 mod assets;
+mod backup;
 mod cert;
 mod checks;
 mod client_command;
@@ -86,6 +87,22 @@ fn run(options: &Options) -> Result<()> {
         !options.upgrade_check && options.upgrade_to.is_empty(),
         "ERROR: --check and --to only work together with --upgrade"
     );
+    for (value, act) in [
+        (
+            &options.backup,
+            &backup::once as &dyn Fn(&str) -> Result<()>,
+        ),
+        (&options.backup_daily, &backup::daily),
+        (&options.restore, &|file| {
+            backup::restore(file, options.no_prompt)
+        }),
+    ] {
+        if !value.is_empty() {
+            checks::root()?;
+            use_web_proxy(&Path::new(INSTALL_PATH).join("config.yml"))?;
+            return act(value).context("ERROR");
+        }
+    }
     let program = std::env::current_exe().context("Error getting executable path")?;
     let dir = program.parent().unwrap_or(Path::new("/"));
     if options.set_permissions {

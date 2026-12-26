@@ -4,6 +4,10 @@ alice GET /api/v2/diagnostics
 nobody GET /api/v2/diagnostics
 admin GET /api/v2/cluster/check
 alice GET /api/v2/cluster/check
+admin GET /api/v2/backups
+alice GET /api/v2/backups
+admin POST /api/v2/backups
+alice POST /api/v2/backups
 nobody GET /api/v2/cluster/check
 alice POST /api/v2/cluster/setup {}
 nobody POST /api/v2/cluster/setup {}

@@ -5,6 +5,7 @@ use crate::cli::Command;
 mod ansible;
 mod antisandbox;
 mod apikey;
+mod backup;
 mod blueprint;
 mod cluster;
 mod config_vm;
@@ -51,6 +52,7 @@ pub fn register(root: &mut Command) {
     exercise::register(root);
     tailnet::register(root);
     mcp::register(root);
+    backup::register(root);
     cluster::register(root);
     power::register(root);
     quota::register(root);

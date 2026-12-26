@@ -24,6 +24,9 @@ use crate::{INSTALL_PATH, VERSION, config, file};
 /// Tells `--update` that the installed version is saved already.
 const SAVED_VERSION_ENV: &str = "LANISTA_VERSION_SAVED";
 
+/// How many saved versions stay in `previous-versions`.
+pub const KEEP: usize = 3;
+
 /// The services of an installed server. Tests use pretend ones.
 pub trait Services {
     fn stop(&self) -> Result<()>;
@@ -67,6 +70,7 @@ impl<S: Services> Install<S> {
     pub fn save(&self) -> Result<PathBuf> {
         let all = self.root.join("previous-versions");
         file::make_dir(&all, 0o755)?;
+        remove_old_versions(&self.root, KEEP - 1)?; // first, they take space
         self.check_space(&all)?;
         let dir = all.join(chrono::Utc::now().format("%Y%m%d-%H%M%S%.3f").to_string());
         // The database and config hold secrets
@@ -187,10 +191,43 @@ impl<S: Services> Install<S> {
     }
 }
 
+/// Removes all but the newest saved versions. Other files in that folder stay.
+pub fn remove_old_versions(root: &Path, keep: usize) -> Result<()> {
+    let all = root.join("previous-versions");
+    let mut saved = Vec::new();
+    for entry in fs::read_dir(&all).into_iter().flatten() {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        // 20261222-180000.000
+        let time = name.strip_suffix("-before-restore").unwrap_or(&name);
+        if chrono::NaiveDateTime::parse_from_str(time, "%Y%m%d-%H%M%S%.3f").is_ok() {
+            saved.push(name);
+        }
+    }
+    saved.sort();
+    for old in &saved[..saved.len().saturating_sub(keep)] {
+        file::remove(&all.join(old))?;
+    }
+    Ok(())
+}
+
 /// Copies with owners, permissions and links.
 fn copy_all(from: &Path, to: &Path) -> Result<()> {
     process::check(command("cp").args(["-a", "--"]).arg(from).arg(to))
         .with_context(|| format!("copy {}", from.display()))
+}
+
+/// One upgrade or restore at a time.
+pub fn lock(root: &Path) -> Result<Flock<File>> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(O_NOFOLLOW)
+        .open(root.join("install/.upgrade.lock"))?;
+    Flock::lock(lock, FlockArg::LockExclusiveNonblock)
+        .map_err(|_| anyhow!("another upgrade or restore is running"))
 }
 
 pub fn upgrade(tag: &str, check_only: bool) -> Result<()> {
@@ -224,17 +261,7 @@ pub fn upgrade(tag: &str, check_only: bool) -> Result<()> {
         return Ok(());
     }
 
-    let lock = root.join("install/.upgrade.lock");
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .mode(0o600)
-        .custom_flags(O_NOFOLLOW)
-        .open(&lock)?;
-    let _lock = Flock::lock(lock, FlockArg::LockExclusiveNonblock)
-        .map_err(|_| anyhow!("another upgrade is running"))?;
+    let _lock = lock(root)?;
     check_not_busy()?;
     let temporary = tempfile::Builder::new()
         .prefix(".upgrade-")
@@ -304,7 +331,7 @@ fn run_update(program: &Path, saved: &Path, log: &File) -> Result<()> {
     Ok(())
 }
 
-fn check_not_busy() -> Result<()> {
+pub fn check_not_busy() -> Result<()> {
     if process::is_building() {
         bail!(
             "a template is being built or a range is being deployed. Nothing was changed; try again when that is done"
@@ -518,6 +545,26 @@ mod tests {
         ] {
             assert_eq!(content(path.clone()), want, "{path:?}");
         }
+    }
+
+    #[test]
+    fn only_the_newest_versions_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = dir.path().join("previous-versions");
+        let names = [
+            "20261220-100000.000",
+            "20261221-100000.000",
+            "20261222-100000.000-before-restore",
+            "20261223-100000.000",
+            "my notes",
+        ];
+        for name in names {
+            fs::create_dir_all(all.join(name)).unwrap();
+        }
+        remove_old_versions(dir.path(), 2).unwrap();
+        let left: Vec<_> = names.iter().filter(|n| all.join(n).exists()).collect();
+        assert_eq!(left, [&names[2], &names[3], &names[4]]);
+        remove_old_versions(&dir.path().join("none"), 2).unwrap();
     }
 
     #[test]

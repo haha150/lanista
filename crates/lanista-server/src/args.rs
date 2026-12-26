@@ -9,6 +9,12 @@ pub struct Options {
     pub upgrade: bool,
     pub upgrade_check: bool,
     pub upgrade_to: String,
+    /// A folder
+    pub backup: String,
+    /// A folder, or `off`
+    pub backup_daily: String,
+    /// A file
+    pub restore: String,
     pub version: bool,
     pub help: bool,
     pub no_prompt: bool,
@@ -26,7 +32,15 @@ enum Target<'a> {
 }
 
 /// Name and description of every flag, in the order of the help text.
-const FLAGS: [(&str, &str); 11] = [
+const FLAGS: [(&str, &str); 14] = [
+    (
+        "backup",
+        "make a backup of Lanista, without the VMs, in this folder",
+    ),
+    (
+        "backup-daily",
+        "make a backup in this folder every day, or \"off\"",
+    ),
     (
         "check",
         "with --upgrade: only tell whether there is a newer release",
@@ -41,6 +55,10 @@ const FLAGS: [(&str, &str); 11] = [
     (
         "no-prompt",
         "run the installer without prompting for confirmation",
+    ),
+    (
+        "restore",
+        "put back this backup, on the same server or on a new one with Lanista",
     ),
     (
         "to",
@@ -61,6 +79,9 @@ const FLAGS: [(&str, &str); 11] = [
 impl Options {
     fn target(&mut self, name: &str) -> Option<Target<'_>> {
         Some(Target::Switch(match name {
+            "backup" => return Some(Target::Text(&mut self.backup)),
+            "backup-daily" => return Some(Target::Text(&mut self.backup_daily)),
+            "restore" => return Some(Target::Text(&mut self.restore)),
             "check" => &mut self.upgrade_check,
             "debug" => &mut self.debug,
             "h" | "help" => &mut self.help,
@@ -114,6 +135,10 @@ impl Options {
                         None => args
                             .next()
                             .ok_or_else(|| format!("flag needs an argument: -{name}"))?,
+                    };
+                    // An unset variable in a script must not start something else
+                    if text.is_empty() {
+                        return Err(format!("flag needs an argument: -{name}"));
                     }
                 }
             }
@@ -142,12 +167,20 @@ Usage:
     lanista-server --no-prompt [nodename]
     lanista-server --upgrade [--check] [--to version]
     lanista-server --update
+    lanista-server --backup folder
+    lanista-server --backup-daily folder|off
+    lanista-server --restore file [--no-prompt]
 
 Flags:
 ",
     );
     for (name, description) in FLAGS {
-        let value = if name == "to" { " string" } else { "" };
+        let value = match name {
+            "to" => " string",
+            "backup" | "backup-daily" => " folder",
+            "restore" => " file",
+            _ => "",
+        };
         let gap = if name.len() == 1 { "\t" } else { "\n    \t" };
         let _ = writeln!(text, "  -{name}{value}{gap}{description}");
     }

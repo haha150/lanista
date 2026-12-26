@@ -8,6 +8,7 @@ pub mod antisandbox;
 pub mod app;
 pub mod archive;
 pub mod auto_shutdown;
+pub mod backup;
 pub mod blueprints;
 pub mod certificates;
 pub mod clock;

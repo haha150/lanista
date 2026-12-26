@@ -2,8 +2,8 @@
 
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
-    antisandbox, auto_shutdown, blueprints, cluster, connect, console, diagnostics, exercises,
-    golden, groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
+    antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console, diagnostics,
+    exercises, golden, groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
     machine_credentials, plan, power, quotas, ranges, records, remote, roles, snapshots, sources,
     tailnets, templates, testing_mode, users, vms, webui,
 };
@@ -362,6 +362,8 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
         "/sources/{sourceID}/collections",
         sources::list_source_collections,
     ),
+    (GET, "/backups", backup::get_backups),
+    (POST, "/backups", backup::create_backup),
     (GET, "/cluster", cluster::get_cluster),
     (GET, "/cluster/check", cluster::check_cluster),
     (POST, "/cluster/setup", cluster::set_up_cluster),

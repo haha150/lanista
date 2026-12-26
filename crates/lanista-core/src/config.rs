@@ -211,6 +211,10 @@ config! {
     http_proxy: String = String::new(),
     /// Names and addresses that are reached without it, besides Lanista's own.
     no_proxy: Vec<String> = Vec::new(),
+    /// Where the daily backups go. Empty: none.
+    backup_directory: String = String::new(),
+    /// How many of them stay.
+    backup_keep: i64 = 7,
     port: i64 = DEFAULT_PORT,
     admin_port: i64 = DEFAULT_ADMIN_PORT,
     reserved_range_numbers: Vec<i64> = Vec::new(),

@@ -8,6 +8,7 @@ import { RANGES_CHANGED, SessionContext, useSession, type Session } from './cont
 import { useAsync } from './hooks';
 import { Icon, Logo, type IconName } from './icons';
 import { THEMES, useTheme, type Theme } from './theme';
+import { BackupBar } from './pages/Backups';
 import { AdminPage } from './pages/Admin';
 import { AntiSandboxPage } from './pages/AntiSandbox';
 import { BlueprintsPage } from './pages/Blueprints';
@@ -396,6 +397,7 @@ function Shell() {
       </aside>
       <div className="content">
         {version.data?.latestVersion ? <UpdateBar current={version.data.version ?? ''} latest={version.data.latestVersion} url={version.data.latestURL} /> : null}
+        {user.isAdmin ? <BackupBar /> : null}
         {consoleVM ? null : (
           <div className="page-title">
             <h1>{page.label}</h1>

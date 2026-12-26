@@ -148,6 +148,7 @@ fn needs_root(ctx: &Ctx) -> bool {
         .iter()
         .any(|p| path.starts_with(p))
         || (path.starts_with("/range") && ctx.method == Method::DELETE)
+        || (path == "/backups" && ctx.method == Method::POST)
         || crate::tailnets::needs_root(ctx)
 }
 
@@ -160,7 +161,7 @@ fn choose_service(ctx: &Ctx) -> Result<Option<Response>, ApiError> {
         return Err(fail(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!(
-                "The :{} endpoint can only be used for users, making and deleting ranges, and the setup of a cluster. Use the :{} endpoint for all other actions.",
+                "The :{} endpoint can only be used for users, making and deleting ranges, backups, and the setup of a cluster. Use the :{} endpoint for all other actions.",
                 config.admin_port, config.port
             ),
         ));

@@ -1799,6 +1799,22 @@ pub struct ClusterVm {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupsResponse {
+    /// There is one every day
+    pub daily: bool,
+    pub directory: String,
+    pub keep: i64,
+    pub last_time: String,
+    pub last_file: String,
+    pub last_size: i64,
+    pub same_disk: bool,
+    /// The last one is older than two days
+    pub late: bool,
+    pub error: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GetClusterCheckResponse {
     pub ok: bool,

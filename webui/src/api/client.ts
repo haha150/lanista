@@ -1,6 +1,7 @@
 // Typed client for the Lanista (Lanista-compatible) REST API, base path /api/v2.
 // Auth is an API key sent as X-API-KEY, like the CLI (lanista-client/rest), or the token of a password sign-in.
 import type {
+  Backups,
   Cluster,
   ClusterCheck,
   AntiSandbox,
@@ -210,6 +211,14 @@ export class LanistaClient {
 
   version(): Promise<VersionResponse> {
     return this.request('GET', '/');
+  }
+
+  backups(): Promise<Backups> {
+    return this.request('GET', '/backups');
+  }
+
+  makeBackup(): Promise<{ result: string }> {
+    return this.request('POST', '/backups');
   }
 
   cluster(): Promise<Cluster> {

@@ -609,7 +609,7 @@ fn update_config(app: &App) -> anyhow::Result<()> {
     fs::write(&path, text).context("cannot write config.yml")
 }
 
-fn set_line(text: &str, name: &str, value: &str) -> String {
+pub fn set_line(text: &str, name: &str, value: &str) -> String {
     let new = format!("{name}: {value}");
     let is_setting = |line: &str| {
         line.strip_prefix(name)

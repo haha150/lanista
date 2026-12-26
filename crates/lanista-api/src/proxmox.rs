@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const PVEUM: &str = "/usr/sbin/pveum";
 const TOKEN: &str = "lanista-token";
 const TOKEN_COMMENT: &str = "Lanista Token - Do not modify or delete";
-const CREATED_BY: &str = "Created by Lanista";
+pub const CREATED_BY: &str = "Created by Lanista";
 
 fn root(app: &App) -> anyhow::Result<Proxmox> {
     app.root_proxmox()

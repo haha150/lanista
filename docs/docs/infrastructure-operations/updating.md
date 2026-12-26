@@ -54,7 +54,7 @@ To do it every Sunday at 4:00:
 echo '0 4 * * 0 root /opt/lanista/lanista-server --upgrade' | sudo tee /etc/cron.d/lanista-upgrade
 ```
 
-Saved versions are not removed. Delete old ones in `/opt/lanista/previous-versions` when you don't need them any more. They hold passwords and keys.
+The newest 3 saved versions stay, older ones are removed. They hold passwords and keys. They are on the same disk as Lanista, so they are no replacement for a [backup](backups.md).
 
 ### If the power goes out during an update
 

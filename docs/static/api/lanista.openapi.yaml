@@ -4642,6 +4642,70 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
+  /backups:
+    get:
+      operationId: getBackups
+      summary: Whether there are daily backups of Lanista, and how the last one went (admin only)
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: The daily backups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  daily:
+                    type: boolean
+                    description: There is one every day
+                  directory:
+                    type: string
+                  keep:
+                    type: integer
+                    description: How many stay
+                  lastTime:
+                    type: string
+                    description: Empty when there was none
+                  lastFile:
+                    type: string
+                  lastSize:
+                    type: integer
+                    description: In bytes
+                  sameDisk:
+                    type: boolean
+                    description: They are on the same disk as Lanista
+                  late:
+                    type: boolean
+                    description: The last one is older than two days
+                  error:
+                    type: string
+                    description: What is wrong with the newest one, empty when all is well
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      operationId: createBackup
+      summary: Make a backup of Lanista now, in the folder of the daily ones (admin only, admin API)
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: The name of the file
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '409':
+          description: Daily backups are off
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
   /cluster:
     get:
       operationId: getCluster

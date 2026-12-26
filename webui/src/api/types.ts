@@ -503,6 +503,19 @@ export interface Cluster {
   nodes: ClusterNode[];
 }
 
+export interface Backups {
+  daily: boolean;
+  directory: string;
+  keep: number;
+  lastTime: string;
+  lastFile: string;
+  lastSize: number;
+  sameDisk: boolean;
+  /** The last one is older than two days. */
+  late: boolean;
+  error: string;
+}
+
 export interface ClusterCheck {
   ok: boolean;
   items: { name: string; ok: boolean; message: string; fix: string }[];

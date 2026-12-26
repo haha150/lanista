@@ -24,6 +24,7 @@ Available Commands:
   ansible     Perform actions related to ansible roles and collections
   antisandbox Make Windows VMs look like real PCs, for malware analysis
   apikey      Store your Lanista API key in the system keyring
+  backup      Backups of Lanista itself (admin only)
   blueprint   Perform actions related to blueprints
   cluster     Use Lanista on a Proxmox cluster
   completion  Generate the autocompletion script for the specified shell
@@ -321,6 +322,53 @@ Usage:
 
 Flags:
   -h, --help   help for apikey
+```
+
+### `lanista backup`
+
+```text
+Backups of Lanista itself: users, ranges, settings, roles, templates and keys, but not the VMs (admin only).
+
+Turn them on, and put one back, on the server:
+
+  sudo lanista-server --backup-daily FOLDER
+  sudo lanista-server --restore FILE
+
+Usage:
+  lanista backup [command]
+
+Available Commands:
+  run         Make a backup now, in the folder of the daily backups
+  status      Show whether there are daily backups, and how the last one went
+
+Flags:
+  -h, --help   help for backup
+```
+
+#### `lanista backup run`
+
+```text
+Make a backup now, in the folder of the daily backups
+
+Usage:
+  lanista backup run [flags]
+
+Flags:
+  -h, --help   help for run
+```
+
+#### `lanista backup status`
+
+```text
+Show whether there are daily backups, and how the last one went.
+
+Ends with an error when the last one failed or is more than two days old.
+
+Usage:
+  lanista backup status [flags]
+
+Flags:
+  -h, --help   help for status
 ```
 
 ### `lanista blueprint`

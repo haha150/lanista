@@ -40,7 +40,7 @@ keyring = { version = "3", default-features = false }
 libc = "0.2"
 md-5 = "0.10"
 multer = "3"
-nix = { version = "0.30", features = ["user", "signal", "process", "fs", "hostname", "net", "socket"] }
+nix = { version = "0.30", features = ["user", "signal", "process", "fs", "hostname", "net", "socket", "term"] }
 parking_lot = "0.12"
 percent-encoding = "2"
 rand = "0.9"
