@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::IpAddr;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -29,6 +29,9 @@ pub const HEADSCALE_SHA256: &str =
 pub const HOST_IP: &str = "172.31.255.254";
 
 const UNIT: &str = "etc/systemd/system/lanista-tailnet@.service";
+
+/// The way to the list of relays. In a file of its own, which others can't read: it can have a password.
+const WEB_PROXY: &str = "etc/lanista/web-proxy.env";
 
 /// The configuration of a server. Both directories belong to it alone.
 pub fn config(listen: &str, url: &str, state_dir: &Path, run_dir: &Path) -> String {
@@ -70,6 +73,7 @@ Wants=network-online.target
 [Service]
 # the address range routers use ("+": as root)
 ExecStartPre=+/sbin/ip address replace {HOST_IP}/32 dev lo
+EnvironmentFile=-/{WEB_PROXY}
 ExecStart={} -c /etc/lanista/tailnets/%i.yaml serve
 DynamicUser=yes
 StateDirectory=lanista-tailnets/%i
@@ -138,6 +142,7 @@ fn download(url: &str, sha256: &str, path: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(directory)?;
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15 * 60)))
+        .proxy(lanista_core::web_proxy::for_ureq())
         .tls_config(lanista_core::tls::ureq_config(false))
         .build()
         .new_agent();
@@ -232,7 +237,22 @@ impl<'a> Systemd<'a> {
         if unit {
             self.systemctl(&["daemon-reload"])?;
         }
-        Ok(config || unit)
+        let proxy: String = lanista_core::web_proxy::environment()
+            .iter()
+            .map(|(name, value)| format!("{name}='{value}'\n"))
+            .collect();
+        let path = self.root.join(WEB_PROXY);
+        let same = fs::read_to_string(&path).unwrap_or_default() == proxy;
+        if !same {
+            fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .mode(0o600)
+                .open(&path)?
+                .write_all(proxy.as_bytes())?;
+        }
+        Ok(config || unit || !same)
     }
 
     fn start(&self, name: &str, changed: bool) -> anyhow::Result<()> {

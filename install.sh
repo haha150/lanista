@@ -849,7 +849,7 @@ main() {
                   "${tmpdir}/lanista-server"
                 else
                   if command -v sudo >/dev/null 2>&1; then
-                    sudo "${tmpdir}/lanista-server"
+                    sudo --preserve-env=http_proxy,https_proxy,HTTP_PROXY,HTTPS_PROXY "${tmpdir}/lanista-server"
                   else
                     print_message "[+] Failed to locate 'sudo' command" "error"
                     exit 1

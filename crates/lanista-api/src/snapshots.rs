@@ -6,7 +6,7 @@ use crate::dto::{
     GetSnapshotsResponseSnapshotsItem as Snapshot, SnapshotsTakeRequest,
 };
 use crate::http::{Answer, ApiError, Ctx, fail, failed, json};
-use crate::{proxmox, vms};
+use crate::{clock, proxmox, vms};
 use http::StatusCode;
 use lanista_core::Proxmox;
 use lanista_core::proxmox::{PveResult, Vm};
@@ -150,7 +150,7 @@ pub fn create_snapshot(ctx: &Ctx) -> Answer {
 }
 
 pub fn rollback_snapshot(ctx: &Ctx) -> Answer {
-    change(ctx, |vm, body| vm.rollback(&body.name, MAX))
+    change(ctx, |vm, body| clock::rollback(vm, &body.name, MAX))
 }
 
 pub fn remove_snapshot(ctx: &Ctx) -> Answer {

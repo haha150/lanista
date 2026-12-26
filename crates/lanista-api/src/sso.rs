@@ -207,6 +207,7 @@ impl Service {
         ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .http_status_as_error(false)
+            .proxy(lanista_core::web_proxy::for_ureq())
             .tls_config(lanista_core::tls::ureq_config(false))
             .user_agent("lanista")
             .build()
@@ -603,6 +604,7 @@ fn provision(app: &App, account: &Account) -> anyhow::Result<User> {
     // No time limit: this runs Ansible. The certificate is our own
     let agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .proxy(None)
         .tls_config(lanista_core::tls::ureq_config(true))
         .build()
         .new_agent();

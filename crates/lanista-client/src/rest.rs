@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal, Read, Write as _};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -122,6 +122,9 @@ fn print_error(body: &str) -> Result<()> {
     Ok(())
 }
 
+/// What the server said in this run.
+pub static SERVER_VERSION: OnceLock<String> = OnceLock::new();
+
 pub struct Client {
     base: String,
     api_key: String,
@@ -220,6 +223,9 @@ impl Client {
         })?;
         debug!("The server answered after {:?}", started.elapsed());
         let (parts, body) = answer.into_parts();
+        if let Some(version) = parts.headers.get("x-lanista-version") {
+            let _ = SERVER_VERSION.set(version.to_str().unwrap_or_default().to_owned());
+        }
         Ok(OpenReply {
             status: parts.status.as_u16(),
             body: Box::new(body.into_reader()),

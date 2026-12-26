@@ -112,10 +112,12 @@ impl App {
 
     /// A program of the system, given with its full path. Tests replace it with one of their own.
     pub fn command(&self, program: &str) -> Command {
-        match (&self.programs, Path::new(program).file_name()) {
+        let mut command = match (&self.programs, Path::new(program).file_name()) {
             (Some(directory), Some(name)) => Command::new(directory.join(name)),
             _ => Command::new(program),
-        }
+        };
+        command.envs(lanista_core::web_proxy::environment());
+        command
     }
 
     /// A file of the system outside the installation, for example `/etc/network/interfaces`. In tests it is below

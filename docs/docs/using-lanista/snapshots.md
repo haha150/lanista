@@ -59,6 +59,9 @@ Example:
 lanista snapshots create pre-attack
 ```
 
+A VM that goes back to a snapshot with RAM goes on where it was, with the time of the snapshot. Lanista then sets its clock, as long as
+the VM has the QEMU guest agent.
+
 #### Options
 
 You can specify which VMs to snapshot:

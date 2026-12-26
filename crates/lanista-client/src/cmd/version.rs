@@ -56,18 +56,23 @@ fn notes(client: &str, server: &Server) -> Vec<String> {
         notes.push("  Server: run this on it: sudo lanista-server --upgrade".to_owned());
         return notes;
     }
-    let server = release::short(&server.version);
+    other_version(client, &server.version).into_iter().collect()
+}
+
+/// Tells when the client and the server are not the same version.
+pub fn other_version(client: &str, server: &str) -> Option<String> {
+    let server = release::short(server);
     if release::is_newer(server, client) {
         let how = format!("lanista update client --version {server}");
-        return vec![format!(
+        return Some(format!(
             "This client is older than the server. Update it with: {how}"
-        )];
+        ));
     }
     if release::is_newer(client, server) {
         let why = "Some commands may not work until an admin updates the server.";
-        return vec![format!("This client is newer than the server. {why}")];
+        return Some(format!("This client is newer than the server. {why}"));
     }
-    vec![]
+    None
 }
 
 #[cfg(test)]

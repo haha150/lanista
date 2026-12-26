@@ -10,6 +10,7 @@ pub mod release;
 pub mod scheduler;
 pub mod schema;
 pub mod tls;
+pub mod web_proxy;
 
 pub use config::Config;
 pub use db::{Db, DbError, DbResult};

@@ -12,7 +12,8 @@ use rusqlite::{Connection, OpenFlags};
 use crate::logging::{log, say};
 use crate::process::{is_building, must_run};
 use crate::{
-    INSTALL_PATH, VERSION, assets, config, dependency_updates, file, permissions, upgrade,
+    INSTALL_PATH, VERSION, assets, client_command, config, dependency_updates, file, permissions,
+    upgrade,
 };
 
 /// `dir` is the folder of this program.
@@ -63,6 +64,7 @@ Move the updated binary to a different location and run it with --update to comp
         Ok(())
     };
     finish(dependencies(), upgrade::goes_back(), start)?;
+    client_command::update();
     say!("Lanista updated to {}", *VERSION);
     Ok(())
 }

@@ -237,10 +237,27 @@ pub fn main(args: &[String]) -> i32 {
         return wrong(&text);
     }
     let code = exit_code(action(&mut ctx, &matches));
+    warn_of_other_version(args);
     if code == 0 && ctx.partial_failure {
         1
     } else {
         code
+    }
+}
+
+/// For people at a terminal, not for scripts. `version` and `update` say it themselves.
+fn warn_of_other_version(args: &[String]) {
+    let says_it = args
+        .iter()
+        .any(|arg| ["version", "update", "upgrade"].contains(&arg.as_str()));
+    if says_it || !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        return;
+    }
+    if let Some(note) = crate::rest::SERVER_VERSION
+        .get()
+        .and_then(|server| crate::cmd::other_version(version(), server))
+    {
+        crate::warn!("{note}");
     }
 }
 

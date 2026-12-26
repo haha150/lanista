@@ -54,6 +54,7 @@ fn get(url: &str, accept: &str) -> anyhow::Result<ureq::Body> {
     let agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15 * 60)))
         .http_status_as_error(false)
+        .proxy(crate::web_proxy::for_ureq())
         .tls_config(crate::tls::ureq_config(false))
         .build()
         .new_agent();

@@ -6,6 +6,7 @@ mod args;
 mod assets;
 mod cert;
 mod checks;
+mod client_command;
 mod config;
 mod datastore;
 mod dependency_updates;
@@ -78,6 +79,7 @@ fn run(options: &Options) -> Result<()> {
     }
     if options.upgrade {
         checks::root()?;
+        use_web_proxy(&Path::new(INSTALL_PATH).join("config.yml"))?;
         return upgrade::upgrade(&options.upgrade_to, options.upgrade_check).context("ERROR");
     }
     anyhow::ensure!(
@@ -93,6 +95,7 @@ fn run(options: &Options) -> Result<()> {
     }
     if options.update {
         checks::root()?;
+        use_web_proxy(&Path::new(INSTALL_PATH).join("config.yml"))?;
         return update::update(dir, options.no_dep_update);
     }
 
@@ -106,6 +109,7 @@ fn run(options: &Options) -> Result<()> {
     let root = Path::new(INSTALL_PATH);
     let installing = file::is_file(Path::new("/etc/systemd/system/lanista-install.service"));
     if file::is_file(&root.join("install/.stage-3-complete")) && !installing {
+        use_web_proxy(&root.join("config.yml"))?;
         return serve::serve();
     }
     let terminal = std::io::stdout().is_terminal();
@@ -133,10 +137,18 @@ fn install(options: &Options, dir: &Path, interactive: bool) -> Result<()> {
     if !install::next_step(dir, existing_proxmox, interactive, in_cluster)? {
         return Ok(());
     }
+    use_web_proxy(&Path::new(INSTALL_PATH).join("config.yml"))?;
     dependency_updates::install_ansible()?;
     dependency_updates::install_requirements(Path::new(INSTALL_PATH))?;
     // It also starts the services, which make the first user
     install::run_playbook(existing_proxmox)
+}
+
+fn use_web_proxy(config: &Path) -> Result<()> {
+    if file::is_file(config) {
+        lanista_core::web_proxy::activate(&config::load(config)?)?;
+    }
+    Ok(())
 }
 
 /// Whether to ask questions. The service that goes on with the installation after a restart has nobody to ask; the

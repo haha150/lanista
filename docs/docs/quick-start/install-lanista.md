@@ -24,7 +24,7 @@ Lanista can **only** be installed on a host that meets the following requirement
 - Has at least 32 GB of RAM
 - Has at least 200 GB of disk space (fast NVMe recommended)
 - Root access
-- Internet access (not via WiFi). Note: Bonded nics or other advanced networking is not supported. If you use these, you will need to console in and fix the network after install (edit `/etc/network/interfaces`), as Lanista assumes you have a single, standard interface.
+- Internet access (not via WiFi), directly or through a [web proxy](../infrastructure-operations/web-proxy.md). Note: Bonded nics or other advanced networking is not supported. If you use these, you will need to console in and fix the network after install (edit `/etc/network/interfaces`), as Lanista assumes you have a single, standard interface.
 
 Machines with lower specs than listed above may work, but are not tested/supported.
 
@@ -126,6 +126,8 @@ create_default_range: true       # Create a default range for each new user, inc
 expose_admin_port: false          # Set this to true to expose the admin API globally
 check_router_addresses: false     # Set this to true to make the host check which addresses the routers of ranges use (see the security docs)
 router_dns_servers: []            # The DNS servers that the routers of ranges ask, example: [192.0.2.53]. Empty: Cloudflare over HTTPS (see the DNS docs)
+# http_proxy: http://proxy.example.com:3128  # Only for networks without direct internet access (see the web proxy docs)
+# no_proxy: [git.example.com]     # What Lanista reaches without the proxy
 port: 8080                        # The TCP port the web UI and user-facing API listen on
 admin_port: 8081                  # The TCP port the admin API listens on (localhost only by default, all interfaces if expose_admin_port is true)
 reserved_range_numbers:           # An array of range numbers that should not be used by users (see networking docs for more info), example: [1,2,3,4]

@@ -32,6 +32,8 @@ mod testing;
 mod update;
 mod user;
 mod version;
+
+pub use version::other_version;
 mod vm;
 mod wireguard;
 

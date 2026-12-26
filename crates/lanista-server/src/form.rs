@@ -307,6 +307,13 @@ fn check_format(value: &str, _: &Form) -> Result<(), String> {
     }
 }
 
+fn check_proxy(value: &str, _: &Form) -> Result<(), String> {
+    if value.is_empty() {
+        return Ok(());
+    }
+    lanista_core::web_proxy::check(value).map_err(|e| e.to_string())
+}
+
 /// The user on this host comes from the display name, so that must be free.
 fn check_admin_name(value: &str, _: &Form) -> Result<(), String> {
     if value.trim().is_empty() {
@@ -497,6 +504,13 @@ impl Form {
                 |_, _| Ok(()),
             )
         });
+        rules.push(Field::input(
+            "http_proxy",
+            "Web proxy to the internet (empty: none)",
+            "Only for networks without a direct way, e.g. http://proxy.example.com:3128",
+            &config.http_proxy,
+            check_proxy,
+        ));
 
         let admin = vec![
             Field::input(
@@ -646,6 +660,7 @@ impl Form {
                 "proxmox_vm_storage_pool" => &mut config.proxmox_vm_storage_pool,
                 "proxmox_vm_storage_format" => &mut config.proxmox_vm_storage_format,
                 "proxmox_iso_storage_pool" => &mut config.proxmox_iso_storage_pool,
+                "http_proxy" => &mut config.http_proxy,
                 _ => continue,
             };
             *target = field.value();
@@ -663,8 +678,8 @@ impl Form {
     /// The settings so far, for the box at the right.
     fn settings(&self) -> Vec<Line<'static>> {
         let known = self.fields().enumerate().filter(|(index, field)| {
-            let is_setting =
-                field.key.starts_with("proxmox_") || field.key == "prevent_user_ansible_add";
+            let is_setting = field.key.starts_with("proxmox_")
+                || ["prevent_user_ansible_add", "http_proxy"].contains(&field.key);
             is_setting && (*index < 6 || *index < self.passed)
         });
         known
@@ -945,13 +960,14 @@ mod tests {
     fn fresh_server() {
         let mut form = Form::new(&example(), false, None);
         assert!(form.fields().all(|field| !field.key.contains("storage")));
-        assert_eq!(form.fields().count(), 13);
+        assert_eq!(form.fields().count(), 14);
         clear(&mut form);
         enter(&mut form, "lab1");
         for _ in 0..6 {
             enter(&mut form, "");
             assert_eq!(error(&form), "");
         }
+        enter(&mut form, "http://proxy:3128");
         fill_admin(&mut form);
         assert!(screen(&mut form, 80, 24).contains("> Wait, no <"));
         assert_eq!(enter(&mut form, ""), None);
@@ -969,6 +985,7 @@ mod tests {
             ("lab1", "lab1")
         );
         assert_eq!(config.proxmox_netmask, "255.255.255.0");
+        assert_eq!(config.http_proxy, "http://proxy:3128");
         assert!(!config.prevent_user_ansible_add);
         assert_eq!(admin.name, "No Such-User");
         assert_eq!(
@@ -994,7 +1011,7 @@ mod tests {
             store("isos", "nfs", "iso"),
         ];
         let mut form = Form::new(&example(), true, Some(&stores));
-        assert_eq!(form.fields().count(), 16);
+        assert_eq!(form.fields().count(), 17);
         for _ in 0..6 {
             enter(&mut form, "");
         }
@@ -1016,6 +1033,7 @@ mod tests {
         enter(&mut form, "");
         enter(&mut form, "");
         press(&mut form, KeyCode::Char('y'));
+        enter(&mut form, "");
         fill_admin(&mut form);
         let mut config = example();
         form.apply(&mut config);
@@ -1070,6 +1088,9 @@ mod tests {
             ("proxmox_public_ip", "2001:db8::1", ""),
             ("proxmox_gateway", "x", "not a valid IP"),
             ("proxmox_netmask", "24", "not a valid IP"),
+            ("http_proxy", "", ""),
+            ("http_proxy", "proxy:3128", "must look like"),
+            ("http_proxy", "http://proxy:3128", ""),
             ("initial_admin_name", " ", "empty"),
             ("initial_admin_name", "Root", "username root already exists"),
             ("initial_admin_email", "", "empty"),

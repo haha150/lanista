@@ -207,6 +207,10 @@ config! {
     /// For the playbooks: what the routers ask for names outside of their range.
     router_dns_servers: Vec<String> = Vec::new(),
     check_for_updates: bool = true,
+    /// The web proxy to the internet: `http://proxy.example.com:3128`. Empty: a direct way.
+    http_proxy: String = String::new(),
+    /// Names and addresses that are reached without it, besides Lanista's own.
+    no_proxy: Vec<String> = Vec::new(),
     port: i64 = DEFAULT_PORT,
     admin_port: i64 = DEFAULT_ADMIN_PORT,
     reserved_range_numbers: Vec<i64> = Vec::new(),
@@ -269,6 +273,9 @@ impl Config {
             bail!("Database encryption key must be 32 characters long");
         }
         config.check_ports()?;
+        if !config.http_proxy.is_empty() {
+            crate::web_proxy::check(&config.http_proxy)?;
+        }
         Ok(config)
     }
 

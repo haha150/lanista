@@ -43,7 +43,8 @@ It asks no questions:
 1. It stops before changing anything if a template is being built, a range is being deployed, or the checksum of the download is wrong.
 2. It saves the installed version, with its database and settings, in `/opt/lanista/previous-versions`.
 3. It installs the new version and the Ansible roles and tools that it needs. VMs keep running; the API and web UI are away until that is done.
-4. If the new version doesn't work, or a download fails, it puts the saved one back.
+4. It updates the `lanista` command on the server to the same version.
+5. If the new version doesn't work, or a download fails, it puts the saved one back.
 
 `--to v1.2.0` installs that release instead of the newest. Older releases than the installed one are refused. The log is in `/opt/lanista/install/upgrade.log`.
 

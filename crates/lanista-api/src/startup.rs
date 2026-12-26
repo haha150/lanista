@@ -42,6 +42,7 @@ pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
         Err(e) => tracing::debug!("Unable to check for cluster mode: {e:#}"),
     }
     address_check::register_job(app); // not in a cluster
+    crate::vm_proxy::start(app);
     if app.is_root {
         create_first_admin(app, &users::create)?;
     } else {

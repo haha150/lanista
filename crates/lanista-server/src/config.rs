@@ -5,8 +5,8 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use lanista_core::Config;
 use lanista_core::crypto::random_string;
+use lanista_core::{Config, web_proxy};
 use serde::Deserialize;
 use serde_yaml::{Mapping, Value};
 
@@ -147,6 +147,11 @@ pub fn generate(given_name: Option<&str>, in_cluster: bool) -> Result<Config> {
     Ok(fill(find_network()?, name, in_cluster))
 }
 
+/// So that the services, which do not have the environment of this terminal, use its proxy too.
+fn proxy_of_the_terminal() -> String {
+    web_proxy::from_environment(|name| std::env::var(name).ok()).unwrap_or_default()
+}
+
 fn fill(network: Option<Network>, node: String, in_cluster: bool) -> Config {
     let mut config = Config {
         proxmox_node: node,
@@ -154,6 +159,7 @@ fn fill(network: Option<Network>, node: String, in_cluster: bool) -> Config {
         data_directory: format!("{INSTALL_PATH}/db"),
         database_encryption_key: random_string(32),
         cluster_mode: Some(in_cluster),
+        http_proxy: proxy_of_the_terminal(),
         ..Config::default()
     };
     if let Some(network) = network {
@@ -170,7 +176,11 @@ fn fill(network: Option<Network>, node: String, in_cluster: bool) -> Config {
 /// cluster, so there is no fixed default.
 pub fn complete(path: &Path, in_cluster: bool) -> Result<()> {
     let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let new = with_network(&text, in_cluster);
+    let mut new = with_network(&text, in_cluster);
+    let proxy = proxy_of_the_terminal();
+    if !proxy.is_empty() && !new.lines().any(|line| line.starts_with("http_proxy:")) {
+        new += &format!("http_proxy: {proxy}\n");
+    }
     if new != text {
         // In place: the file keeps its owner and mode
         std::fs::write(path, new).with_context(|| path.display().to_string())?;
@@ -257,6 +267,9 @@ max_log_history: {}
             "cluster_mode: true\nsdn_zone: {zone}\nvxlan_tag_base: {base}\n"
         );
     }
+    if !config.http_proxy.is_empty() {
+        let _ = writeln!(text, "http_proxy: {}", config.http_proxy);
+    }
     text.push_str(
         "register_default_source: false
 sync_sources_on_startup: true
@@ -299,6 +312,8 @@ fn settings(config: &Config) -> Result<Mapping> {
         default_roles,
         router_dns_servers,
         check_for_updates,
+        http_proxy,
+        no_proxy,
         port,
         admin_port,
         reserved_range_numbers,
@@ -330,7 +345,7 @@ fn settings(config: &Config) -> Result<Mapping> {
         proxmox_public_ip proxmox_gateway proxmox_netmask proxmox_vm_storage_pool proxmox_vm_storage_format
         proxmox_iso_storage_pool lanista_nat_interface prevent_user_ansible_add sso_require_existing_user
         create_default_range license_key expose_admin_port check_router_addresses register_default_source sync_sources_on_startup
-        default_roles router_dns_servers check_for_updates port admin_port reserved_range_numbers data_directory
+        default_roles router_dns_servers check_for_updates http_proxy no_proxy port admin_port reserved_range_numbers data_directory
         database_encryption_key wireguard_port max_log_history inactivity_shutdown_timeout
         inbound_wireguard_portforward);
     if !sso_providers.is_empty() {

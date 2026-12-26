@@ -11,6 +11,7 @@ use crate::dto::{
 };
 use crate::http::{Answer, ApiError, Caller, Ctx, fail, json, ok};
 use crate::models::{Range, Table};
+use crate::{access, clock, proxmox, vms};
 use anyhow::Context;
 use axum::http::StatusCode;
 use serde_json::{Map, Value, json};
@@ -253,12 +254,30 @@ pub fn stop_testing(ctx: &Ctx) -> Answer {
     let request: StopTestingRequest = ctx.json().unwrap_or_default();
     let vars = json!({"force_stop": request.force});
     run(&ctx.caller()?, "stop-testing", vars).map_err(internal)?;
+    set_clocks(ctx, &range);
     change(&ctx.app, &mut range, |r| {
         r.set("testingEnabled", false)
             .set("allowedDomains", json!([]))
             .set("allowedIPs", json!([]));
     })?;
     ok("Testing stopped")
+}
+
+/// The VMs went back to a snapshot that may have their memory in it.
+fn set_clocks(ctx: &Ctx, range: &Range) {
+    let work = || -> anyhow::Result<()> {
+        let proxmox = proxmox::client_for_user(ctx).map_err(|e| anyhow::anyhow!(e.message))?;
+        let vms = access::vms_for_range(&ctx.app, range)?;
+        vms::at_once(&vms, 8, |vm| {
+            if let Ok(vm) = proxmox::find_vm(&proxmox, vm.proxmox_id()) {
+                clock::set_after_rollback(&vm, "lanista_automated_clean_snapshot");
+            }
+        });
+        Ok(())
+    };
+    if let Err(e) = work() {
+        tracing::warn!("clocks of range {}: {e:#}", range.range_id());
+    }
 }
 
 /// Updates the VMs of a name or group.

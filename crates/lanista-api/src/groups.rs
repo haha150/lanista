@@ -41,6 +41,13 @@ fn managed_group(ctx: &Ctx, refusal: impl Fn(&str) -> String) -> Result<Group, A
     Ok(group)
 }
 
+/// Lanista's own groups in Proxmox: they give all users and all admins their rights.
+fn is_reserved(name: &str) -> bool {
+    ["lanista_users", "lanista_admins"]
+        .iter()
+        .any(|own| own.eq_ignore_ascii_case(name))
+}
+
 pub fn create_group(ctx: &Ctx) -> Answer {
     admins_only(ctx, "create groups")?;
     let body: dto::CreateGroupRequest = ctx.json().map_err(|e| {
@@ -49,6 +56,10 @@ pub fn create_group(ctx: &Ctx) -> Answer {
     })?;
     if body.name.is_empty() {
         return Err(fail(StatusCode::BAD_REQUEST, "Group name is required"));
+    }
+    if is_reserved(&body.name) {
+        let message = format!("{} is a reserved group name", body.name);
+        return Err(fail(StatusCode::BAD_REQUEST, message));
     }
     let db = &ctx.app.db;
     let existing =
@@ -73,8 +84,10 @@ pub fn create_group(ctx: &Ctx) -> Answer {
 pub fn delete_group(ctx: &Ctx) -> Answer {
     admins_only(ctx, "delete groups")?;
     let group = group(ctx)?;
-    proxmox::remove_group(&ctx.app, group.name())
-        .map_err(|e| failed("Error deleting group from proxmox")(format!("{e:#}")))?;
+    if !is_reserved(group.name()) {
+        proxmox::remove_group(&ctx.app, group.name())
+            .map_err(|e| failed("Error deleting group from proxmox")(format!("{e:#}")))?;
+    }
     let deleted = ctx.app.db.delete(&group);
     deleted.map_err(failed("Error deleting group"))?;
     ok("Group deleted successfully")
@@ -481,6 +494,9 @@ mod tests {
         );
         assert_eq!(call("POST", "/groups", &admin, red).0, 409);
         assert_eq!(call("POST", "/groups", &admin, json!({})).0, 400);
+        for own in ["lanista_admins", "Lanista_Users"] {
+            assert_eq!(call("POST", "/groups", &admin, json!({"name": own})).0, 400);
+        }
         assert_eq!(
             call("POST", "/groups", &admin, json!({"name": "a b"})).0,
             500

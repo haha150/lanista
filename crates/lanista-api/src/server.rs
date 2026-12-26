@@ -117,7 +117,14 @@ fn run(ctx: &mut Ctx) -> Response {
         Some(response) => Ok(response),
         None => routes::find(ctx)(ctx),
     });
-    answer.unwrap_or_else(|e| e.into_response())
+    let mut response = answer.unwrap_or_else(|e| e.into_response());
+    // So that a client can tell that it is older. Only for those who signed in
+    if ctx.auth.is_some()
+        && let Ok(version) = HeaderValue::from_str(&ctx.app.version)
+    {
+        response.headers.insert("x-lanista-version", version);
+    }
+    response
 }
 
 /// What browsers ask before a request to another server than the one the page came from.

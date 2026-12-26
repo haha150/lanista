@@ -20,6 +20,7 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
         "PATH",
         format!("{path}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
     );
+    command.envs(lanista_core::web_proxy::environment());
     command
 }
 

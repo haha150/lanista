@@ -2,7 +2,7 @@
 
 use anyhow::Context;
 use rustls::pki_types::ServerName;
-use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,13 +41,7 @@ pub fn crl_domains_from_domain(domain: &str) -> Vec<String> {
 /// The certificate of a website and those that signed it.
 fn certificates(domain: &str, port: u16) -> anyhow::Result<Vec<Vec<u8>>> {
     let name = ServerName::try_from(domain.to_owned())?;
-    let addresses: Vec<_> = (domain, port).to_socket_addrs()?.collect();
-    let mut stream = addresses
-        .iter()
-        .find_map(|a| TcpStream::connect_timeout(a, TIMEOUT).ok())
-        .context("no connection")?;
-    stream.set_read_timeout(Some(TIMEOUT))?;
-    stream.set_write_timeout(Some(TIMEOUT))?;
+    let mut stream = lanista_core::web_proxy::connect(domain, port, TIMEOUT)?;
     let config = Arc::new(lanista_core::tls::client_config(false));
     let mut tls = rustls::ClientConnection::new(config, name)?;
     while tls.is_handshaking() {
