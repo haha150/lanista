@@ -54,7 +54,7 @@ reason: other letters in a random ticket
 place: 07-testing.txt: alice POST /api/v2/testing/allow\?rangeID=ALPHA not JSON > (status|body > error)$
 reason: Go ignores a body that is not JSON
 
-place: 17-administration.txt: .*/migrate/(sqlite|sdn) 
+place: 17-administration.txt: .*/migrate/sqlite 
 reason: databases of 1.x are not supported any more; only admins may change the networks
 
 place: 10-blueprints.txt: alice POST /api/v2/blueprints/import \(5\.\) > status$
@@ -66,10 +66,6 @@ reason: Rust really installs what the blueprint needs
 place: 10-blueprints.txt: alice GET /api/v2/blueprints/starter/export > body > tar.gz\[\d+\] > type$
 difference: '0'
 reason: two ways to say "file" in a tar
-
-place: 19-cluster.txt: admin POST /api/v2/migrate/sdn \{\} \(3\.\) > Proxmox
-difference: only in A.*bridge=lannat
-reason: Go sets the network of VMs again that have it already
 
 place: ^(database > logs > rows > logs:21|file > /opt/lanista/db/storage/pbc_3615662572/<logs:21>.*)$
 difference: only in A

@@ -12,6 +12,8 @@ Using an existing Proxmox installation may cause issues with existing customizat
 
 Existing Proxmox 8/9 servers can install Lanista without a reboot.
 
+To use several Proxmox servers, see [Cluster Support](../infrastructure-operations/cluster.md).
+
 Lanista will make the following changes - **do NOT do any actions below yourself before running the install script**:
 
 - Extract files to `/opt/lanista`
@@ -21,7 +23,7 @@ Lanista will make the following changes - **do NOT do any actions below yourself
 - Create the proxmox groups `lanista_users` and `lanista_admins`
 - Create the proxmox pools `SHARED` and `ADMIN`
 - Create a wireguard server wg0 with IP range `198.51.100.0/24`
-- Create an interface `vmbr1000` with IP range 192.0.2.0/24 that NATs traffic
+- Create an interface `vmbr1000` with IP range 192.0.2.0/24 that NATs traffic (in a cluster: the SDN zone `lanista` with the network `lannat`)
 - Create user ranges with IPs in the 10.0.0.0/16 network starting at 10.2.0.0/8 and incrementing the second octet for each user
 - Create user interfaces starting at `vmbr1002` incrementing for each user
 - Create the pam user `lanista` and pam users for all Lanista users added

@@ -202,6 +202,7 @@ export function RangePage() {
                 <th>Proxmox ID</th>
                 <th>IP</th>
                 <th>Power</th>
+                {vms.some((v) => v.node) ? <th>Node</th> : null}
                 <th>CPU</th>
                 <th>RAM</th>
                 <th />
@@ -220,8 +221,9 @@ export function RangePage() {
                   <td>{vm.proxmoxID}</td>
                   <td>{vm.ip && vm.ip !== 'null' ? vm.ip : '–'}</td>
                   <td>
-                    <span className={`dot ${vm.poweredOn ? 'on' : 'off'}`} /> {vm.poweredOn ? 'on' : 'off'}
+                    <span className={`dot ${vm.poweredOn ? 'on' : 'off'}`} /> {vm.offline ? 'node off' : vm.poweredOn ? 'on' : 'off'}
                   </td>
+                  {vms.some((v) => v.node) ? <td>{vm.node}</td> : null}
                   <td>{vm.cpu}</td>
                   <td>{vm.ram} GB</td>
                   <td>{vm.poweredOn ? <a href={`#/console/${vm.proxmoxID}`}>console</a> : null}</td>

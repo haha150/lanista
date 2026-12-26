@@ -4,6 +4,7 @@ use crate::ansible::{self, Playbook};
 use crate::antisandbox;
 use crate::app::App;
 use crate::certificates::{crl_domains_from_domain, ip_from_domain};
+use crate::cluster;
 use crate::dto::{
     AllowRequest, AllowResponse, AllowResponseErrorsItem, DenyRequest, DenyResponse,
     DenyResponseErrorsItem, StopTestingRequest, UpdateRequest,
@@ -215,6 +216,7 @@ fn check_idle(range: &Range) -> Result<(), ApiError> {
 /// Takes snapshots and cuts the range off.
 pub fn start_testing(ctx: &Ctx) -> Answer {
     let mut range = ctx.range()?;
+    cluster::check_vms_reachable(ctx, &range)?;
     // Before Ansible runs: a deployment that starts in the meantime would open the way to the internet again
     range = ctx.app.db.transaction(|db| -> Result<Range, ApiError> {
         let mut range = Range::by_id(db, range.id())?.context("the range is gone")?;
@@ -247,6 +249,7 @@ pub fn stop_testing(ctx: &Ctx) -> Answer {
         return Err(conflict("Testing not enabled"));
     }
     check_idle(&range)?;
+    cluster::check_vms_reachable(ctx, &range)?;
     let request: StopTestingRequest = ctx.json().unwrap_or_default();
     let vars = json!({"force_stop": request.force});
     run(&ctx.caller()?, "stop-testing", vars).map_err(internal)?;

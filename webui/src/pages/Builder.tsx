@@ -4,7 +4,7 @@ import {
   type BuilderVM, type DomainRole, type OS, type Traffic, type VMChange,
 } from '../builder';
 import { Card, ErrorBox, Loading, Notice } from '../components';
-import type { RangePlan, Template } from '../api/types';
+import type { ClusterNode, RangePlan, Template } from '../api/types';
 import { useSession } from '../context';
 import { useAction, useAsync } from '../hooks';
 import { PlanView } from './Config';
@@ -24,6 +24,8 @@ export function BuilderPage() {
   const config = useAsync(() => client.getConfig(), [client]);
   const templates = useAsync(() => client.templates(), [client]);
   const roles = useAsync(() => client.roles(), [client]);
+  const cluster = useAsync(() => client.cluster(), [client]);
+  const nodes = cluster.data?.cluster ? cluster.data.nodes : [];
   const key = settings.rangeID ?? '';
 
   const [text, setText] = useState<string>();
@@ -306,6 +308,7 @@ export function BuilderPage() {
                     <SizeSelect value={router.ram} sizes={[1, 2, 4, 6, 8]} unit="GB" onChange={(ram) => edit((t) => changeRouter(t, { ram }))} />
                   </Field>
                 </div>
+                <NodeSelect value={router.node} nodes={nodes} onChange={(node) => edit((t) => changeRouter(t, { node }))} />
                 {deployedRouter ? <p className="muted small">It is deployed already: a deploy does not change its CPU and RAM.</p> : null}
                 <p className="muted small">
                   VPN and other router settings are on the <a href="#/config">Config</a> page.
@@ -318,6 +321,7 @@ export function BuilderPage() {
                 rangeID={rangeID}
                 vlans={vlans}
                 templates={built}
+                nodes={nodes}
                 roles={roles.data ?? []}
                 domains={[...new Set(vms.flatMap((v) => (v.domain ? [v.domain.fqdn] : [])))]}
                 controlled={vms.filter((v, i) => i !== selected && v.domain?.role === 'primary-dc').map((v) => v.domain!.fqdn)}
@@ -444,13 +448,32 @@ const DOMAIN_ROLES: Record<DomainRole, string> = {
   member: 'Joins a domain',
 };
 
+/** Where a VM goes in a cluster. Nothing on a single server. */
+function NodeSelect({ value, nodes, onChange }: { value: string; nodes: ClusterNode[]; onChange: (node: string) => void }) {
+  if (nodes.length === 0) return null;
+  return (
+    <Field label="Node (for a new VM)">
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Automatic</option>
+        {value && !nodes.some((n) => n.name === value) ? <option value={value}>{value} (not in the cluster)</option> : null}
+        {nodes.map((n) => (
+          <option key={n.name} value={n.name}>
+            {n.name} · {n.online ? `${n.ram - n.ramUsed} GB free` : 'off'}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 function VMForm({
-  vm, rangeID, vlans, templates, roles, domains, controlled, onChange, onMove, onRemove,
+  vm, rangeID, vlans, templates, nodes, roles, domains, controlled, onChange, onMove, onRemove,
 }: {
   vm: BuilderVM;
   rangeID: string;
   vlans: number[];
   templates: Template[];
+  nodes: ClusterNode[];
   roles: string[];
   domains: string[];
   /** Domains that another VM is the first controller of. */
@@ -509,6 +532,7 @@ function VMForm({
           <DoneInput type="number" min={1} max={253} value={String(vm.octet)} onDone={(v) => onChange({ octet: Number(v) })} />
         </Field>
       </div>
+      <NodeSelect value={vm.node} nodes={nodes} onChange={(node) => onChange({ node })} />
       {vm.os === 'windows' ? (
         <>
           <Field label="Active Directory">

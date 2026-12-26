@@ -4,6 +4,7 @@ import { Card, ErrorBox, fmtDate, Loading, Notice } from '../components';
 import { useSession } from '../context';
 import { useAction, useAsync } from '../hooks';
 import { LimitsTable, type LimitRow } from '../limits';
+import { ClusterCard } from './Cluster';
 import { GuacamoleCard } from './Guacamole';
 
 const EMPTY: AddUserRequest = { userID: '', name: '', email: '', password: '', isAdmin: false };
@@ -116,6 +117,7 @@ export function AdminPage() {
         ) : null}
       </Card>
       <UserLimits />
+      <ClusterCard />
       <GuacamoleCard />
     </>
   );

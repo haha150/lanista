@@ -22,13 +22,17 @@
       ansible.builtin.set_fact:
         vm_names_to_snapshot: "{{ ((vm_names_to_snapshot | default([])) + [item.vm_name]) | unique }}"
       loop: "{{ lanista }}"
-      when: item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
+      when:
+        - item.vm_name in groups['all'] # a deployment that failed does not make every VM
+        - item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
 
     - name: Collect VM IDs to snapshot
       ansible.builtin.set_fact:
-        vmids_to_snapshot: "{{ ((vmids_to_snapshot | default([])) + [hostvars[item.vm_name]['proxmox_vmid'] | default('')]) | unique }}"
+        vmids_to_snapshot: "{{ ((vmids_to_snapshot | default([])) + [hostvars[item.vm_name]['proxmox_vmid']]) | unique }}"
       loop: "{{ lanista }}"
-      when: item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
+      when:
+        - item.vm_name in groups['all'] # a deployment that failed does not make every VM
+        - item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
 
     - name: Collect IPs to action from config
       ansible.builtin.set_fact:
@@ -92,7 +96,9 @@
       ansible.builtin.set_fact:
         vm_names_to_snapshot: "{{ ((vm_names_to_snapshot | default([])) + [item.vm_name]) | unique }}"
       loop: "{{ lanista }}"
-      when: item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
+      when:
+        - item.vm_name in groups['all'] # a deployment that failed does not make every VM
+        - item.testing is undefined or (item.testing is defined and item.testing.snapshot is undefined) or (item.testing.snapshot is defined and item.testing.snapshot)
 
     - ansible.builtin.include_tasks: tasks/proxmox/snapshot-management.yml
   vars:

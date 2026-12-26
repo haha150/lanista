@@ -67,7 +67,7 @@ const LOSING: [&str; 5] = [
     "POST /snapshots/rollback",
     "POST /snapshots/remove",
     "POST /range/antisandbox/disable",
-    "POST /migrate/sdn",
+    "POST /cluster/setup", // may restart Lanista
 ];
 const UNUSABLE: [&str; 11] = [
     "GET /openapi", // these tools are made from it

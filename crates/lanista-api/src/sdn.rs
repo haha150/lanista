@@ -1,22 +1,20 @@
 //! Software-defined networks of Proxmox clusters. See `network.rs` for how ranges use them.
 
 use crate::app::App;
+use crate::cluster::{self, Member};
 use crate::files::apply_block_to_file;
-use crate::http::{Answer, Ctx, fail, failed, json, ok};
-use crate::models::{Range, Table};
+use crate::models::Range;
 use crate::programs::run;
 use anyhow::{Context, bail, ensure};
-use http::StatusCode;
 use lanista_core::Proxmox;
 use lanista_core::proxmox::{Node, PveError, Vm};
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 /// The network that connects the ranges with the internet, and its VXLAN tag: the highest there is.
-const NAT_VNET: &str = "lannat";
+pub(crate) const NAT_VNET: &str = "lannat";
 const NAT_TAG: i64 = 16_777_215;
-
-const NO_CLUSTER: &str = "Not in cluster mode. Using vmbr network management - no SDN";
 
 /// The zone the networks of ranges are in.
 pub(crate) fn zone(app: &App) -> String {
@@ -41,8 +39,14 @@ pub fn is_cluster(app: &App) -> anyhow::Result<bool> {
 }
 
 /// The node with the most free resources.
-pub fn select_optimal_node(proxmox: &Proxmox) -> anyhow::Result<String> {
-    let nodes = proxmox.nodes().context("failed to get nodes")?;
+pub fn select_optimal_node(app: &App) -> anyhow::Result<String> {
+    let (proxmox, config) = (root(app)?, app.config());
+    let mut nodes = proxmox.nodes().context("failed to get nodes")?;
+    match cluster::nodes_with_storage(&proxmox, &config.proxmox_vm_storage_pool)? {
+        // Only the node with the templates has their disks
+        None => return Ok(config.proxmox_node.clone()),
+        Some(usable) => nodes.retain(|n| usable.contains(&n.node)),
+    }
     ensure!(!nodes.is_empty(), "no nodes found in cluster");
     Ok(best_node(&nodes)
         .context("no suitable node found")?
@@ -68,7 +72,7 @@ fn best_node(nodes: &[Node]) -> Option<&Node> {
 }
 
 /// Puts changes into effect.
-fn apply(proxmox: &Proxmox) -> anyhow::Result<()> {
+pub(crate) fn apply(proxmox: &Proxmox) -> anyhow::Result<()> {
     proxmox.sdn_apply().map_err(|e| {
         let what = match e {
             PveError::Task { .. } | PveError::Timeout => "SDN apply task failed",
@@ -109,7 +113,7 @@ pub(crate) fn manage_range_vnet(
 }
 
 /// The way from the host to the VMs of a range goes through its router.
-fn change_route(app: &App, number: i64, present: bool) -> anyhow::Result<()> {
+pub(crate) fn change_route(app: &App, number: i64, present: bool) -> anyhow::Result<()> {
     let path = app.host_path("/etc/network/if-up.d/sdn-routes");
     if !path.is_file() {
         // Without the first line it is an "exec format error"
@@ -152,147 +156,226 @@ pub fn setup_nat_vnet(app: &App) -> anyhow::Result<()> {
         .create_sdn_vnet(NAT_VNET, &zone, NAT_TAG, true)
         .context("failed to create NAT VNet")?;
     apply(&proxmox)?;
-    let (path, who) = (
-        format!("/sdn/zones/{zone}/{NAT_VNET}"),
-        ("groups", "lanista_users"),
-    );
+    allow_nat_vnet(&proxmox, &zone)
+}
+
+/// The network zone of Lanista, compared with the nodes. Its `peers` are the addresses it connects.
+#[derive(Debug, PartialEq)]
+pub(crate) enum ZoneState {
+    Fine,
+    Missing,
+    WrongType,
+    /// It has the addresses of nodes, but not of the right ones.
+    Outdated,
+    /// It has other addresses, for example of a network only for VMs, and this many are missing.
+    Foreign(usize),
+}
+
+impl ZoneState {
+    pub fn problem(&self, zone: &str) -> Option<String> {
+        Some(match self {
+            Self::Fine => return None,
+            Self::Missing => format!("The zone '{zone}' does not exist"),
+            Self::WrongType => format!("The zone '{zone}' exists, but is not of the type VXLAN"),
+            Self::Outdated => format!("The zone '{zone}' does not have the addresses of all nodes"),
+            Self::Foreign(n) => {
+                format!(
+                    "The zone '{zone}' uses other addresses than the cluster, and {n} are missing"
+                )
+            }
+        })
+    }
+}
+
+fn addresses(nodes: &[Member]) -> BTreeSet<&str> {
+    nodes
+        .iter()
+        .map(|n| n.ip.as_str())
+        .filter(|ip| !ip.is_empty())
+        .collect()
+}
+
+pub(crate) fn zone_state(
+    proxmox: &Proxmox,
+    name: &str,
+    nodes: &[Member],
+) -> anyhow::Result<ZoneState> {
+    let zones = proxmox.sdn_zones().context("failed to list SDN zones")?;
+    let Some(zone) = zones.iter().find(|z| z.zone == name) else {
+        return Ok(ZoneState::Missing);
+    };
+    if zone.r#type != "vxlan" {
+        return Ok(ZoneState::WrongType);
+    }
+    let separators = [',', ';', ' '];
+    let peers: BTreeSet<_> = zone
+        .peers
+        .split(separators)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let ours = addresses(nodes);
+    Ok(if peers == ours {
+        ZoneState::Fine
+    } else if peers.is_empty() || !peers.is_disjoint(&ours) {
+        ZoneState::Outdated
+    } else {
+        match nodes.len().saturating_sub(peers.len()) {
+            0 => ZoneState::Fine,
+            missing => ZoneState::Foreign(missing),
+        }
+    })
+}
+
+/// Makes the zone, or gives it the addresses of the nodes. Returns what it did; `apply` puts it into effect.
+pub(crate) fn update_zone(
+    app: &App,
+    proxmox: &Proxmox,
+    nodes: &[Member],
+) -> anyhow::Result<Option<String>> {
+    let name = zone(app);
+    let peers = addresses(nodes).into_iter().collect::<Vec<_>>().join(",");
+    let state = zone_state(proxmox, &name, nodes)?;
+    if matches!(state, ZoneState::Missing | ZoneState::Outdated) {
+        ensure!(
+            addresses(nodes).len() == nodes.len(),
+            "Proxmox does not know the addresses of all nodes"
+        );
+    }
+    match state {
+        ZoneState::Fine => Ok(None),
+        ZoneState::Missing => {
+            proxmox
+                .create_vxlan_zone(&name, &peers)
+                .with_context(|| format!("failed to create the zone '{name}'"))?;
+            Ok(Some(format!("Made the network zone '{name}' for {peers}")))
+        }
+        ZoneState::Outdated => {
+            proxmox
+                .set_zone_peers(&name, &peers)
+                .with_context(|| format!("failed to change the zone '{name}'"))?;
+            Ok(Some(format!(
+                "The network zone '{name}' now connects {peers}"
+            )))
+        }
+        ZoneState::WrongType | ZoneState::Foreign(_) => {
+            bail!("{}", state.problem(&name).unwrap_or_default())
+        }
+    }
+}
+
+/// The nodes that do not have the networks as they should be: a node that was off when they changed does not notice
+/// it later. `apply` helps.
+pub(crate) fn outdated_nodes(app: &App, proxmox: &Proxmox) -> anyhow::Result<Vec<String>> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Network {
+        status: String,
+    }
+    let zone = zone(app);
+    let mut outdated = Vec::new();
+    for node in proxmox
+        .nodes()?
+        .into_iter()
+        .filter(|n| n.status == "online")
+    {
+        let path = format!("/nodes/{}/sdn/zones/{zone}/content", node.node);
+        let networks: Vec<Network> = proxmox
+            .get(&path)
+            .with_context(|| format!("cannot read the networks of {}", node.node))?;
+        if networks.iter().any(|n| n.status != "available") {
+            outdated.push(node.node);
+        }
+    }
+    outdated.sort();
+    Ok(outdated)
+}
+
+/// Before a deployment.
+pub fn refresh_networks(app: &App) {
+    let refresh = || {
+        let proxmox = root(app)?;
+        let nodes = outdated_nodes(app, &proxmox)?;
+        if nodes.is_empty() {
+            return Ok(());
+        }
+        tracing::info!("Updating the networks of {}", nodes.join(", "));
+        apply(&proxmox)
+    };
+    if app.use_sdn()
+        && let Err(e) = refresh()
+    {
+        tracing::warn!("Networks of the cluster: {e:#}"); // the deployment says it when one is missing
+    }
+}
+
+/// Makes the networks that are missing. Returns their names; `apply` puts them into effect.
+pub(crate) fn create_networks(
+    app: &App,
+    proxmox: &Proxmox,
+    numbers: &[i64],
+) -> anyhow::Result<Vec<String>> {
+    let zone = zone(app);
+    let existing = proxmox.sdn_vnets().context("failed to list the networks")?;
+    let base = app.config().vxlan_tag_base;
+    let wanted = numbers
+        .iter()
+        .map(|n| (format!("r{n}"), base + n))
+        .chain([(NAT_VNET.to_owned(), NAT_TAG)]);
+    let mut new = Vec::new();
+    for (name, tag) in wanted {
+        if existing.iter().any(|v| v.vnet == name) {
+            continue;
+        }
+        proxmox
+            .create_sdn_vnet(&name, &zone, tag, true)
+            .with_context(|| format!("failed to create the network {name}"))?;
+        if name == NAT_VNET {
+            allow_nat_vnet(proxmox, &zone)?;
+        }
+        new.push(name);
+    }
+    Ok(new)
+}
+
+fn allow_nat_vnet(proxmox: &Proxmox, zone: &str) -> anyhow::Result<()> {
+    let path = format!("/sdn/zones/{zone}/{NAT_VNET}");
     proxmox
-        .update_acl(&path, "PVESDNUser", who, false)
+        .update_acl(&path, "PVESDNUser", ("groups", "lanista_users"), false)
         .context("unable to set permissions for group")
 }
 
-fn zone_exists(proxmox: &Proxmox, name: &str) -> anyhow::Result<bool> {
-    let zones = proxmox.sdn_zones().context("failed to list SDN zones")?;
-    Ok(zones.iter().any(|z| z.zone == name))
-}
-
-pub fn get_sdn_migration_status(ctx: &Ctx) -> Answer {
-    if !ctx.user()?.is_admin() {
-        let message = "You must be an admin to use this endpoint";
-        return Err(crate::http::fail(StatusCode::FORBIDDEN, message));
-    }
-    let app = &ctx.app;
-    let proxmox = app
-        .root_proxmox()
-        .map_err(failed("Failed to get Proxmox client"))?;
-    let nat_interface = app.config().lanista_nat_interface.clone();
-    if !app.use_sdn() {
-        let status = crate::dto::SDNStatus {
-            lanista_nat_interface: nat_interface,
-            message: format!("{NO_CLUSTER} migration needed."),
-            ..Default::default()
-        };
-        return json(StatusCode::OK, &status);
-    }
-    let zone = zone(app);
-    let zone_exists = zone_exists(&proxmox, &zone).unwrap_or(false);
-    let vnet_exists = |name: &str| proxmox.sdn_vnet_exists(name).unwrap_or(false);
-    let nat_exists = vnet_exists(&nat_interface);
-    let ranges = Range::all(&app.db).map_err(failed("Failed to get ranges"))?;
-    let needs_migration = !nat_exists
-        && ranges
-            .iter()
-            .any(|r| !vnet_exists(&format!("r{}", r.range_number())));
-    let message = if zone_exists {
-        format!(
-            "SDN migration status: {needs_migration}, NAT VNet exists: {nat_exists}, Zone exists: {zone_exists}"
-        )
-    } else {
-        format!(
-            "Cluster mode requires a pre-configured SDN zone. Create zone '{zone}' in Proxmox with correct VXLAN peer IPs before running migration."
-        )
-    };
-    let status = crate::dto::SDNStatus {
-        sdn_zone_exists: zone_exists,
-        natv_net_exists: nat_exists,
-        needs_migration,
-        cluster_mode: true,
-        requires_manual_zone: !zone_exists,
-        current_sdn_zone: zone,
-        lanista_nat_interface: nat_interface,
-        message,
-    };
-    json(StatusCode::OK, &status)
-}
-
-/// Only admins, and only in the service that runs as root.
-fn check_caller(ctx: &Ctx, what: &str) -> Result<(), crate::http::ApiError> {
-    if !ctx.app.is_root {
-        let port = ctx.app.config().admin_port;
-        let message = format!("{what} must be run via lanista-admin on 127.0.0.1:{port}");
-        return Err(fail(StatusCode::FORBIDDEN, message));
-    }
-    if !ctx.caller_is_admin() {
-        return Err(fail(
-            StatusCode::FORBIDDEN,
-            "You are not an admin and cannot change the networks of the cluster",
-        ));
-    }
-    Ok(())
-}
-
-/// Moves ranges from bridges to software-defined networks, after a server became a cluster.
-pub fn migrate_to_sdn(ctx: &Ctx) -> Answer {
-    check_caller(ctx, "Migration")?;
-    let app = &ctx.app;
-    let proxmox = app
-        .root_proxmox()
-        .map_err(failed("Failed to get Proxmox client"))?;
-    if !app.use_sdn() {
-        return ok(format!("{NO_CLUSTER} migration needed."));
-    }
-    let zone = zone(app);
-    if !zone_exists(&proxmox, &zone).map_err(failed("Failed to check SDN zone"))? {
-        return Err(fail(
-            StatusCode::BAD_REQUEST,
-            format!(
-                "Cluster mode requires a pre-configured SDN zone. Create zone '{zone}' in Proxmox with correct VXLAN peer IPs, then retry"
-            ),
-        ));
-    }
-    setup_nat_vnet(app).map_err(failed("Failed to create NAT VNet"))?;
-    let mut errors = Vec::new();
-    for range in Range::all(&app.db).map_err(failed("Failed to get ranges"))? {
-        let (id, number) = (range.range_id(), range.range_number());
-        if let Err(e) = manage_range_vnet(app, id, number, true) {
-            errors.push(format!("Range {id}: {e:#}"));
-        } else if let Err(e) = move_vms(&proxmox, id, number) {
-            errors.push(format!("Range {id} VMs: {e:#}"));
-        }
-    }
-    apply(&proxmox).map_err(failed("Failed to apply SDN changes"))?;
-    if !errors.is_empty() {
-        let message = format!(
-            "Migration completed with errors: {}. Manual cleanup of old bridge interfaces may be required.",
-            errors.join("; ")
-        );
-        return Err(fail(StatusCode::PARTIAL_CONTENT, message));
-    }
-    ok("Migration to SDN VNets completed successfully.")
-}
-
-/// Connects the VMs of a range to its new network.
-fn move_vms(proxmox: &Proxmox, range_id: &str, number: i64) -> anyhow::Result<()> {
-    let pool = proxmox
-        .pool(range_id, "qemu")
-        .context("failed to get pool")?;
-    let mut failed = Vec::new();
-    for member in pool.members.iter().filter(|m| m.r#type == "qemu") {
-        let moved = proxmox.vm(&member.node, member.vmid).and_then(|vm| {
+/// Connects the VMs and templates that use the bridges of a single server to the new networks. Returns how many, and
+/// the names of those that are on.
+pub(crate) fn move_vms(
+    proxmox: &Proxmox,
+    ranges: &[Range],
+) -> anyhow::Result<(usize, Vec<String>)> {
+    let (mut moved, mut on, mut failed) = (0, Vec::new(), Vec::new());
+    for member in proxmox
+        .resources("vm")?
+        .iter()
+        .filter(|m| m.r#type == "qemu")
+    {
+        let range = ranges.iter().find(|r| r.range_id() == member.pool);
+        let number = range.map_or(0, |r| r.range_number());
+        let result = proxmox.vm(&member.node, member.vmid).and_then(|vm| {
             let changes = new_interfaces(&vm, number);
             if changes.is_empty() {
                 return Ok(());
             }
-            vm.configure(changes.into())
+            vm.configure(changes.into())?;
+            moved += 1;
+            if vm.is_running() {
+                on.push(member.name.clone());
+            }
+            Ok(())
         });
-        if let Err(e) = moved {
+        if let Err(e) = result {
             failed.push(format!("{} ({}): {e}", member.name, member.vmid));
         }
     }
-    if !failed.is_empty() {
-        bail!("{}", failed.join(", "));
-    }
-    Ok(())
+    ensure!(failed.is_empty(), "cannot move {}", failed.join(", "));
+    Ok((moved, on))
 }
 
 /// The network interfaces of a VM that use an old bridge, with the new one.
@@ -322,34 +405,11 @@ fn new_interfaces(vm: &Vm, number: i64) -> serde_json::Map<String, serde_json::V
     changes
 }
 
-/// Makes the networks of a new cluster, without moving ranges.
-pub fn setup_sdn_infrastructure(ctx: &Ctx) -> Answer {
-    check_caller(ctx, "SDN setup")?;
-    let app = &ctx.app;
-    if !app.use_sdn() {
-        return ok(format!("{NO_CLUSTER} setup needed."));
-    }
-    check_zone(app).map_err(failed("Failed to setup SDN zone"))?;
-    setup_nat_vnet(app).map_err(failed("Failed to setup NAT VNet"))?;
-    ok("SDN infrastructure setup completed successfully")
-}
-
-/// The administrator makes the zone, because only they know the addresses of the nodes.
-fn check_zone(app: &App) -> anyhow::Result<()> {
-    let zone = zone(app);
-    let exists = zone_exists(&root(app)?, &zone).context("failed to check SDN zone")?;
-    ensure!(
-        exists,
-        "cluster mode requires a pre-configured SDN zone. Create zone '{zone}' in Proxmox with correct VXLAN peer IPs, then retry"
-    );
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::proxmox::pretend;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     const UPID: &str = "UPID:pve:0000:0000:0000:reloadnetworkall::root@pam:";
 
@@ -406,59 +466,5 @@ mod tests {
         );
         let routes = fs::read_to_string(t.host_path("/etc/network/if-up.d/sdn-routes")).unwrap();
         assert_eq!(routes, "#!/bin/sh\n");
-    }
-
-    #[test]
-    fn migration() {
-        let pve = pretend::start(|what, _| match what {
-            "GET /cluster/sdn/zones" => Ok(json!([{"zone": "lanista"}])),
-            "PUT /cluster/sdn/" => Ok(UPID.into()),
-            "GET /pools/?poolid=AD&type=qemu" => Ok(json!([{"members": [
-                {"type": "qemu", "vmid": 101, "node": "pve", "name": "router"}]}])),
-            "GET /pools/?poolid=ROOT&type=qemu" => Ok(json!([{"members": []}])),
-            "GET /nodes/pve/qemu/101/status/current" => Ok(json!({"status": "running"})),
-            "GET /nodes/pve/qemu/101/config" => Ok(json!({"net0": "virtio=AA,bridge=vmbr1000",
-                "net1": "virtio=BB,bridge=vmbr1003,tag=10", "net2": "virtio=CC,bridge=vmbr0", "netx": "bridge=vmbr1000"})),
-            "POST /nodes/pve/qemu/101/config" => Ok(UPID.into()),
-            other if other.starts_with("GET /cluster/sdn/vnets/") => {
-                Err("sdn vnet does not exist".into())
-            }
-            other if other.starts_with("GET") => Err(format!("unexpected {other}")),
-            _ => Ok(json!(null)),
-        });
-        let t = pve.root_app("");
-        crate::network::pretend_host(&t);
-        t.program("ip", "");
-        let (_, admin) = t.user("AD", 3, true);
-        let post = |key: &str| t.call("POST", "/migrate/sdn", key, Value::Null);
-        assert!(
-            post(&admin).1["result"]
-                .as_str()
-                .unwrap()
-                .starts_with("Not in cluster")
-        );
-        t.set_use_sdn(true);
-        let (_, status) = t.call("GET", "/migrate/sdn/status", &admin, Value::Null);
-        assert_eq!(status["needs_migration"], true);
-        assert_eq!(status["nat_vnet_exists"], false);
-        let (status, answer) = post(&admin);
-        assert_eq!(
-            (status.as_u16(), answer),
-            (
-                200,
-                json!({"result": "Migration to SDN VNets completed successfully."})
-            )
-        );
-        let changes = pve.changes();
-        let vm: Vec<_> = changes.iter().filter(|c| c.contains("qemu/101")).collect();
-        assert_eq!(vm.len(), 1);
-        assert!(
-            vm[0].ends_with(
-                r#"{"net0":"virtio=AA,bridge=lannat","net1":"virtio=BB,bridge=r3,tag=10"}"#
-            ),
-            "{vm:?}"
-        );
-        let (_, jd) = t.user("JD", 4, false);
-        assert_eq!(post(&jd).0, 403);
     }
 }

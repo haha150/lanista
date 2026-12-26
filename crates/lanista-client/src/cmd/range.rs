@@ -400,14 +400,22 @@ fn show_range(range: Range, details: bool) {
 
     let mut header = vec!["Proxmox ID", "VM Name", "Power", "IP"];
     let mut aligns = vec![Align::Center, Align::Left, Align::Center, Align::Left];
+    let cluster = range.vms.iter().any(|vm| !vm.node.is_empty());
+    if cluster {
+        header.push("Node");
+        aligns.push(Align::Left);
+    }
     if details {
         header.extend(["OS Version", "License Status", "Last Update"]);
         aligns.extend([Align::Left; 3]);
     }
     let mut table = Table::new(header).aligns(&aligns).no_wrap();
     for vm in range.vms {
-        let power = if vm.powered_on { "On" } else { "Off" };
+        let power = super::cluster::power(vm.powered_on, vm.offline);
         let mut row = vec![vm.proxmox_id.to_string(), vm.name, power.to_owned(), vm.ip];
+        if cluster {
+            row.push(vm.node);
+        }
         if details {
             row.extend([vm.os_version, vm.license_status, vm.last_update]);
         }

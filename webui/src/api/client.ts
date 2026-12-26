@@ -1,6 +1,8 @@
 // Typed client for the Lanista (Lanista-compatible) REST API, base path /api/v2.
 // Auth is an API key sent as X-API-KEY, like the CLI (lanista-client/rest), or the token of a password sign-in.
 import type {
+  Cluster,
+  ClusterCheck,
   AntiSandbox,
   AnsibleItem,
   AccessibleRange,
@@ -208,6 +210,18 @@ export class LanistaClient {
 
   version(): Promise<VersionResponse> {
     return this.request('GET', '/');
+  }
+
+  cluster(): Promise<Cluster> {
+    return this.request('GET', '/cluster');
+  }
+
+  checkCluster(): Promise<ClusterCheck> {
+    return this.request('GET', '/cluster/check');
+  }
+
+  setUpCluster(): Promise<{ result: string }> {
+    return this.request('POST', '/cluster/setup');
   }
 
   /** The calling user (GET /user returns a one-element array). */

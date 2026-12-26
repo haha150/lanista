@@ -12,7 +12,7 @@ use lanista_core::Config;
 
 use crate::logging::log;
 use crate::process::command;
-use crate::{INSTALL_PATH, dependency_updates, file, form, update};
+use crate::{INSTALL_PATH, config, dependency_updates, file, form, update};
 
 /// Prepares the next step. False when everything is installed already.
 pub fn next_step(
@@ -44,6 +44,7 @@ pub fn next_step(
         if interactive {
             form::ask_everything(root, existing_proxmox, in_cluster)?;
         }
+        config::complete(&root.join("config.yml"), in_cluster)?;
         if !existing_proxmox {
             // So the next steps know that Proxmox came with Lanista
             file::write(&root.join("install/.installed-on-debian"), "", 0o644)?;

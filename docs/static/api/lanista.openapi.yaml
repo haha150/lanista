@@ -4642,75 +4642,121 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
-  /migrate/sdn/status:
+  /cluster:
     get:
-      operationId: getMigrateSdnStatus
-      summary: SDN Migration Status
-      deprecated: false
-      description: ''
-      tags: []
+      operationId: getCluster
+      summary: The nodes of the Proxmox cluster and which VM runs where
+      description: Every user sees the nodes, and the VMs they have access to.
+      tags:
+        - Host Management
       parameters: []
       responses:
         '200':
-          description: ''
+          description: The nodes of the Proxmox cluster and which VM runs where
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  sdn_zone_exists:
+                  cluster:
                     type: boolean
-                  nat_vnet_exists:
-                    type: boolean
-                  needs_migration:
-                    type: boolean
-                  cluster_mode:
-                    type: boolean
-                  requires_manual_zone:
-                    type: boolean
-                  current_sdn_zone:
-                    type: string
-                  lanista_nat_interface:
-                    type: string
-                  message:
-                    type: string
-                required:
-                  - sdn_zone_exists
-                  - nat_vnet_exists
-                  - needs_migration
-                  - cluster_mode
-                  - requires_manual_zone
-                  - current_sdn_zone
-                  - lanista_nat_interface
-                  - message
-              example:
-                sdn_zone_exists: false
-                nat_vnet_exists: false
-                needs_migration: false
-                cluster_mode: false
-                requires_manual_zone: false
-                current_sdn_zone: ''
-                lanista_nat_interface: vmbr1000
-                message: >-
-                  Not in cluster mode. Using vmbr network management - no SDN
-                  migration needed.
+                    description: false on a single server
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        online:
+                          type: boolean
+                        lanista:
+                          type: boolean
+                          description: Lanista runs on this node
+                        cpus:
+                          type: integer
+                        cpuPercent:
+                          type: integer
+                        ram:
+                          type: integer
+                          description: In GB
+                        ramUsed:
+                          type: integer
+                          description: In GB
+                        vms:
+                          type: integer
+                          description: How many VMs are on it
+                  vms:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        proxmoxID:
+                          type: integer
+                        name:
+                          type: string
+                        pool:
+                          type: string
+                          description: The range
+                        node:
+                          type: string
+                        poweredOn:
+                          type: boolean
+                        offline:
+                          type: boolean
+                          description: Its node is off or cannot be reached
       security:
         - JWT: []
         - ApiKeyAuth: []
-  /migrate/sdn:
-    post:
-      operationId: postMigrateSdn
-      summary: Migrate to SDN networking
-      deprecated: false
-      description: >-
-        Start the migration from Linux bridges to SDN VXLAN networking. Only
-        required if Lanista 1.x was installed on a cluster node and needs to be
-        upgraded to support cluster mode.
-      tags: []
+  /cluster/check:
+    get:
+      operationId: checkCluster
+      summary: Check that the cluster has what Lanista needs (admin only)
+      description: Says what to do where something is missing.
+      tags:
+        - Host Management
       parameters: []
       responses:
         '200':
-          description: ''
+          description: Check that the cluster has what Lanista needs (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        ok:
+                          type: boolean
+                        message:
+                          type: string
+                        fix:
+                          type: string
+                          description: What to do when it is not ok
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /cluster/setup:
+    post:
+      operationId: setUpCluster
+      summary: Set up the networks of the cluster (admin only, admin API)
+      description: >-
+        Makes the network zone for all nodes and the networks of the ranges, or
+        updates them. Changes a server that was alone before over to them, and
+        restarts Lanista then. It can be repeated.
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: What it did, one thing in each line
           content:
             application/json:
               schema:
@@ -4718,10 +4764,6 @@ paths:
                 properties:
                   result:
                     type: string
-                required:
-                  - result
-              example:
-                result: Migration to SDN VNets completed successfully.
       security:
         - JWT: []
         - ApiKeyAuth: []
@@ -8708,27 +8750,6 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
-  /sdn/setup:
-    post:
-      summary: Prepare the networks of a cluster (admin only, admin API)
-      description: The SDN zone must exist already.
-      operationId: setupSDN
-      tags:
-        - Host Management
-      parameters: []
-      responses:
-        '200':
-          description: Prepare the networks of a cluster (admin only, admin API)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  result:
-                    type: string
-      security:
-        - JWT: []
-        - ApiKeyAuth: []
   /user/provision-oauth2:
     post:
       summary: Create the account of a new user from a sign-in service (internal)
@@ -9627,6 +9648,14 @@ components:
           example: true
         ip:
           type: string
+        node:
+          type: string
+          description: The Proxmox node of the VM, in a cluster
+          example: pve2
+        offline:
+          type: boolean
+          description: The node of the VM is off or cannot be reached
+          example: false
         isRouter:
           type: boolean
           description: Indicates whether this VM is the router for the range

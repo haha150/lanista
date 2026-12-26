@@ -10,7 +10,7 @@ use anyhow::{Context, bail, ensure};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use chrono::Utc;
-use lanista_core::proxmox::Vm;
+use lanista_core::proxmox::{ExecResult, PveError, PveResult, Vm};
 use lanista_core::{Proxmox, crypto};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +18,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
 const MINUTE: Duration = Duration::from_secs(60);
+/// Between two questions to the guest agent.
+const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 2000 });
 
 const LIB: &str = include_str!("lib.ps1");
 const INSPECT: &str = include_str!("inspect.ps1");
@@ -278,13 +280,41 @@ fn turn_off(vm: &Vm) -> anyhow::Result<()> {
     Ok(vm.power("shutdown", options, 5 * MINUTE)?)
 }
 
+/// Waits until the guest agent answers every time: while Windows starts, it answers once and then not for a while.
 fn wait_for_agent(vm: &Vm, max: Duration) -> anyhow::Result<()> {
+    const IN_A_ROW: usize = 10;
     let end = Instant::now() + max;
-    while let Err(e) = vm.os_info() {
-        ensure!(Instant::now() < end, "the guest agent does not answer: {e}");
-        std::thread::sleep(Duration::from_secs(3));
+    let mut answers = 0;
+    while answers < IN_A_ROW {
+        match vm.os_info() {
+            Ok(_) => answers += 1,
+            Err(e) => {
+                ensure!(Instant::now() < end, "the guest agent does not answer: {e}");
+                answers = 0;
+            }
+        }
+        std::thread::sleep(PAUSE);
     }
     Ok(())
+}
+
+/// Asks the guest agent again for a minute when `again` says that this does no harm.
+fn patiently<T>(
+    again: impl Fn(&PveError) -> bool,
+    mut ask: impl FnMut() -> PveResult<T>,
+) -> PveResult<T> {
+    let end = Instant::now() + MINUTE;
+    loop {
+        match ask() {
+            Err(e) if again(&e) && Instant::now() < end => std::thread::sleep(PAUSE),
+            answer => return answer,
+        }
+    }
+}
+
+/// A program that may have started is not started again.
+fn exec(vm: &Vm, command: &[&str], max: Duration) -> PveResult<ExecResult> {
+    patiently(PveError::is_agent_off, || vm.exec(command, max))
 }
 
 /// A script with its settings, as one file. The settings can have any text, so they are encoded.
@@ -297,7 +327,10 @@ fn file(script: &str, settings: &Value) -> String {
 
 fn send(vm: &Vm, content: &str) -> anyhow::Result<String> {
     let path = format!("C:\\Windows\\Temp\\{}.ps1", crypto::random_string(8));
-    vm.write_file(&path, content)?;
+    patiently(
+        |e| e.is_agent_off() || e.is_agent_timeout(),
+        || vm.write_file(&path, content),
+    )?;
     Ok(path)
 }
 
@@ -317,7 +350,7 @@ fn script<T: for<'de> Deserialize<'de>>(
         "-File",
         &path,
     ];
-    let result = vm.exec(&command, max)?;
+    let result = exec(vm, &command, max)?;
     serde_json::from_str(result.out_data.trim()).with_context(|| {
         let text: String = [result.err_data.trim(), result.out_data.trim()]
             .concat()
@@ -337,7 +370,8 @@ fn finish(vm: &Vm) -> anyhow::Result<()> {
     let start = format!(
         "exit (Invoke-CimMethod Win32_Process Create -Arguments @{{CommandLine='powershell.exe -NoProfile -ExecutionPolicy Bypass -File {path}'}}).ReturnValue"
     );
-    let result = vm.exec(
+    let result = exec(
+        vm,
         &["powershell.exe", "-NoProfile", "-Command", &start],
         MINUTE,
     )?;

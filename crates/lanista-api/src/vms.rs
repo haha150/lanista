@@ -1,6 +1,7 @@
 //! VMs.
 
 use crate::app::App;
+use crate::cluster;
 use crate::http::{Answer, Ctx, fail, failed, ok};
 use crate::models::{Range, RangeVm, Table};
 use crate::{antisandbox, proxmox, range_config};
@@ -76,8 +77,29 @@ pub fn update_range_vm_data(ctx: &Ctx, range: &mut Range) -> anyhow::Result<()> 
     let router = range_config::router_vm_name(&ctx.app, range).unwrap_or_default();
     let new: &Range = range;
     let hidden = antisandbox::hidden_ids(&ctx.app.db, new)?;
+    // Proxmox forgets the names of VMs on a node that is off
+    let cluster = ctx.app.use_sdn();
+    let off = match cluster {
+        true => cluster::offline_nodes(&proxmox),
+        false => Default::default(),
+    };
+    let names = match off.is_empty() {
+        true => Default::default(),
+        false => cluster::known_names(&ctx.app, new),
+    };
     let vms = at_once(&resources, 16, |r| {
-        let ip = address_in_range(&proxmox, r, new.range_number())
+        let offline = off.contains(&r.node);
+        let mut r = r.clone();
+        if r.name.is_empty() {
+            r.name = match names.get(&r.vmid) {
+                Some(name) => name.clone(),
+                None => format!("VM {}", r.vmid),
+            };
+        }
+        let r = &r;
+        let ip = (!offline)
+            .then(|| address_in_range(&proxmox, r, new.range_number()))
+            .flatten()
             // The config knows it when the VM uses force_ip, or has no guest agent any more
             .unwrap_or_else(|| {
                 let hidden = hidden.contains(&r.vmid);
@@ -88,10 +110,12 @@ pub fn update_range_vm_data(ctx: &Ctx, range: &mut Range) -> anyhow::Result<()> 
             .set("range", new.id())
             .set("name", r.name.as_str())
             .set("ip", ip)
-            .set("poweredOn", r.status == "running")
+            .set("poweredOn", r.status == "running" && !offline)
             .set("isRouter", r.name == router)
             .set("cpu", r.maxcpu)
-            .set("ram", r.maxmem / 1024 / 1024 / 1024);
+            .set("ram", r.maxmem / 1024 / 1024 / 1024)
+            .set("node", if cluster { r.node.as_str() } else { "" })
+            .set("offline", offline);
         vm
     });
     let count = replace_range_vms(&ctx.app, range.id(), vms)?;

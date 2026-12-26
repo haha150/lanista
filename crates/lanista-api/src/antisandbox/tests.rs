@@ -14,6 +14,8 @@ struct Pc {
     /// The last script that was sent to it.
     script: String,
     fail_at: &'static str,
+    /// So many questions to the guest agent get no answer.
+    missed: usize,
 }
 
 fn proxmox(pc: Arc<Mutex<Pc>>) -> Pretend {
@@ -21,6 +23,10 @@ fn proxmox(pc: Arc<Mutex<Pc>>) -> Pretend {
         let mut pc = pc.lock();
         if !pc.fail_at.is_empty() && what.contains(pc.fail_at) {
             return Err("it is broken".into());
+        }
+        if pc.missed > 0 && what.contains("/agent/") {
+            pc.missed -= 1;
+            return Err("QEMU guest agent is not running".into());
         }
         let status = if pc.on { "running" } else { "stopped" };
         let tags = pc.config["tags"].as_str().unwrap_or_default().to_owned();
@@ -37,6 +43,7 @@ fn proxmox(pc: Arc<Mutex<Pc>>) -> Pretend {
                 members[0].as_object_mut().unwrap().remove("tags");
                 json!([{ "members": members }])
             }
+            "GET /nodes/pve/status" => json!({"cpuinfo": {"vendor": "GenuineIntel"}}),
             "GET /status/current" => json!({"vmid": 101, "name": "ALI-pc", "status": status}),
             "GET /config" => pc.config.clone(),
             "GET /snapshot" => match pc.snapshot {
@@ -82,6 +89,7 @@ fn proxmox(pc: Arc<Mutex<Pc>>) -> Pretend {
             "GET /agent/get-osinfo" if pc.on => json!({"result": {"id": "mswindows"}}),
             "POST /agent/file-write" => {
                 pc.script = body["content"].as_str().unwrap().into();
+                pc.missed = 2; // a busy Windows
                 Value::Null
             }
             "POST /agent/exec" => {
@@ -119,6 +127,7 @@ fn pc() -> Arc<Mutex<Pc>> {
         snapshot: None,
         script: String::new(),
         fail_at: "",
+        missed: 0,
     };
     Arc::new(Mutex::new(pc))
 }

@@ -845,6 +845,18 @@ pub fn ask_everything(root: &Path, existing_proxmox: bool, in_cluster: bool) -> 
             log!("warning: datastore enumeration failed: {err:#} — falling back to manual entry");
             None
         });
+        if in_cluster {
+            say!(
+                "This is a cluster. Lanista will be installed on this node, and can put VMs on all nodes."
+            );
+            stores = stores.map(datastore::for_cluster);
+            if !stores.iter().flatten().any(|store| store.shared) {
+                say!("WARNING: the nodes share no storage, so all VMs will stay on this node.");
+                say!(
+                    "Add a shared storage in Proxmox (Datacenter, Storage) before you go on, for example NFS or Ceph."
+                );
+            }
+        }
     } else {
         config.proxmox_vm_storage_pool = "local".into();
         config.proxmox_iso_storage_pool = "local".into();
@@ -896,6 +908,7 @@ mod tests {
             kind: kind.into(),
             content: vec![content.into()],
             avail_kb: 1 << 30,
+            shared: false,
         }
     }
 

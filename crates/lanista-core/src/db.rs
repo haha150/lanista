@@ -105,6 +105,11 @@ impl Db {
             "CREATE TABLE IF NOT EXISTS `antisandbox` (`created` TEXT DEFAULT '' NOT NULL, `error` TEXT DEFAULT '' NOT NULL, `hardware` TEXT DEFAULT '' NOT NULL, `id` TEXT PRIMARY KEY DEFAULT ('r'||lower(hex(randomblob(7)))) NOT NULL, `notes` JSON DEFAULT NULL, `profile` TEXT DEFAULT '' NOT NULL, `range` TEXT DEFAULT '' NOT NULL, `remaining` JSON DEFAULT NULL, `seed` NUMERIC DEFAULT 0 NOT NULL, `state` TEXT DEFAULT '' NOT NULL, `step` TEXT DEFAULT '' NOT NULL, `updated` TEXT DEFAULT '' NOT NULL, `vm` TEXT DEFAULT '' NOT NULL, `vmid` NUMERIC DEFAULT 0 NOT NULL);
              CREATE UNIQUE INDEX IF NOT EXISTS `idx_antisandbox_vmid` ON `antisandbox` (`vmid`);",
         ),
+        (
+            "rust_0003_vm_nodes",
+            "ALTER TABLE `vms` ADD COLUMN `node` TEXT DEFAULT '' NOT NULL;
+             ALTER TABLE `vms` ADD COLUMN `offline` BOOLEAN DEFAULT FALSE NOT NULL;",
+        ),
     ];
 
     fn migrate(&self) -> DbResult<()> {

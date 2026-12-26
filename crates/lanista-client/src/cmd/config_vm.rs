@@ -140,28 +140,30 @@ pub fn register(root: &mut Command) {
         }),
     );
     config.add(
-        Command::new("router", "Set the CPU and RAM of the range's router")
+        Command::new("router", "Set the CPU, RAM and node of the range's router")
             .long(
                 "Every range has a router, which a deploy makes first: 2 CPU cores and 2 GB RAM if you don't change it.\n\
-                 A router that is already deployed keeps its CPU and RAM.",
+                 A router that is already deployed keeps its CPU, RAM and node.",
             )
             .example("  lanista range config router --cpus 4 --ram 4")
             .args(Args::None)
             .flags([
                 Flag::int("cpus", "CPU cores"),
                 Flag::int("ram", "RAM in GB"),
+                Flag::str("node", "in a cluster: the node for a new router. \"\" removes it"),
                 FORCE,
             ])
             .run(|ctx, m| {
                 change_saved(ctx, m, |_, config| {
-                    config.set_router(m.int("cpus"), m.int("ram"))?;
+                    let node = m.changed("node").then(|| m.str("node"));
+                    config.set_router(m.int("cpus"), m.int("ram"), node)?;
                     Ok("Changed the router.".to_owned())
                 })
             }),
     );
 }
 
-fn vm_flags() -> [Flag; 13] {
+fn vm_flags() -> [Flag; 14] {
     [
         Flag::str(
             "template",
@@ -180,6 +182,10 @@ fn vm_flags() -> [Flag; 13] {
         Flag::int(
             "ram",
             "RAM in GB (default for a new VM: 2 for a Linux server, else 8)",
+        ),
+        Flag::str(
+            "node",
+            "in a cluster: the node for a new VM (default: the one with the most free resources). \"\" removes it",
         ),
         Flag::str(
             "domain",
@@ -220,6 +226,7 @@ struct Wanted {
     ip: Option<i64>,
     cpus: Option<i64>,
     ram: Option<i64>,
+    node: Option<String>,
     domain: Option<String>,
     domain_role: Option<String>,
     // 0 or an empty list removes the setting
@@ -255,6 +262,7 @@ fn given(ctx: &Ctx, m: &Matches) -> Result<Wanted> {
         ip: number("ip"),
         cpus: number("cpus"),
         ram: number("ram"),
+        node: text("node"),
         domain: text("domain"),
         domain_role: text("domain-role"),
         office: number("office"),
@@ -493,6 +501,9 @@ impl Config {
                 vm.insert(key.into(), value.into());
             }
         }
+        if let Some(node) = &wanted.node {
+            set_node(vm, node);
+        }
         set_domain(vm, wanted)?;
         if let Some(packages) = &wanted.packages {
             set_packages(vm, packages)?;
@@ -575,9 +586,9 @@ impl Config {
         Ok(())
     }
 
-    fn set_router(&mut self, cpus: i64, ram: i64) -> Result<()> {
-        if cpus < 0 || ram < 0 || cpus + ram == 0 {
-            bail!("give --cpus, --ram or both, 1 or more");
+    fn set_router(&mut self, cpus: i64, ram: i64, node: Option<&str>) -> Result<()> {
+        if cpus < 0 || ram < 0 || (cpus + ram == 0 && node.is_none()) {
+            bail!("give --cpus, --ram (1 or more) or --node");
         }
         let router = self.section("router")?;
         for (key, value) in [("cpus", cpus), ("ram_gb", ram)] {
@@ -585,12 +596,23 @@ impl Config {
                 router.insert(key.into(), value.into());
             }
         }
+        if let Some(node) = node {
+            set_node(router, node);
+        }
         Ok(())
     }
 
     fn section(&mut self, name: &str) -> Result<&mut Mapping> {
         let settings = self.values.as_mapping_mut().context("no settings")?;
         Ok(sub_map(settings, name))
+    }
+}
+
+fn set_node(vm: &mut Mapping, node: &str) {
+    if node.is_empty() {
+        vm.shift_remove("target_node");
+    } else {
+        vm.insert("target_node".into(), node.into());
     }
 }
 
@@ -1168,11 +1190,20 @@ network:
         let text = edited("", |c| c.set_traffic("external_default", "Allow"));
         assert_eq!(text, "lanista: []\nnetwork:\n  external_default: ACCEPT\n");
         assert_eq!(
-            edited(OWN, |c| c.set_router(4, 0)),
+            edited(OWN, |c| c.set_router(4, 0, None)),
             format!("{OWN}router:\n  cpus: 4\n")
         );
         let mut config = Config::open("").unwrap();
-        assert!(config.set_router(0, 0).is_err() && config.set_router(-1, 2).is_err());
+        config.set_router(0, 0, Some("pve2")).unwrap();
+        assert_eq!(config.section("router").unwrap()["target_node"], "pve2");
+        config.set_router(0, 0, Some("")).unwrap();
+        assert!(
+            !config
+                .section("router")
+                .unwrap()
+                .contains_key("target_node")
+        );
+        assert!(config.set_router(0, 0, None).is_err() && config.set_router(-1, 2, None).is_err());
         assert!(config.set_traffic("external_default", "maybe").is_err());
     }
 

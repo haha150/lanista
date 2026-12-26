@@ -144,7 +144,7 @@ fn needs_root(ctx: &Ctx) -> bool {
     let Some(path) = ctx.path.strip_prefix(API) else {
         return false;
     };
-    ["/user", "/ranges/create", "/diagnostics", "/migrate/"]
+    ["/user", "/ranges/create", "/diagnostics", "/cluster/setup"]
         .iter()
         .any(|p| path.starts_with(p))
         || (path.starts_with("/range") && ctx.method == Method::DELETE)
@@ -160,7 +160,7 @@ fn choose_service(ctx: &Ctx) -> Result<Option<Response>, ApiError> {
         return Err(fail(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!(
-                "The :{} endpoint can only be used for user, range creation/deletion, and migrations. Use the :{} endpoint for all other actions.",
+                "The :{} endpoint can only be used for users, making and deleting ranges, and the setup of a cluster. Use the :{} endpoint for all other actions.",
                 config.admin_port, config.port
             ),
         ));

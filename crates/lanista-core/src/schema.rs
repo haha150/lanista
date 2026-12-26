@@ -281,15 +281,21 @@ mod tests {
     #[test]
     fn every_relation_has_its_table_and_every_field_its_column() {
         let sql = include_str!("schema.sql");
+        let steps = include_str!("db.rs"); // later changes
         for c in Collection::all() {
             let table = sql
                 .lines()
                 .find(|l| l.starts_with(&format!("CREATE TABLE `{}`", c.name)))
                 .expect(&c.name);
             for f in &c.fields {
+                let added = format!("ALTER TABLE `{}` ADD COLUMN `{}` ", c.name, f.name);
                 assert!(
                     table.contains(&format!("`{}` ", f.name))
                         || table.contains(&format!("\"{}\" ", f.name))
+                        || steps.contains(&added),
+                    "{}.{}",
+                    c.name,
+                    f.name
                 );
                 if let Kind::Relation { collection, .. } = &f.kind {
                     assert!(

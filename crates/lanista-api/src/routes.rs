@@ -2,10 +2,10 @@
 
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
-    antisandbox, auto_shutdown, blueprints, connect, console, diagnostics, exercises, golden,
-    groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
-    machine_credentials, plan, power, quotas, ranges, records, remote, roles, sdn, snapshots,
-    sources, tailnets, templates, testing_mode, users, vms, webui,
+    antisandbox, auto_shutdown, blueprints, cluster, connect, console, diagnostics, exercises,
+    golden, groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
+    machine_credentials, plan, power, quotas, ranges, records, remote, roles, snapshots, sources,
+    tailnets, templates, testing_mode, users, vms, webui,
 };
 use http::{Method, StatusCode};
 use std::collections::HashMap;
@@ -362,9 +362,9 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
         "/sources/{sourceID}/collections",
         sources::list_source_collections,
     ),
-    (GET, "/migrate/sdn/status", sdn::get_sdn_migration_status),
-    (POST, "/migrate/sdn", sdn::migrate_to_sdn),
-    (POST, "/sdn/setup", sdn::setup_sdn_infrastructure),
+    (GET, "/cluster", cluster::get_cluster),
+    (GET, "/cluster/check", cluster::check_cluster),
+    (POST, "/cluster/setup", cluster::set_up_cluster),
     (GET, "/diagnostics", diagnostics::get_diagnostics),
     (
         GET,

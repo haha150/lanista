@@ -16,6 +16,8 @@ pub struct Datastore {
     /// Some of images, iso, vztmpl, backup, rootdir, snippets
     pub content: Vec<String>,
     pub avail_kb: i64,
+    /// Every node of a cluster has the same content
+    pub shared: bool,
 }
 
 /// Reads `pvesm status`: Name Type Status Total Used Available Percent. Only the active ones.
@@ -46,6 +48,7 @@ fn parse_status(text: &str) -> Result<Vec<Datastore>> {
                 kind: kind.into(),
                 content: Vec::new(),
                 avail_kb,
+                shared: false,
             });
         }
     }
@@ -60,6 +63,8 @@ struct StorageConfig {
     kind: String,
     #[serde(default)]
     content: String,
+    #[serde(default)]
+    shared: serde_json::Value,
 }
 
 /// Adds what `pvesh get /storage` knows. A store that is not in there keeps no content, so it is not offered: we can't
@@ -78,6 +83,19 @@ fn join(status: Vec<Datastore>, storage_json: &str) -> Result<Vec<Datastore>> {
                 if !config.kind.is_empty() {
                     store.kind.clone_from(&config.kind);
                 }
+                // Proxmox says it only of those that can be both
+                let network = [
+                    "nfs",
+                    "cifs",
+                    "cephfs",
+                    "glusterfs",
+                    "rbd",
+                    "iscsi",
+                    "iscsidirect",
+                    "zfs",
+                ];
+                store.shared = network.contains(&store.kind.as_str())
+                    || ["1", "true"].contains(&config.shared.to_string().trim_matches('"'));
                 let content = config
                     .content
                     .split(',')
@@ -96,6 +114,18 @@ pub fn with_content(stores: &[Datastore], content: &str) -> Vec<Datastore> {
         .filter(|store| store.content.iter().any(|c| c == content))
         .cloned()
         .collect()
+}
+
+/// Those that every node of a cluster has, or all when there are none.
+pub fn for_cluster(stores: Vec<Datastore>) -> Vec<Datastore> {
+    if stores
+        .iter()
+        .any(|store| store.shared && store.content.iter().any(|c| c == "images"))
+    {
+        stores.into_iter().filter(|store| store.shared).collect()
+    } else {
+        stores
+    }
 }
 
 /// The best disk image format for a kind of storage, when we know it.
@@ -162,6 +192,17 @@ local-zfs     zfspool     active      1932735283         1000000      1932735283
 old               nfs   inactive               0               0               0    0.00%
 new               lvm     active         1000000               0         2097152    0.00%
 ";
+
+    #[test]
+    fn stores_of_a_cluster() {
+        let status = "Name Type Status Total Used Available %\nlocal dir active 9 1 8 1%\nnas nfs active 9 1 8 1%\nsan lvm active 9 1 8 1%\n";
+        let json = r#"[{"storage":"local","type":"dir","content":"images"},{"storage":"nas","type":"nfs","content":"iso"},
+            {"storage":"san","type":"lvm","content":"images","shared":1}]"#;
+        let all = join(parse_status(status).unwrap(), json).unwrap();
+        let names = |list: Vec<Datastore>| list.into_iter().map(|s| s.name).collect::<Vec<_>>();
+        assert_eq!(names(for_cluster(all.clone())), ["nas", "san"]);
+        assert_eq!(names(for_cluster(all[..2].to_vec())), ["local", "nas"]);
+    }
 
     #[test]
     fn stores() {

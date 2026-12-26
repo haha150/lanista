@@ -38,6 +38,18 @@ pub enum PveError {
     Other(String),
 }
 
+impl PveError {
+    /// The guest agent did not answer in time. It may still do what it was asked to.
+    pub fn is_agent_timeout(&self) -> bool {
+        self.to_string().contains("got timeout")
+    }
+
+    /// Proxmox did not reach the guest agent, so the VM did not get the question.
+    pub fn is_agent_off(&self) -> bool {
+        self.to_string().contains("guest agent is not running")
+    }
+}
+
 pub type PveResult<T> = Result<T, PveError>;
 
 /// An answer of Proxmox other than success.
@@ -581,9 +593,18 @@ impl Proxmox {
         self.get("/cluster/sdn/zones")
     }
 
-    pub fn create_sdn_zone(&self, name: &str, kind: &str) -> PveResult<()> {
-        self.post::<Value>("/cluster/sdn/zones", json!({"zone": name, "type": kind}))
-            .map(drop)
+    /// `peers` are the addresses of the nodes, with commas.
+    pub fn create_vxlan_zone(&self, name: &str, peers: &str) -> PveResult<()> {
+        let data = json!({"zone": name, "type": "vxlan", "peers": peers});
+        self.post::<Value>("/cluster/sdn/zones", data).map(drop)
+    }
+
+    pub fn set_zone_peers(&self, name: &str, peers: &str) -> PveResult<()> {
+        self.put::<Value>(
+            &format!("/cluster/sdn/zones/{name}"),
+            json!({"peers": peers}),
+        )
+        .map(drop)
     }
 
     pub fn delete_sdn_zone(&self, name: &str) -> PveResult<()> {
@@ -640,9 +661,15 @@ fn api_error(status: StatusCode, reason: Option<String>, body: &[u8]) -> ApiErro
     if detail.len() < text.len() {
         detail += " [truncated]";
     }
+    // The API passes requests on to the other nodes of a cluster, and answers 595 when one does not answer
+    let message = if status.as_u16() == 595 {
+        "the Proxmox node is off or cannot be reached".to_owned()
+    } else {
+        reason.clone()
+    };
     let mut error = ApiError {
         status,
-        message: reason.clone(),
+        message,
         reason,
         errors: BTreeMap::new(),
         detail,
@@ -808,6 +835,7 @@ fn with_commas<S: serde::Serializer>(list: &[String], s: S) -> Result<S::Ok, S::
 pub struct SdnZone {
     pub zone: String,
     pub r#type: String,
+    pub peers: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -1047,11 +1075,17 @@ impl Vm {
         let data = json!({"command": command, "input-data": ""});
         let started: Started = client.post(&self.path("/agent/exec"), data)?;
         let end = Instant::now() + max;
+        let mut answered = Instant::now();
         loop {
-            let result: ExecResult =
-                client.get(&self.path(&format!("/agent/exec-status?pid={}", started.pid)))?;
-            if result.exited {
-                return Ok(result);
+            let path = self.path(&format!("/agent/exec-status?pid={}", started.pid));
+            match client.get::<ExecResult>(&path) {
+                Ok(result) if result.exited => return Ok(result),
+                Ok(_) => answered = Instant::now(),
+                // A busy VM does not always answer in the few seconds that Proxmox waits
+                Err(e)
+                    if (e.is_agent_timeout() || e.is_agent_off())
+                        && answered.elapsed() < Duration::from_secs(60) => {}
+                Err(e) => return Err(e),
             }
             if Instant::now() > end {
                 return Err(PveError::Timeout);
@@ -1169,6 +1203,33 @@ mod tests {
             thread.join().unwrap()[2]
                 .starts_with("POST /api2/json/nodes/pve/qemu/101/status/stop ")
         );
+    }
+
+    #[test]
+    fn a_busy_vm_may_miss_a_question() {
+        let vm = r#"{"data":{"name":"a","status":"running","vmid":"101"}}"#;
+        let (url, thread) = server(vec![
+            answer("200 OK", vm),
+            answer("200 OK", r#"{"data":{}}"#),
+            answer("200 OK", r#"{"data":{"pid":5}}"#),
+            answer(
+                "500 VM 101 qga command 'guest-exec-status' failed - got timeout",
+                "",
+            ),
+            answer(
+                "200 OK",
+                r#"{"data":{"exited":1,"exitcode":0,"out-data":"hi"}}"#,
+            ),
+            answer("200 OK", r#"{"data":{"pid":6}}"#),
+            answer("500 QEMU guest agent is not running", ""),
+            answer("500 VM 101 is not running", ""),
+        ]);
+        let p = Proxmox::with_token(&url, true, "t", "s");
+        let vm = p.vm("pve", 101).unwrap();
+        vm.exec(&["x"], Duration::from_secs(9)).unwrap();
+        let e = vm.exec(&["x"], Duration::from_secs(9)).unwrap_err();
+        assert!(e.to_string().contains("VM 101 is not running"));
+        thread.join().unwrap();
     }
 
     #[test]

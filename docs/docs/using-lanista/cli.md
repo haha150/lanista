@@ -25,6 +25,7 @@ Available Commands:
   antisandbox Make Windows VMs look like real PCs, for malware analysis
   apikey      Store your Lanista API key in the system keyring
   blueprint   Perform actions related to blueprints
+  cluster     Use Lanista on a Proxmox cluster
   completion  Generate the autocompletion script for the specified shell
   connect     Show how to reach the machines of a range, or log in to one
   diagnostics Get system diagnostics from the Lanista server
@@ -33,7 +34,6 @@ Available Commands:
   groups      Perform actions related to groups
   guacamole   All your machines in the browser, with one optional VM for the whole server
   mcp         Let an AI assistant use Lanista (MCP server)
-  migrate     Migration commands
   power       Control the power state of range VMs
   quotas      Perform actions related to quotas
   range       Perform actions on your range
@@ -694,6 +694,72 @@ Flags:
       --version string               semver version
 ```
 
+### `lanista cluster`
+
+```text
+Use Lanista on a Proxmox cluster.
+
+Lanista is installed on one node, and puts VMs on all of them. Make the cluster and the shared
+storage in Proxmox; Lanista sets up the networks.
+
+Usage:
+  lanista cluster [command]
+
+Available Commands:
+  check       Check that the cluster has what Lanista needs (admin only)
+  setup       Set up the networks of the cluster (admin only)
+  status      Show the nodes, and which VM runs where
+
+Flags:
+  -h, --help   help for cluster
+```
+
+#### `lanista cluster check`
+
+```text
+Check that the cluster has what Lanista needs, and say what to do where something is missing.
+
+Ends with an error when something is missing (admin only).
+
+Usage:
+  lanista cluster check [flags]
+
+Flags:
+  -h, --help   help for check
+```
+
+#### `lanista cluster setup`
+
+```text
+Set up the networks of the cluster (admin only).
+
+Run it after you added a node to the cluster or removed one, and after the server of Lanista
+became part of a cluster. Then it also changes the network of the server, moves all VMs to the
+new networks and restarts Lanista. It can be repeated at any time.
+
+Usage:
+  lanista cluster setup [flags]
+
+Flags:
+  -h, --help        help for setup
+      --no-prompt   skip the confirmation prompt
+```
+
+#### `lanista cluster status`
+
+```text
+Show the nodes, and which VM runs where
+
+Usage:
+  lanista cluster status [flags]
+
+Aliases:
+  status, list
+
+Flags:
+  -h, --help   help for status
+```
+
 ### `lanista connect`
 
 ```text
@@ -1280,79 +1346,6 @@ Flags:
       --read-only       only offer tools that change nothing
 ```
 
-### `lanista migrate`
-
-```text
-Commands for migrating Lanista data and infrastructure
-
-Usage:
-  lanista migrate [command]
-
-Available Commands:
-  sdn         SDN migration commands
-
-Flags:
-  -h, --help   help for migrate
-```
-
-#### `lanista migrate sdn`
-
-```text
-Commands for migrating from bridge-based networking to SDN VNets
-
-Usage:
-  lanista migrate sdn [command]
-
-Available Commands:
-  run         Run SDN migration
-  status      Check SDN migration status
-
-Flags:
-  -h, --help   help for sdn
-```
-
-##### `lanista migrate sdn run`
-
-```text
-Migrate Lanista from bridge-based networking to SDN VNets.
-	
-This is recommended for:
-- Proxmox deployments that have joined a cluster
-
-After migration:
-- Range VNets will be created as SDN VNets (r1, r2, etc.)
-- The NAT network will use the 'lanista-nat' VNet
-- Old vmbr interfaces can be manually removed after verification
-
-In cluster mode, the SDN zone must be pre-configured with correct VXLAN peer IPs.
-
-Usage:
-  lanista migrate sdn run [flags]
-
-Flags:
-  -h, --help        help for run
-      --no-prompt   Skip confirmation prompt
-```
-
-##### `lanista migrate sdn status`
-
-```text
-Check the current status of SDN migration.
-	
-This command displays:
-- Whether SDN zone exists
-- Whether NAT VNet exists
-- Cluster mode status
-- Whether migration is needed
-- Current SDN zone name
-
-Usage:
-  lanista migrate sdn status [flags]
-
-Flags:
-  -h, --help   help for status
-```
-
 ### `lanista power`
 
 ```text
@@ -1717,7 +1710,7 @@ Available Commands:
   edit-vm     Change a VM in the range config
   get         Get the current Lanista range configuration for a user
   rm-vm       Remove a VM from the range config
-  router      Set the CPU and RAM of the range's router
+  router      Set the CPU, RAM and node of the range's router
   set         Set the configuration for a range
   traffic     Allow or block traffic between the range's networks and to the internet
 
@@ -1746,6 +1739,7 @@ Flags:
       --force                              change the config even while testing mode is on
   -h, --help                               help for add-vm
       --ip int                             the last number of the IP address, 1 to 253 (default: a free one)
+      --node string                        in a cluster: the node for a new VM (default: the one with the most free resources). "" removes it
       --office int                         Windows: Microsoft Office 2013, 2016, 2019 or 2021
       --packages strings                   programs to install, separated by commas (Windows: Chocolatey names)
       --ram int                            RAM in GB (default for a new VM: 2 for a Linux server, else 8)
@@ -1796,6 +1790,7 @@ Flags:
   -h, --help                               help for edit-vm
       --ip int                             the last number of the IP address, 1 to 253 (default: a free one)
       --name string                        a new name
+      --node string                        in a cluster: the node for a new VM (default: the one with the most free resources). "" removes it
       --office int                         Windows: Microsoft Office 2013, 2016, 2019 or 2021
       --packages strings                   programs to install, separated by commas (Windows: Chocolatey names)
       --ram int                            RAM in GB (default for a new VM: 2 for a Linux server, else 8)
@@ -1837,7 +1832,7 @@ Flags:
 
 ```text
 Every range has a router, which a deploy makes first: 2 CPU cores and 2 GB RAM if you don't change it.
-A router that is already deployed keeps its CPU and RAM.
+A router that is already deployed keeps its CPU, RAM and node.
 
 Usage:
   lanista range config router [flags]
@@ -1846,10 +1841,11 @@ Examples:
   lanista range config router --cpus 4 --ram 4
 
 Flags:
-      --cpus int   CPU cores
-      --force      change the config even while testing mode is on
-  -h, --help       help for router
-      --ram int    RAM in GB
+      --cpus int      CPU cores
+      --force         change the config even while testing mode is on
+  -h, --help          help for router
+      --node string   in a cluster: the node for a new router. "" removes it
+      --ram int       RAM in GB
 ```
 
 ##### `lanista range config set`

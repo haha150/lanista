@@ -97,7 +97,9 @@
     {"name": "created", "onCreate": true, "type": "autodate"},
     {"name": "updated", "onCreate": true, "onUpdate": true, "type": "autodate"},
     {"name": "cpu", "onlyInt": true, "type": "number"},
-    {"name": "ram", "onlyInt": true, "type": "number"}
+    {"name": "ram", "onlyInt": true, "type": "number"},
+    {"name": "node", "type": "text"},
+    {"name": "offline", "type": "bool"}
   ]},
   {"name": "blueprints", "id": "pbc_1095335444", "fields": [
     {"max": 15, "min": 15, "name": "id", "pattern": "^[a-z0-9]+$", "required": true, "type": "text"},

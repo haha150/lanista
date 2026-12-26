@@ -12,7 +12,7 @@ EXTRA = [("GET", "/whoami"), ("GET", "/openapi"), ("GET", "=/ui/{path...}"), ("G
 # Routes that cannot succeed here, with the reason
 NEVER = {
     "GET /range/sshconfig": "the server answers 501 on purpose",
-    "POST /sdn/setup": "needs root, but the server for users does not pass it on to the admin port",
+    "POST /cluster/setup": "it changes the network of the server; test/lab/cluster.sh is for that",
     "GET /lanista/{path...}": "the documentation is not built into the program",
     "GET /openapi": "the documentation is not built into the program",
     "GET /guacamole/{path...}": "there is no Guacamole VM",

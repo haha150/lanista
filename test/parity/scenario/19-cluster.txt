@@ -2,18 +2,9 @@
 pve nodes {"nodes": ["pve", "pve2"]}
 restart {"cluster_mode": true}
 wait
-admin GET /api/v2/migrate/sdn/status
-admin@admin GET /api/v2/migrate/sdn/status
-alice GET /api/v2/migrate/sdn/status
-# without the zone
-admin POST /api/v2/migrate/sdn {}
-pve sdn-zone {"zone": "lanista", "type": "vxlan", "peers": "192.168.77.10,192.168.77.11", "tag": 0}
-admin POST /api/v2/migrate/sdn {}
-wait
-admin GET /api/v2/migrate/sdn/status
-admin POST /api/v2/migrate/sdn {}
-wait
-admin POST /api/v2/sdn/setup {}
+alice GET /api/v2/cluster
+admin GET /api/v2/cluster/check
+alice GET /api/v2/cluster/check
 alice POST /api/v2/ranges/create {"rangeID": "CLUSTER", "name": "On a cluster"}
 alice PUT /api/v2/range/config?rangeID=CLUSTER
   file file = config/small.yml

@@ -89,6 +89,25 @@
         name: dnsmasq
         enabled: true
 
+    # apt refuses the same source with two keys, and the role below adds it with its own copy of the key
+    - name: Find other files with the package source of Proxmox
+      ansible.builtin.find:
+        paths: [/etc/apt/sources.list.d]
+        patterns: ['*.sources', '*.list']
+        excludes: [proxmox.sources]
+        contains: '.*download\.proxmox\.com/debian/pve.*'
+      register: proxmox_sources
+
+    - name: Use the same key in them
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: '/usr/share/keyrings/proxmox-[\w-]+\.gpg'
+        replace: "/etc/apt/trusted.gpg.d/proxmox-release-{{ ansible_facts.distribution_release }}.gpg"
+        backup: true
+      loop: "{{ proxmox_sources.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
     - name: Check for a cluster
       ansible.builtin.shell:
         cmd: |
@@ -116,19 +135,45 @@
       register: interfaces_status
       when: cluster_status.stdout | trim == "false"
 
-    - name: Check for existing VXLAN Zone
-      ansible.builtin.shell: |
-        pvesh get /cluster/sdn/zones --output-format=json | jq -e 'any(.[]; .type == "vxlan" and .zone == "{{ sdn_zone | default("lanista") }}")'
-      register: vxlan_zone_status
-      ignore_errors: true
+    # Later changes: `lanista cluster setup`, see crates/lanista-api/src/cluster.rs
+    - name: Look at the storage of the cluster
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          pvesh get /cluster/resources --type storage --output-format=json | jq -r --arg name {{ proxmox_vm_storage_pool | quote }} \
+            'if any(.[]; .storage == $name and .shared == 1) then "shared" else "local" end'
+        executable: /bin/bash
+      register: cluster_storage
+      changed_when: false
       when: cluster_status.stdout | trim == "true"
 
-    - name: Alert if VXLAN Zone is not set up
-      ansible.builtin.fail:
-        msg: "VXLAN Zone is not set up. Please create a VXLAN Zone with the name '{{ sdn_zone | default(\"lanista\") }}' and the correct VXLAN peer IPs."
-      when: 
+    - name: Say it when the nodes do not share the storage for VMs
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: the nodes of this cluster do not share the storage '{{ proxmox_vm_storage_pool }}', so all VMs will stay on this
+          node. `lanista cluster check` says how to change it.
+      when:
         - cluster_status.stdout | trim == "true"
-        - vxlan_zone_status.stdout | trim == "false"
+        - cluster_storage.stdout | trim != "shared"
+
+    - name: Make the network zone that connects the nodes
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          zone={{ sdn_zone | default("lanista") | quote }}
+          type=$(pvesh get /cluster/sdn/zones --output-format=json | jq -r --arg zone "$zone" '.[] | select(.zone == $zone) | .type')
+          if [ -z "$type" ]; then
+            peers=$(pvesh get /cluster/status --output-format=json | jq -r '[.[] | select(.type == "node") | .ip] | join(",")')
+            pvesh create /cluster/sdn/zones --zone "$zone" --type vxlan --peers "$peers"
+            echo made
+          elif [ "$type" != vxlan ]; then
+            echo "The zone '$zone' exists, but is of the type $type. Set another name as sdn_zone in config.yml" >&2
+            exit 1
+          fi
+        executable: /bin/bash
+      register: vxlan_zone
+      changed_when: "'made' in vxlan_zone.stdout"
+      when: cluster_status.stdout | trim == "true"
 
     - name: Check for existing lannat VNet (cluster mode only)
       ansible.builtin.shell: |
@@ -268,7 +313,7 @@
           groups:
             - lanista_users
   vars:
-    wg_port: "{{ wireguard_port }}"
+    wg_port: "{{ wireguard_port | default(51820) }}"
     server_cidr: "198.51.100.1/24"
   tasks:
     - name: Install proxmox and ansible packer plugin

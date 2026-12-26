@@ -10,6 +10,7 @@ pub mod archive;
 pub mod auto_shutdown;
 pub mod blueprints;
 pub mod certificates;
+pub mod cluster;
 pub mod community;
 pub mod connect;
 pub mod console;

@@ -166,6 +166,38 @@ fn fill(network: Option<Network>, node: String, in_cluster: bool) -> Config {
     config
 }
 
+/// Adds the network settings that a config.yml from an administrator does not have. They depend on whether this is a
+/// cluster, so there is no fixed default.
+pub fn complete(path: &Path, in_cluster: bool) -> Result<()> {
+    let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    let new = with_network(&text, in_cluster);
+    if new != text {
+        // In place: the file keeps its owner and mode
+        std::fs::write(path, new).with_context(|| path.display().to_string())?;
+    }
+    Ok(())
+}
+
+fn with_network(text: &str, in_cluster: bool) -> String {
+    let nat = if in_cluster { "lannat" } else { "vmbr1000" };
+    let mut new = text.to_owned();
+    for (name, value) in [
+        ("lanista_nat_interface", nat),
+        ("cluster_mode", if in_cluster { "true" } else { "false" }),
+    ] {
+        if !text
+            .lines()
+            .any(|line| line.starts_with(&format!("{name}:")))
+        {
+            if !new.ends_with('\n') {
+                new.push('\n');
+            }
+            new += &format!("{name}: {value}\n");
+        }
+    }
+    new
+}
+
 /// Writes the configuration for an installation without questions, with some explanations.
 pub fn generate_file(path: &Path, given_name: Option<&str>, in_cluster: bool) -> Result<()> {
     let config = generate(given_name, in_cluster)?;
@@ -315,6 +347,19 @@ fn settings(config: &Config) -> Result<Mapping> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn adds_the_network() {
+        let own = "proxmox_node: a\n# cluster_mode: x\nlanista_nat_interface: mine";
+        assert_eq!(
+            with_network(own, true),
+            format!("{own}\ncluster_mode: true\n")
+        );
+        assert_eq!(
+            with_network("a: 1\n", false),
+            "a: 1\nlanista_nat_interface: vmbr1000\ncluster_mode: false\n"
+        );
+    }
 
     #[test]
     fn provisioning_defaults() {

@@ -2,6 +2,7 @@
 
 use crate::access::vms_for_range;
 use crate::app::App;
+use crate::cluster;
 use crate::http::{Answer, ApiError, Caller, Ctx, Response, fail, failed, json, ok, result};
 use crate::middleware::admin_endpoint_error;
 use crate::models::{Range, Table, User};
@@ -285,6 +286,8 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
             )));
         }
     }
+    cluster::check_vms_reachable(ctx, &range)?;
+    cluster::check_targets(ctx, &range)?;
     match quotas::check_deploy(app, user, range.range_id()) {
         Err(e) => {
             return Err(bad_request(format!("Cannot check the quota: {e:#}")));
@@ -313,6 +316,7 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
         .name("deploy".into())
         .spawn(move || {
             let _deployment = deployment;
+            crate::sdn::refresh_networks(&caller.app);
             // The state and the log of the range have the result
             let _ = ansible::run_range_management(
                 &caller,
@@ -562,6 +566,8 @@ fn describe(ctx: &Ctx, range: &mut Range) -> anyhow::Result<dto::ListRangeRespon
             range_number: range.range_number(),
             name: vm.name().into(),
             powered_on: vm.powered_on(),
+            node: vm.node().into(),
+            offline: vm.offline(),
             ip: vm.ip().into(),
             is_router: vm.is_router(),
             cpu: vm.cpu(),

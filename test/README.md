@@ -64,7 +64,7 @@ Add a line here when you add a feature. "Inside" means that the check runs in th
 | Wazuh and Sysmon lab | `TestBlueprintTelemetry`; L2 `wazuh-agent` | yes |
 | GOAD | `TestBlueprintGOAD` | yes |
 
-Not covered: Proxmox clusters, a Lanista server on an existing Proxmox, macOS VMs, sign-in with Google or GitHub.
+Not covered: a Lanista server on an existing Proxmox, macOS VMs, sign-in with Google or GitHub.
 
 ## Writing a test for a real server
 
@@ -161,3 +161,17 @@ does not even build them: they need the feature `e2e`.
 - `.github/workflows/ci.yml` runs L0–L2 and builds release assets on every push and pull request.
 - `.github/workflows/lab.yml` runs L3–L6 on a self-hosted runner labelled `lanista-lab`: nightly, weekly for templates, on manual dispatch, or when the `lab` label is added to a pull request from this repository. It never runs for fork pull requests.
 - `.github/workflows/release.yml` builds and publishes the assets that `install.sh` downloads when a `v*` tag is pushed.
+
+## A Proxmox cluster in VMs
+
+`lab/cluster.sh` makes a cluster of three Proxmox nodes and a storage server (NFS) as VMs on one real Proxmox server with about
+40 GB of free RAM. It is only for tests, and slower than a real cluster. Copy it to that server and run it as root:
+
+```sh
+bash cluster.sh up              # about 7 minutes; ends with the snapshot "clean"
+bash cluster.sh ssh pve1        # a shell on a node
+bash cluster.sh back clean      # all four VMs as they were in the beginning
+bash cluster.sh down            # removes everything it made
+```
+
+A real cluster also has switches, network cards and processors of different kinds, which this does not show.

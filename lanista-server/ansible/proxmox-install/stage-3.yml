@@ -83,7 +83,7 @@
           groups:
             - lanista_users
   vars:
-    wg_port: "{{ wireguard_port }}"
+    wg_port: "{{ wireguard_port | default(51820) }}"
     server_cidr: "198.51.100.1/24"
   tasks:
     - name: Install proxmox and ansible packer plugin

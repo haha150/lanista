@@ -15,6 +15,7 @@ use std::time::Duration;
 // repeated every minute.
 const SHUTDOWN_ATTEMPTS: usize = 3;
 const SHUTDOWN_SECONDS: u64 = 60;
+const LOCKED_ATTEMPTS: usize = 6;
 
 struct Action {
     /// In the Proxmox API.
@@ -96,14 +97,21 @@ fn act_on_vm(vm: &Vm, action: &Action) -> anyhow::Result<bool> {
     }
     let options = action.clean.then(|| json!({"timeout": SHUTDOWN_SECONDS}));
     let mut attempts = if action.clean { SHUTDOWN_ATTEMPTS } else { 1 };
+    let mut locked = 0;
     let error = loop {
         let path = format!("/status/{}", action.path);
         let max = Duration::from_secs(3 * 60);
-        attempts -= 1;
+        attempts = attempts.saturating_sub(1);
         match vm.run(Method::POST, &path, options.clone(), max) {
             Ok(()) => return Ok(true),
             Err(PveError::Task { status, .. })
                 if status.contains("got timeout") && attempts > 0 => {}
+            // Proxmox still works on the VM, for example after going back to a snapshot. It waited ten seconds already
+            Err(PveError::Task { status, .. })
+                if status.contains("can't lock file") && locked < LOCKED_ATTEMPTS =>
+            {
+                locked += 1;
+            }
             Err(PveError::Task { status, .. }) => break anyhow!(status),
             Err(e @ PveError::Timeout) => break e.into(),
             Err(e) => return Err(e.into()), // it was not even asked

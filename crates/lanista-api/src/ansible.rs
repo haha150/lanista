@@ -780,10 +780,7 @@ fn target_nodes(caller: &Caller, range: &Range) -> (String, HashMap<String, Stri
     }
     let mut default = config.defaults.target_node.clone();
     if default.is_empty() {
-        default = app
-            .root_proxmox()
-            .and_then(|p| sdn::select_optimal_node(&p))
-            .unwrap_or(configured);
+        default = sdn::select_optimal_node(app).unwrap_or(configured);
     }
     let vms = caller
         .proxmox()
@@ -1065,13 +1062,15 @@ mod tests {
     #[test]
     fn nodes_for_vms() {
         let pve = crate::proxmox::pretend::start(|what, _| {
-            Ok(if what.starts_with("GET /cluster/resources") {
+            Ok(if what == "GET /cluster/resources?type=storage" {
+                json!([{"storage": "nfs", "node": "pve3", "shared": 1, "status": "available"}])
+            } else if what.starts_with("GET /cluster/resources") {
                 json!([{"type": "qemu", "vmid": 1, "name": "ND-old", "node": "pve2"}])
             } else {
                 json!([{"node": "pve3", "status": "online", "maxmem": 100, "mem": 1, "maxcpu": 4, "cpu": 0.1}])
             })
         });
-        let t = pve.app("proxmox_node: pve1\n");
+        let t = pve.app("proxmox_node: pve1\nproxmox_vm_storage_pool: nfs\n");
         let (user, _) = t.user("ND", 2, false);
         let range = Range::find(&t.app.db, "rangeID", "ND").unwrap().unwrap();
         let caller = Caller {

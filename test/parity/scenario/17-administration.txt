@@ -2,17 +2,13 @@
 admin GET /api/v2/diagnostics
 alice GET /api/v2/diagnostics
 nobody GET /api/v2/diagnostics
-admin GET /api/v2/migrate/sdn/status
-alice GET /api/v2/migrate/sdn/status
-nobody GET /api/v2/migrate/sdn/status
-alice POST /api/v2/sdn/setup {}
-nobody POST /api/v2/sdn/setup {}
-admin POST /api/v2/sdn/setup {}
-admin@admin POST /api/v2/sdn/setup {}
-alice POST /api/v2/migrate/sdn {}
-nobody POST /api/v2/migrate/sdn {}
-admin POST /api/v2/migrate/sdn {}
-admin GET /api/v2/migrate/sdn/status
+admin GET /api/v2/cluster/check
+alice GET /api/v2/cluster/check
+nobody GET /api/v2/cluster/check
+alice POST /api/v2/cluster/setup {}
+nobody POST /api/v2/cluster/setup {}
+admin POST /api/v2/cluster/setup {}
+admin GET /api/v2/cluster/check
 
 # Isolated provisioning fixture, after scenarios that enumerate users.
 nobody POST /api/v2/user/provision-oauth2 {}

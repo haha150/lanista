@@ -18,6 +18,10 @@ pub struct Vm {
     pub name: String,
     #[serde(rename = "poweredOn")]
     pub powered_on: bool,
+    /// In a cluster
+    pub node: String,
+    /// The node is off
+    pub offline: bool,
     pub ip: String,
     #[serde(rename = "osVersion")]
     pub os_version: String,

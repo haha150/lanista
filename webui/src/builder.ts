@@ -15,6 +15,8 @@ export interface BuilderVM {
   octet: number;
   ram: number;
   cpus: number;
+  /** The node of the cluster it should go to. Empty: the one with the most free resources. */
+  node: string;
   os: OS;
   domain?: { fqdn: string; role: DomainRole };
   packages: string[];
@@ -30,7 +32,7 @@ export interface BuilderRange {
   betweenNetworks: Traffic;
   internet: Traffic;
   rules: number;
-  router: { ram: number; cpus: number; template: string };
+  router: { ram: number; cpus: number; template: string; node: string };
 }
 
 /** What a deploy uses when the config says nothing about the router (range-management/lanista.yml). */
@@ -85,6 +87,7 @@ export function readRange(text: string): BuilderRange {
         octet: Number(v.ip_last_octet),
         ram: Number(v.ram_gb),
         cpus: Number(v.cpus),
+        node: String(v.target_node ?? ''),
         os,
         domain: v.domain ? { fqdn: String(v.domain.fqdn ?? ''), role: v.domain.role } : undefined,
         packages: strings(os === 'windows' ? v.windows?.chocolatey_packages : v.linux?.packages),
@@ -101,6 +104,7 @@ export function readRange(text: string): BuilderRange {
       ram: Number(js.router?.ram_gb ?? ROUTER.ram),
       cpus: Number(js.router?.cpus ?? ROUTER.cpus),
       template: String(js.router?.template ?? ROUTER.template),
+      node: String(js.router?.target_node ?? ''),
     },
   };
 }
@@ -198,6 +202,8 @@ export interface VMChange {
   octet?: number;
   ram?: number;
   cpus?: number;
+  /** Empty removes it. */
+  node?: string;
   domain?: { fqdn: string; role: DomainRole } | null;
   packages?: string[];
   office?: number | null;
@@ -218,6 +224,8 @@ export function changeVM(text: string, index: number, c: VMChange): string {
   if (c.octet !== undefined) vm.set('ip_last_octet', c.octet);
   if (c.cpus !== undefined) vm.set('cpus', c.cpus);
   if (c.ram !== undefined) vm.set('ram_gb', c.ram);
+  if (c.node) vm.set('target_node', c.node);
+  else if (c.node === '') vm.delete('target_node');
   if (c.domain === null) vm.delete('domain');
   else if (c.domain) {
     if (!isMap(vm.get('domain'))) vm.set('domain', doc.createNode({}));
@@ -304,11 +312,13 @@ export function setTraffic(text: string, key: 'betweenNetworks' | 'internet', va
   return print(doc);
 }
 
-export function changeRouter(text: string, c: { ram?: number; cpus?: number }): string {
+export function changeRouter(text: string, c: { ram?: number; cpus?: number; node?: string }): string {
   const doc = open(text);
   if (!isMap(doc.get('router'))) doc.set('router', doc.createNode({}));
   if (c.cpus !== undefined) doc.setIn(['router', 'cpus'], c.cpus);
   if (c.ram !== undefined) doc.setIn(['router', 'ram_gb'], c.ram);
+  if (c.node) doc.setIn(['router', 'target_node'], c.node);
+  else if (c.node === '') doc.deleteIn(['router', 'target_node']);
   return print(doc);
 }
 

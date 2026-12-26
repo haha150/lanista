@@ -56,11 +56,12 @@ fn set_arguments(app: &App, record: &HiddenVm) -> anyhow::Result<()> {
         vm.setting("args").is_empty(),
         "it has QEMU arguments of its own (args)"
     );
-    let cpu = std::fs::read_to_string(app.host_path("/proc/cpuinfo")).unwrap_or_default();
+    // Of the node of the VM, which can be another one than this server
+    let node: serde_json::Value = proxmox.get(&format!("/nodes/{}/status", vm.node))?;
     let arguments = profile.arguments(
         record.seed(),
         vm.setting("bios") == "ovmf",
-        cpu.contains("AuthenticAMD"),
+        node["cpuinfo"]["vendor"] == "AuthenticAMD",
         hardware::disk_size(&vm.config),
     );
     let path = vm.path("/config");

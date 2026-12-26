@@ -27,7 +27,7 @@ GET  /api/v2/user/all
 HOST   : 198.51.100.1:8080
 HEADERS:
 	accept: application/json
-	user-agent: lanista-client/v1.1.0
+	user-agent: lanista-client/v1.2.0
 	x-api-key: EA.a1B***REDACTED***z9Y
 BODY   :
 ***** NO CONTENT *****

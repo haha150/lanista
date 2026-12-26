@@ -1,10 +1,14 @@
 - name: Get time of last snapshot
   ansible.builtin.shell:
     cmd: |
-      curl -s -k -H @- "https://127.0.0.1:8006/api2/json/nodes/{{ vm_target_nodes[inventory_hostname] | default(range_default_target_node) | default(hostvars['localhost']['node_name']) }}/qemu/{{ item }}/snapshot/{{ snapshot_name }}/config" | jq '.[] | .snaptime'
+      curl -s -k -H @- "https://127.0.0.1:8006/api2/json/nodes/{{ vm_target_nodes[vm_names[index]] | default(hostvars['localhost']['node_name']) }}/qemu/{{ item }}/snapshot/{{ snapshot_name }}/config" | jq '.[] | .snaptime'
     stdin: "Authorization: PVEAPIToken={{ hostvars['localhost']['proxmox_full_token_id'] }}={{ hostvars['localhost']['proxmox_token_secret'] }}"
   no_log: true
   loop: "{{ hostvars[router.vm_name | default(default_router_vm_name)]['vmids_to_snapshot'] | default([]) }}"
+  loop_control:
+    index_var: index
+  vars:
+    vm_names: "{{ hostvars[router.vm_name | default(default_router_vm_name)]['vm_names_to_snapshot'] | default([]) }}" # in the same order
   register: snapshot_times
   ignore_errors: true
   when: snapshot_action == "take_snapshot"

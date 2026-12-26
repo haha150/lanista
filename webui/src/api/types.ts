@@ -14,6 +14,10 @@ export interface VM {
   rangeNumber: number;
   name: string;
   poweredOn: boolean;
+  /** In a cluster. */
+  node?: string;
+  /** Its node is off. */
+  offline?: boolean;
   ip?: string;
   isRouter?: boolean;
   cpu: number;
@@ -479,4 +483,27 @@ export interface LogEntry {
   start?: string;
   end?: string;
   created: string;
+}
+
+export interface ClusterNode {
+  name: string;
+  online: boolean;
+  /** Lanista runs on it. */
+  lanista: boolean;
+  cpus: number;
+  cpuPercent: number;
+  ram: number;
+  ramUsed: number;
+  vms: number;
+}
+
+export interface Cluster {
+  /** false on a single server. */
+  cluster: boolean;
+  nodes: ClusterNode[];
+}
+
+export interface ClusterCheck {
+  ok: boolean;
+  items: { name: string; ok: boolean; message: string; fix: string }[];
 }

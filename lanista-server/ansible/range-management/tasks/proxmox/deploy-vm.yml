@@ -3,8 +3,8 @@
   ansible.builtin.include_tasks: api-get.yml
   vars:
     api_path: /cluster/resources?type=vm
-    # Proxmox leaves out the name of a VM until its statistics are updated, up to 20 seconds on a busy server
-    api_filter: 'if any(.data[]; .type == "qemu" and .name == null) then empty else . end'
+    # "unknown" are VMs on a node that is off. Proxmox leaves out the name of a VM until its statistics are updated, up to 20 seconds on a busy server
+    api_filter: 'if any(.data[]; .type == "qemu" and .name == null and .status != "unknown") then empty else . end'
     api_wait: true
 
 - name: Set the ids of the existing VMs with this name

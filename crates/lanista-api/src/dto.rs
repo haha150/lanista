@@ -1340,6 +1340,12 @@ pub struct ListRangeResponseVMsItem {
     pub name: String,
     #[serde(rename = "poweredOn")]
     pub powered_on: bool,
+    /// In a cluster
+    #[serde(skip_serializing_if = "empty")]
+    pub node: String,
+    /// The node is off or cannot be reached
+    #[serde(skip_serializing_if = "empty")]
+    pub offline: bool,
     #[serde(skip_serializing_if = "empty")]
     pub ip: String,
     #[serde(rename = "isRouter", skip_serializing_if = "empty")]
@@ -1751,20 +1757,62 @@ pub struct BulkBlueprintOperationErrorItem {
     pub reason: String,
 }
 
-/// SDNStatus represents the SDN migration status returned by the API
-/// and consumed by the lanista client.
+/// The nodes of the Proxmox cluster, and the VMs that the caller may see.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct SDNStatus {
-    pub sdn_zone_exists: bool,
-    #[serde(rename = "nat_vnet_exists")]
-    pub natv_net_exists: bool,
-    pub needs_migration: bool,
-    pub cluster_mode: bool,
-    pub requires_manual_zone: bool,
-    pub current_sdn_zone: String,
-    pub lanista_nat_interface: String,
+pub struct ClusterResponse {
+    /// false on a single server
+    pub cluster: bool,
+    pub nodes: Vec<ClusterNode>,
+    pub vms: Vec<ClusterVm>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClusterNode {
+    pub name: String,
+    pub online: bool,
+    /// Lanista runs on this node
+    pub lanista: bool,
+    pub cpus: i64,
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: i64,
+    /// In GB
+    pub ram: i64,
+    #[serde(rename = "ramUsed")]
+    pub ram_used: i64,
+    pub vms: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClusterVm {
+    #[serde(rename = "proxmoxID")]
+    pub proxmox_id: i64,
+    pub name: String,
+    pub pool: String,
+    pub node: String,
+    #[serde(rename = "poweredOn")]
+    pub powered_on: bool,
+    /// Its node is off or cannot be reached
+    pub offline: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetClusterCheckResponse {
+    pub ok: bool,
+    pub items: Vec<ClusterCheckItem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClusterCheckItem {
+    pub name: String,
+    pub ok: bool,
     pub message: String,
+    /// What to do when it is not ok
+    pub fix: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

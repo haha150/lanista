@@ -5,29 +5,71 @@ title: "🏘️ Cluster Support"
 
 # 🏘️ Cluster Support
 
-Lanista can run on a Proxmox cluster (multiple nodes). On a cluster, Lanista uses Proxmox SDN (Software-Defined Networking) with VXLAN so that range networks span nodes. On a single node, it uses a local bridge configuration (vmbr1000, vmbr1001, etc).
+Lanista can use all servers (nodes) of a Proxmox cluster. You install it on **one** of them; the others only need Proxmox. A range can have VMs on several nodes: they still reach each other, their router and the internet.
 
-## Detecting cluster mode
+| You do, in Proxmox | Lanista does |
+|---|---|
+| Make the cluster | Finds the nodes |
+| Add a storage that all nodes share | Puts the templates and VMs on it |
+| | Sets up the networks between the nodes |
+| | Chooses a node for every new VM, or uses the one you ask for |
 
-Cluster mode is detected automatically: if the Proxmox API reports more than one node, Lanista enables cluster mode. You can override this in the server config (`/opt/lanista/config.yml`) with `cluster_mode: true` or `cluster_mode: false`.
+If the node with Lanista is off, VMs on the other nodes keep running, but Lanista, the VPN and the way to the internet do not work until it is back.
 
-## Cluster prerequisites
+## Install Lanista on a cluster
 
-:::warning Manual VXLAN setup required
+1. **Make the cluster** in Proxmox: `Datacenter` → `Cluster`. The nodes must reach each other on UDP port 4789, which carries the networks of the ranges.
+2. **Add a shared storage** in Proxmox: `Datacenter` → `Storage` → `Add`, for example NFS or Ceph. Allow it for all nodes, and for `Disk image` and `ISO image`.
+3. **Install Lanista** on one node, as on [any Proxmox server](../deployment-options/proxmox.md). The installer sees the cluster, offers only shared storage for the VMs and sets up the networks.
+4. **Check it**:
 
-Lanista can't automatically create a working VXLAN SDN Zone for your cluster. Do this by hand!
+```shell-session
+#terminal-command-local
+lanista cluster check
+✅ Nodes: 3 nodes, all online
+✅ Lanista: Uses the networks of the cluster
+✅ Network zone: 'lanista' connects all nodes
+✅ Range networks: Every range has its network
+✅ Networks of the nodes: Up to date
+✅ Storage: All nodes have 'shared'
+✅ Permissions: The users of Lanista may use the storage and their networks
+✅ Templates: All are on shared storage
+```
 
-:::
+Where something is missing, it says what to do. `lanista cluster status` shows how busy the nodes are and which VM runs where. Admins find both in the web UI on the Admin page.
 
-- **SDN zone**: In cluster mode, Lanista does not create the SDN zone. **You must create a VXLAN-type zone in Proxmox (Datacenter → SDN) and set the VXLAN peer IPs so that range traffic can cross nodes**. The zone name must match `sdn_zone` (default `lanista`).
-- **VNets**: Lanista creates one VNet per range (e.g. `r1`, `r2`) and a NAT VNet (`lannat`) in that zone. Range VNets are VLAN-aware and use the VXLAN tag derived from `vxlan_tag_base` and the range number. Note that Lanista will create the `lannat` zone with VXLAN tag `16777215`. You can change this value after the `lannat` VNet is created in Proxmox (Datacenter → SDN → VNets → lannat → Edit → Tag).
-- **Shared Storage**: In order for templates to be cloned across the cluster, all nodes must have access to shared storage and that storage must be set as `proxmox_vm_storage_pool` in `/opt/lanista/config.yml`. Lanista will build all the templates on the node set as `proxmox_node` in the config.
+## Add or remove a node
 
-## Create a VXLAN Zone
+Join the node to the cluster in Proxmox (or remove it there), then run this. Running VMs are not interrupted:
 
-In the Proxmox web UI, click `Datacenter` → `SDN` → `Zones` → `Add` → `VXLAN`.
+```shell-session
+#terminal-command-local
+lanista cluster setup
+```
 
-For `ID` use `lanista` unless you have changed the value of `sdn_zone` in `/opt/lanista/config.yml`.
+## Turn a single Lanista server into a cluster
+
+1. In Proxmox, make a cluster on the server with Lanista, and join the other servers to it. Those must not have VMs yet.
+2. Add a shared storage, and set it in `/opt/lanista/config.yml` as `proxmox_vm_storage_pool`. Set `proxmox_vm_storage_format` to `raw` for Ceph and `qcow2` for NFS. Then restart Lanista with `systemctl restart lanista lanista-admin`.
+3. Run `lanista cluster setup`. It moves the server and all VMs to the networks of the cluster, and gives the users of Lanista the permissions for both. The VMs lose their connection for about a minute, and Lanista restarts.
+4. Restart the VMs it names. Until then their network packets are too big for the new networks.
+5. Move the disks of the templates to the shared storage: in Proxmox, the template → `Hardware` → select the disk → `Disk Action` → `Move Storage`. Without this, new VMs from them can only be on the first node. `lanista cluster check` names the templates. If VMs were made from the template before, it keeps the old disk as an unused disk: leave it there as long as those VMs exist.
+
+VMs that you had before stay on the first node. To have them on other nodes too, delete and deploy them again.
+
+The old network settings are kept in `/etc/network/interfaces.before-cluster`.
+
+## When a node is off
+
+- VMs on it are shown as `Node off`. A range that has VMs there cannot be deployed or tested until the node is back; Lanista says which VMs they are.
+- Other ranges work as usual, and new VMs go to the other nodes. Networks made in the meantime are added to the node when it is back, with the next deployment or `lanista cluster setup`.
+- Lanista does not move VMs to another node, and does not start them there.
+
+## How the networks work
+
+Lanista uses the software-defined networks of Proxmox (SDN). A VXLAN zone, `lanista`, connects the nodes. In it, every range has a network (`r1`, `r2`, …), and `lannat` leads to the internet over the node with Lanista. VXLAN needs 50 bytes of each packet, so the VMs use an MTU of 1450.
+
+VXLAN does not encrypt: connect the nodes over a network that you trust. To use another network than that of the cluster for it, change the peer addresses of the zone in Proxmox (`Datacenter` → `SDN` → `Zones`) to those of the nodes in that network. Lanista then leaves them alone, and you add new nodes there yourself.
 
 ## Range configuration: node placement
 
@@ -40,8 +82,8 @@ For each VM, the chosen node is determined in this order:
 1. **Existing VM**: If the VM already exists, it stays on the node it is on. **This is true even if you set a target_node after initial deployment that differs from the node the VM is running on; Lanista will not migrate VMs**
 2. **VM `target_node`**: If the VM has `target_node` set in the range config, that node is used.
 3. **Range default**: If the `defaults.target_node` key is set in the range config, that node is used.
-4. **Auto-select**: Lanista picks a node using a weighted score (80% available RAM, 20% free CPU); only online nodes are considered.
-3. **Server `proxmox_node`**: If auto-select fails, the server’s configured `proxmox_node` is used.
+4. **Auto-select**: Lanista picks a node using a weighted score (80% available RAM, 20% free CPU). Only nodes that are online and have the storage are considered.
+5. **Server `proxmox_node`**: If auto-select fails, the server’s configured `proxmox_node` is used.
 
 Example range config with node placement:
 
@@ -81,7 +123,14 @@ lanista:
       role: member
 ```
 
-You can also set `target_node` for the `router` key.
+You can also set `target_node` for the `router` key. The Builder in the web UI has it as **Node**, and the command line as `--node`:
+
+```shell-session
+#terminal-command-local
+lanista range config edit-vm web01 --node pve2
+#terminal-command-local
+lanista range config router --node pve2
+```
 
 These keys are validated when the range config is saved or deployed: if a `target_node` value is not a node in the cluster, validation fails with an error.
 
@@ -92,7 +141,7 @@ These options go in the Lanista server config file (e.g. `/opt/lanista/config.ym
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `cluster_mode` | boolean | *auto* | Force cluster mode on or off. If unset, Lanista detects cluster mode from the Proxmox API (multiple nodes = cluster). |
-| `sdn_zone` | string | `lanista` | Name of the Proxmox SDN zone used for Lanista networking. In cluster mode this zone must already exist and be configured with the correct VXLAN peer IPs. |
+| `sdn_zone` | string | `lanista` | Name of the Proxmox SDN zone used for Lanista networking. `lanista cluster setup` makes it. |
 | `vxlan_tag_base` | integer | `0` | Base VXLAN tag (VNI). Each range gets a VNet with tag `vxlan_tag_base + range_number`. Use a non-zero base if you need to avoid overlapping with existing VXLAN VNets. |
 
 Example server config snippet:
@@ -101,51 +150,9 @@ Example server config snippet:
 # Optional: force cluster mode (otherwise auto-detected from Proxmox)
 # cluster_mode: true
 
-# SDN zone name (must exist in cluster mode with VXLAN peers configured)
+# SDN zone name
 sdn_zone: lanista
 
 # Base VXLAN tag; range 1 gets tag 1, range 2 gets tag 2, etc.
 vxlan_tag_base: 0
 ```
-
-## Migrating an existing install on a cluster to cluster mode
-
-To migrate an existing Lanista install on a node in a cluster to cluster mode, do the following:
-
-1. Create the `lanista` VXLAN zone in Proxmox (see above)
-2. Edit the `/opt/lanista/config.yml` and add the following values:
-
-```yaml
-cluster_mode: true
-sdn_zone: lanista
-vxlan_tag_base: 0
-```
-
-3. Restart the lanista services with `systemctl restart lanista lanista-admin`
-4. Edit `/etc/network/interfaces` on the host running Lanista. Remove the `vmbr1000` interface block and replace it with the below
-
-```
-iface lannat
-    address 192.0.2.254
-    netmask 255.255.255.0
-    post-up echo 1 > /proc/sys/net/ipv4/ip_forward
-    post-up   iptables -t nat -A POSTROUTING -s '192.0.2.254/24' -o <YOUR INTERFACE WITH INTERNET ACCESS> -j MASQUERADE
-    post-down iptables -t nat -D POSTROUTING -s '192.0.2.254/24' -o <YOUR INTERFACE WITH INTERNET ACCESS> -j MASQUERADE
-```
-
-5. Run `ifup lannat` to bring up the interface
-6. Edit `/etc/dnsmasq.d/dnsmasq-<interface>.conf` and change `interface=vmbr1000` to `interface=lannat` as well as both instances of `dhcp-option=vmbr1000` to `dhcp-option=lannat`
-7. Run `systemctl restart dnsmasq`
-8. Run `ifdown vmbr1000`
-9. Run `lanista migrate sdn run`
-10. Check the routing table with `ip route show` and make sure all `10.x.0.0/16` routes end in `dev lannat`. If not remove them and re-add them
-
-```
-ip route del 10.1.0.0/16 via 192.0.2.101 dev vmbr1000
-ip route add 10.1.0.0/16 via 192.0.2.101 dev lannat
-```
-
-11. VMs that have been migrated to the SDN will still have their old MTU and should be rebooted.
-12. Manually move the VMs in the `ADMIN` pool to the `lannat` interface and reboot to fix their MTU.
-
-

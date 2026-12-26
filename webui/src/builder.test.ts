@@ -59,6 +59,15 @@ describe('range builder', () => {
     }
   });
 
+  it('chooses the node of a cluster', () => {
+    let text = changeVM(OWN, 0, { node: 'pve2' });
+    text = changeRouter(text, { node: 'pve3' });
+    expect(readRange(text).vms[0].node).toBe('pve2');
+    expect(readRange(text).router.node).toBe('pve3');
+    text = changeRouter(changeVM(text, 0, { node: '' }), { node: '' });
+    expect(text).not.toContain('target_node');
+  });
+
   it('keeps comments and settings it does not know', () => {
     let text = moveVM(OWN, 1, 30);
     text = changeVM(text, 0, { cpus: 6 });
@@ -105,7 +114,7 @@ describe('range builder', () => {
   });
 
   it('changes the router', () => {
-    expect(readRange(OWN).router).toEqual({ ram: 2, cpus: 2, template: DEB });
+    expect(readRange(OWN).router).toEqual({ ram: 2, cpus: 2, template: DEB, node: '' });
     let text = changeRouter(OWN, { cpus: 4 });
     expect(text).toContain('router:\n  cpus: 4\n');
     expect(text).not.toContain('router:\n  cpus: 4\n  ram_gb');
