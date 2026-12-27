@@ -32,6 +32,9 @@ Once the deployment has finished, two shares will be available to all ranges (as
 * `\\192.0.2.3\readonlyshare` - A shared folder that only allows read access (useful for malware samples, etc)
 * `\\192.0.2.3\readwriteshare` - A second shared folder for general purpose use
 
+The shares have no password, and a range can hold malware. That is why they are only for ranges: the WireGuard configuration of Lanista does
+not lead your own computer to them. Copy a file to a machine of your range first, and from there to the share.
+
 On the file share server, the shares are at `/srv/samba/readonlyshare` and `/srv/samba/readwriteshare`.
 
 :::note Windows additional steps

@@ -12,6 +12,7 @@
       - vm10 203.0.113.10 8006 no
       - vm10 198.51.100.1 8006 no
       - vm10 192.0.2.60 22 no
+      - vm10 192.0.2.103 8082 no
       - vm10 192.0.2.103 22 no
       - 192.0.2.103 192.0.2.102 22 no
       - 192.0.2.103 192.0.2.102 3000 no
@@ -56,7 +57,15 @@
       ansible.builtin.command:
         argv: "{{ try + never + always + open_now }}"
       vars: &open_now
-        open_now: [vm10 1.1.1.1 80 yes, vm10 192.0.2.2 80 yes, vm10 198.51.100.7 80 yes, vm10 10.2.20.20 80 no, vm10 10.2.20.20 22 yes]
+        open_now:
+          - vm10 1.1.1.1 80 yes
+          - vm10 192.0.2.2 80 yes
+          - vm10 192.0.2.254 8082 yes
+          - vm10 192.168.50.10 8082 yes
+          - vm10 203.0.113.10 8082 yes
+          - vm10 198.51.100.7 80 yes
+          - vm10 10.2.20.20 80 no
+          - vm10 10.2.20.20 22 yes
 
     - name: A chain of inbound WireGuard, and a snapshot of the rules
       ansible.builtin.shell: |
@@ -121,7 +130,7 @@
 
     - name: Only the VM that may is online
       ansible.builtin.command:
-        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes', 'vm10 10.2.20.20 22 yes'] }}"
+        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes', 'vm10 10.2.20.20 22 yes', 'vm10 192.168.50.10 8082 no', 'vm20 192.168.50.10 8082 yes'] }}"
 
     - name: Rules written again during testing
       ansible.builtin.include_tasks: "{{ firewall }}/set-firewall-rules.yml"
@@ -129,7 +138,7 @@
 
     - name: The range stays offline
       ansible.builtin.command:
-        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes'] }}"
+        argv: "{{ try + never + always + ['vm10 1.1.1.1 80 no', 'vm20 1.1.1.1 80 yes', 'vm10 192.168.50.10 8082 no'] }}"
 
     - name: Allow one address
       ansible.builtin.include_tasks: "{{ firewall }}/firewall-management.yml"
@@ -182,4 +191,4 @@
 
     - name: The second node is closed too
       ansible.builtin.command:
-        argv: "{{ try + never + always + ['vm10 192.168.50.11 8006 no', 'vm10 1.1.1.1 80 yes'] }}"
+        argv: "{{ try + never + always + ['vm10 192.168.50.11 8006 no', 'vm10 192.168.50.11 8082 no', 'vm10 192.168.50.10 8082 yes', 'vm10 1.1.1.1 80 yes'] }}"

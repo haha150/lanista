@@ -47,9 +47,10 @@ use your Lanista API key as the password, with any name.
 **In a script:** don't put your API key there. Make a token on the Git server, under **Settings** and **Applications**, with only the rights
 it needs, and use it as the password.
 
-**From a range:** the machines of a range cannot reach the Git server. The router of every range blocks the way to the Lanista server, so
-that nothing in a range can attack it. Use a [source](#blueprints-templates-and-roles-from-it) to bring roles into a range, or clone on your
-own computer and copy the files.
+**From a range:** the machines of a range can use it too, at the same address, with a token like a script. The rest of the Lanista server
+stays closed to them. The rules of the range decide, as for the internet: with `external_default: REJECT` or in testing mode, there is no way
+to it until you allow it (`lanista testing allow -i <address of the server>`). Somebody who takes over a machine can read the token on it, so give it only
+the right to read. Ranges deployed before v1.6.1 need `lanista range deploy -t network` once.
 
 SSH addresses do not work, only `https://`.
 

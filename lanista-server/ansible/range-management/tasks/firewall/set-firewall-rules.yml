@@ -225,6 +225,24 @@
     rule_num: 8
   loop: "{{ api_result.stdout_lines | select('match', '^[0-9.]+$') | list if lanista_cluster_mode | default(false) else [] }}"
 
+# The Git server is for ranges too, like the file share. It is reached through this one port of the host, which is only open while there
+# is a Git server. RETURN skips the rules above that close the host, and leaves the decision to testing mode and the rules of the user.
+- name: Leave the port of the Git server to the other rules
+  ansible.builtin.iptables:
+    chain: LANISTA_DEFAULTS_NEW
+    source: "10.{{ range_second_octet }}.0.0/16"
+    destination: "{{ item }}"
+    in_interface: "! {{ router_external_interface }}"
+    protocol: tcp
+    destination_port: "{{ git_port | default(8082, true) }}"
+    comment: "Default: The Git server at {{ item }} is for ranges too"
+    jump: RETURN
+    state: present
+    action: insert
+    numeric: true
+    rule_num: 3
+  loop: "{{ ['192.0.2.254', proxmox_local_ip, proxmox_public_ip] | unique }}"
+
 # Since user wireguard rules are added to the LANISTA_DEFAULTS chain add this rule after the user defined rules so it will be on top
 - name: Deny all range traffic to user defined "always_blocked_networks"
   ansible.builtin.iptables:

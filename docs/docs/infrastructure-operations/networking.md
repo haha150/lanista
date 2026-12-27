@@ -32,8 +32,13 @@ Lanista user routers are assigned a static IP in this network where their range 
 | --- | --- |
 | 192.0.2.2 | [Nexus cache server](./nexus-cache) |
 | 192.0.2.3 | [File share server](../using-lanista/file-share) |
+| 192.0.2.4 | Guacamole |
+| 192.0.2.5 | [Git server](./git) |
 
-The remaining 49 IPs in the `.1 - .50` range are reserved for future use.
+The file share is only for ranges, the Git server is for people and ranges, and Guacamole is only for people. Ranges reach the Git server through its port of the
+Lanista server, not at its own address.
+
+The remaining IPs in the `.1 - .50` range are reserved for future use.
 
 ## User Networks
 

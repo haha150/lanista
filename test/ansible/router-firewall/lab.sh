@@ -4,12 +4,12 @@
 #   vm10 10.2.10.10 --- v10 --+
 #   vm20 10.2.20.20 --- v20 --+-- router --- wan0 192.0.2.102 --- net (every address outside of the range)
 #
-# Everything listens on the ports 22, 80, 3000 and 8006.
+# Everything listens on the ports 22, 80, 3000, 8006 and 8082.
 set -euo pipefail
 ip netns list | grep -qw net && { echo present; exit 0; }
 
 serve() { # command prefix of the namespace
-  for port in 22 80 3000 8006; do setsid "$@" python3 -m http.server --directory /var/empty "$port" >/dev/null 2>&1 </dev/null & done
+  for port in 22 80 3000 8006 8082; do setsid "$@" python3 -m http.server --directory /var/empty "$port" >/dev/null 2>&1 </dev/null & done
 }
 mkdir -p /var/empty
 sysctl -q -w net.ipv4.ip_forward=1
