@@ -10,4 +10,7 @@ Lanista is a modified version of software by Bad Sector Labs. It has been change
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public
 License, version 3, as published by the Free Software Foundation. It comes without any warranty. See the file LICENSE.
 
+The server contains the Ansible collections and roles in lanista-server/ansible/requirements.yml, unchanged. Each has the
+license in its own files, and its source is at the address in that list.
+
 The libraries in the programs have licenses of their own: see crates/*/THIRD_PARTY_NOTICES.md.

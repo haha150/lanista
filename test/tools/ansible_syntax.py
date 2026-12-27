@@ -30,20 +30,11 @@ ROLES = os.path.join(ROOT, ".tools/roles")
 
 
 def ensure_collections(env) -> None:
-    marker = os.path.join(COLLECTIONS, ".ok")
-    if os.path.exists(marker):
-        return
-    r = subprocess.run([os.path.join(VENV_BIN, "ansible-galaxy"), "collection", "install", "-r",
-                        os.path.join(ROOT, "lanista-server/ansible/requirements.yml"), "-p", COLLECTIONS],
+    env = dict(env, PATH=VENV_BIN + os.pathsep + env["PATH"])
+    r = subprocess.run(["sh", os.path.join(ROOT, "lanista-server/ansible/install-addons.sh")],
                        capture_output=True, text=True, env=env)
     if r.returncode != 0:
-        sys.exit("failed to install collections:\n" + r.stdout + r.stderr)
-    r = subprocess.run([os.path.join(VENV_BIN, "ansible-galaxy"), "role", "install", "-r",
-                        os.path.join(ROOT, "lanista-server/ansible/requirements.yml"), "-p", ROLES],
-                       capture_output=True, text=True, env=env)
-    if r.returncode != 0:
-        sys.exit("failed to install roles:\n" + r.stdout + r.stderr)
-    open(marker, "w").close()
+        sys.exit("failed to install the collections and roles:\n" + r.stdout + r.stderr)
 
 
 def main() -> int:

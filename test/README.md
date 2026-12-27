@@ -17,6 +17,10 @@ Everything runs through `make`. The levels below follow `PLAN.md` §4.
 | L5 | `make test-install` | A clean Debian 12/13 | Full installation without questions, reboots included, and 12 checks |
 | L6 | `make test-templates [TEMPLATE=name]` | A server | Builds templates, then checks a VM of each, and a domain made from them |
 
+The server contains the Ansible collections and roles of `lanista-server/ansible/requirements.yml`. `make addons` gets them
+(the build does it too), and `make check-addons` looks for newer versions. GitHub does that every week, and the job fails when
+there is one.
+
 `make test` runs L0–L2, which need no lab. `make tools` installs the local tooling (`.venv`, Packer 1.9.5 and the `haha150/proxmox` v1.2.4 plugin, the same versions the server uses).
 
 ## Layout

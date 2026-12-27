@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use flate2::{Compression, write::GzEncoder};
 
 const INVENTORY: &str = "ansible/range-management/dynamic-inventory";
+const ADDONS: &str = "ansible/addons/requirements.yml";
 
 fn main() -> io::Result<()> {
     // Relative to this package: with an absolute path, working copies that share a target folder pack each other's files
@@ -23,6 +24,12 @@ fn main() -> io::Result<()> {
         println!(
             "cargo::error=lanista-server/{INVENTORY} is missing. Build it first: make build-inventory"
         );
+        return Ok(());
+    }
+
+    if !files.join(ADDONS).is_file() {
+        println!("cargo::rerun-if-changed={}", files.join(ADDONS).display());
+        println!("cargo::error=lanista-server/{ADDONS} is missing. Get it first: make addons");
         return Ok(());
     }
 

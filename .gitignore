@@ -80,3 +80,5 @@ lanista-api/webUI/
 .claude/worktrees/
 __pycache__/
 /target
+# Written by `make addons`
+/lanista-server/ansible/addons/

@@ -1,4 +1,5 @@
-# Weekly: evaluate packer data sources and check that every template download URL still works,
+# Weekly: look for newer Ansible collections and roles that fit (the job fails when there are, so GitHub sends a mail), and
+# evaluate packer data sources and check that every template download URL still works,
 # so a moved ISO (e.g. Debian's "current/" during a point release) is found before a build fails.
 name: downloads
 
@@ -21,3 +22,10 @@ jobs:
           python-version: "3.12"
       - run: make tools
       - run: make check-downloads
+
+  addons:
+    name: newer Ansible collections and roles
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: make check-addons

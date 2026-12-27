@@ -1,30 +1,61 @@
 ---
-# The newest versions that support ansible-core 2.18.
+# The Ansible collections and roles that Lanista needs. `make addons` gets them from the Git repositories of their makers
+# into ansible/addons, and lanista-server contains them, so a server does not depend on galaxy.ansible.com.
+# `make check-addons` looks for newer versions that support our ansible-core, and prints the commit to put here.
 collections:
   - name: ansible.windows
-    version: 3.9.2
+    version: 3.10.0
+    git: https://github.com/ansible-collections/ansible.windows
+    commit: 98db4820cc64ffaecaa2098c367e0419b9e2143d
   - name: ansible.posix
     version: 2.2.2
+    git: https://github.com/ansible-collections/ansible.posix
+    commit: e98d9a0756458be1ac710988498000973889075c
   - name: ansible.utils
     version: 6.1.1
+    git: https://github.com/ansible-collections/ansible.utils
+    commit: 1f3e1bdfe2ba8904d397222dd6f90911d6f2402b
   - name: community.general
     version: 13.5.2
+    git: https://github.com/ansible-collections/community.general
+    commit: f48609fcd539cb4dbecddbaaec4f3e1bcca86225
+  - name: community.library_inventory_filtering_v1 # community.general needs it
+    version: 1.1.5
+    git: https://github.com/ansible-collections/community.library_inventory_filtering
+    commit: 5f70dd8678885157cb186e8b64382a30cab3e12f
   - name: community.proxmox
     version: 2.1.0
+    git: https://github.com/ansible-collections/community.proxmox
+    commit: db51fb20d0188635f8a411e28acbdf87d08d0def
   - name: community.windows
     version: 3.3.0
+    git: https://github.com/ansible-collections/community.windows
+    commit: 20464e72482c5d4c75af13a2fd62966339cf5ffc
   - name: chocolatey.chocolatey
     version: 1.6.0
+    git: https://github.com/chocolatey/chocolatey-ansible
+    commit: 6aa1c85fb3d9fedb459dbc7b64a7ecaa181b6ef0
+    folder: chocolatey
   - name: microsoft.ad
     version: 1.12.1
+    git: https://github.com/ansible-collections/microsoft.ad
+    commit: 0449b870af3054ea8b02c5d5b70764138ce34bb7
   - name: vladgh.samba
     version: 3.5.10
+    git: https://github.com/vladgh/ansible-collection-vladgh-samba
+    commit: 93d9b8b04a87670c4a08b234917c191a94582bb2 # the one after the tag: it sets the version
 
 roles:
   - name: lae.proxmox
-    src: lae.proxmox
-    version: v1.10.0 # not 1.10.1: on Proxmox 8 it leaves the enterprise repository enabled, and the install fails
+    version: v1.10.0
+    git: https://github.com/lae/ansible-role-proxmox
+    commit: a83346eff8ee4e63f972dd87078ed9369e000658
+    stay: "1.10.1 leaves the enterprise repository enabled on Proxmox 8, and the install fails"
   - name: geerlingguy.packer
     version: 1.0.2
+    git: https://github.com/geerlingguy/ansible-role-packer
+    commit: ea7446da235640e8c2add4bb6da5fd328ae091ea
   - name: ansible-thoteam.nexus3-oss
     version: v2.5.2
+    git: https://github.com/ansible-ThoTeam/nexus3-oss
+    commit: 2702f440bb6ce09907a8f9751b53a7707114e08b

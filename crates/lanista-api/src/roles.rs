@@ -31,6 +31,7 @@ const CORE_COLLECTIONS: &[&str] = &[
     "ansible.posix",
     "ansible.utils",
     "community.general",
+    "community.library_inventory_filtering_v1",
     "community.proxmox",
     "community.windows",
     "chocolatey.chocolatey",

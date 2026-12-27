@@ -217,7 +217,7 @@ fn installed_plugins(output: &str) -> BTreeMap<&str, &str> {
     installed
 }
 
-/// Installs the required roles and collections for every user. Without --force this only updates the collections.
+/// Installs the required roles and collections, which are in the files of this program, for every user.
 pub fn update_roles(root: &Path) -> Result<()> {
     let mut users = Vec::new();
     for entry in fs::read_dir(root.join("users")).context("error reading users directory")? {
@@ -228,10 +228,7 @@ pub fn update_roles(root: &Path) -> Result<()> {
     }
     users.sort_unstable();
 
-    let install = format!(
-        "ansible-galaxy install -r {}/ansible/requirements.yml",
-        root.display()
-    );
+    let install = format!("sh {}/ansible/install-addons.sh", root.display());
     // The names of the folders do not get into a shell
     let home = |user: &str| root.join("users").join(user).join(".ansible");
     for user in users {
@@ -241,7 +238,7 @@ pub fn update_roles(root: &Path) -> Result<()> {
                 .args(["lanista", "-c", &install])
                 .env("ANSIBLE_HOME", home(&user)),
         )
-        .with_context(|| format!("ansible-galaxy for user {user}"))?;
+        .with_context(|| format!("installing the Ansible roles for user {user}"))?;
     }
     log!("Updating required ansible roles for user root");
     process::check(
@@ -249,7 +246,7 @@ pub fn update_roles(root: &Path) -> Result<()> {
             .args(["-c", &install])
             .env("ANSIBLE_HOME", home("root")),
     )
-    .context("ansible-galaxy for user root")
+    .context("installing the Ansible roles for user root")
 }
 
 /// Installs Ansible for a new server. The one of Debian is too old.
@@ -281,10 +278,7 @@ pub fn install_requirements(root: &Path) -> Result<()> {
     log!("Installing ansible requirements");
     log!(
         "{}",
-        must_run(&format!(
-            "ansible-galaxy install -r {}/ansible/requirements.yml",
-            root.display()
-        ))?
+        must_run(&format!("sh {}/ansible/install-addons.sh", root.display()))?
     );
     file::write(&done, "", 0o644)
 }

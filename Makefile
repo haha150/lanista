@@ -72,8 +72,20 @@ build-inventory: rust-targets ## Build the dynamic-inventory program (embedded i
 $(INVENTORY):
 	$(MAKE) build-inventory
 
+# The collections and roles of requirements.yml, which the server contains too
+ADDONS := lanista-server/ansible/addons/requirements.yml
+$(ADDONS): lanista-server/ansible/requirements.yml scripts/addons.py | $(VENV)/.ok
+	$(PY) scripts/addons.py build
+
+.PHONY: addons
+addons: $(ADDONS) ## Get the Ansible collections and roles that the server contains
+
+.PHONY: check-addons
+check-addons: $(VENV)/.ok ## Network: are there newer versions of the Ansible collections and roles?
+	$(PY) scripts/addons.py check
+
 .PHONY: build-server
-build-server: build-inventory ## Build lanista-server (Linux x86_64, static)
+build-server: build-inventory $(ADDONS) ## Build lanista-server (Linux x86_64, static)
 	@mkdir -p $(DIST)
 	$(ZIG_CARGO) -p lanista-server --target $(SERVER_TARGET) --features "$(FEATURES)"
 	cp $(CARGO_OUT)/$(SERVER_TARGET)/release/lanista-server $(DIST)/lanista-server
@@ -119,7 +131,7 @@ notices: $(ZIG) ## Write crates/*/THIRD_PARTY_NOTICES.md: the licenses of the li
 
 .PHONY: clean
 clean: ## Remove build and test outputs
-	rm -rf $(DIST) $(OUT) lanista-server/ansible/range-management/dynamic-inventory webui/dist lanista-api/webUI
+	rm -rf $(DIST) $(OUT) lanista-server/ansible/range-management/dynamic-inventory lanista-server/ansible/addons webui/dist lanista-api/webUI
 
 ##@ Tooling
 
@@ -173,7 +185,7 @@ lint-no-paywall: ## L0: no license/entitlement checks may come back (PLAN.md Pha
 		echo "paywall/license code found (see above)"; exit 1; else echo "ok   no paywall checks"; fi
 
 .PHONY: lint-rust
-lint-rust: | $(INVENTORY) ## L0: cargo fmt + clippy, warnings are errors
+lint-rust: $(ADDONS) | $(INVENTORY) ## L0: cargo fmt + clippy, warnings are errors
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 	cargo clippy -p lanista-e2e --all-targets --features e2e --locked -- -D warnings
@@ -189,10 +201,10 @@ ANSIBLE_OWN := lanista-server/ansible/range-management/tasks/lanista lanista-ser
 lint-shell: $(VENV)/.ok ## L0: shellcheck on our shell scripts
 	@# `cmd | grep -q` fails at random under pipefail: grep stops reading on a match and cmd dies of SIGPIPE
 	@if git grep -nE '\| *grep -[A-Za-z]*q' -- $(ANSIBLE_OWN); then echo "use: grep PATTERN >/dev/null"; exit 1; fi
-	$(VENV)/bin/shellcheck -S warning install.sh scripts/one-test.sh test/install/*.sh test/lab/*.sh
+	$(VENV)/bin/shellcheck -S warning install.sh lanista-server/ansible/install-addons.sh scripts/one-test.sh test/install/*.sh test/lab/*.sh
 
 .PHONY: lint-yaml
-lint-yaml: $(VENV)/.ok ## L0: yamllint + ansible syntax checks on Lanista-owned YAML
+lint-yaml: $(VENV)/.ok $(ADDONS) ## L0: yamllint + ansible syntax checks on Lanista-owned YAML
 	$(VENV)/bin/yamllint -c test/tools/yamllint.yml $$(ls -d test/fixtures test/ansible source test/tools/source_syntax.yml test/tools/bootstrap_syntax.yml .github lanista-server/ansible/range-management/tasks/lanista lanista-server/ansible/range-management/tasks/bootstrap 2>/dev/null)
 	$(PY) test/tools/ansible_syntax.py
 
@@ -210,7 +222,7 @@ check-downloads: $(VENV)/.ok $(PACKER) ## Network: evaluate data sources and che
 	LANISTA_NETWORK_CHECKS=1 PACKER=$(PACKER) $(PY) test/tools/packer_check.py lanista-server/packer
 
 .PHONY: test-unit
-test-unit: | $(INVENTORY) ## L1: Rust unit tests, also of the helpers of the lab tests
+test-unit: $(ADDONS) | $(INVENTORY) ## L1: Rust unit tests, also of the helpers of the lab tests
 	cargo test --workspace --locked
 
 .PHONY: test-webui

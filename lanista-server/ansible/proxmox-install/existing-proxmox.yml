@@ -354,13 +354,9 @@
       ansible.builtin.command: "{{ lanista_install_path }}/lanista-server --set-permissions"
 
     - name: Install collections and roles together for the root user (used to create other users)
-      # community.general.ansible_galaxy_install:
-      #   type: both
-      #   requirements_file: "{{ lanista_install_path }}/ansible/requirements.yml"
-      # We must set the ANSIBLE_HOME correctly, so use the shell
-      ansible.builtin.shell:
-        cmd: |
-          ANSIBLE_HOME={{ lanista_install_path }}/users/root/.ansible ansible-galaxy install -r {{ lanista_install_path }}/ansible/requirements.yml
+      ansible.builtin.command: sh {{ lanista_install_path }}/ansible/install-addons.sh
+      environment:
+        ANSIBLE_HOME: "{{ lanista_install_path }}/users/root/.ansible"
 
     - name: Create systemd service file for lanista admin
       ansible.builtin.template:
