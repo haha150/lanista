@@ -3,10 +3,15 @@ FROM debian:13-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv iptables iproute2 wireguard-tools curl ca-certificates gnupg \
       procps kmod jq netcat-openbsd sudo systemd-sysv iputils-ping conntrack \
-      ifupdown dnsmasq-base \
+      ifupdown dnsmasq-base git \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/ansible && /opt/ansible/bin/pip install -q ansible-core==2.18.20 \
     && ln -s /opt/ansible/bin/ansible* /usr/local/bin/ \
-    && ansible-galaxy collection install -p /usr/share/ansible/collections community.general:==13.5.2 ansible.windows:==3.9.2 \
-    && update-alternatives --set iptables /usr/sbin/iptables-legacy || true
+    && { update-alternatives --set iptables /usr/sbin/iptables-legacy || true; }
+# From Galaxy, or from GitHub when Galaxy does not answer
+RUN cd /usr/share && mkdir -p ansible/collections \
+    && { ansible-galaxy collection install -p ansible/collections community.general:==13.5.2 ansible.windows:==3.9.2 \
+      || ansible-galaxy collection install --no-deps -p ansible/collections \
+           git+https://github.com/ansible-collections/community.general,13.5.2 \
+           git+https://github.com/ansible-collections/ansible.windows,3.9.2; }
 WORKDIR /work
