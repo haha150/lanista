@@ -10,7 +10,7 @@ Just up arrow and hit enter!
 
 But really, Lanista actions are [idempotent](https://en.wikipedia.org/wiki/Idempotence#Computer_science_meaning), and these VMs are complex beasts. Sometimes things don't work on the first try. No harm in trying again!
 
-Ansible errors can be parsed and made more readable with the `lanista range errors` command.
+Ansible errors can be parsed and made more readable with the `lanista range errors` command. It leaves out errors that the playbook dealt with, such as the lost connection when Windows resets itself: those are only in `lanista range logs`.
 
 ## Ansible "Failed to create temporary directory" Error
 

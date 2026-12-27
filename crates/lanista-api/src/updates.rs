@@ -27,6 +27,13 @@ impl Updates {
         }
     }
 
+    /// The newest version, when it is newer than this one.
+    pub fn newer_than(&self, current: &str) -> Option<String> {
+        let latest = self.0.lock();
+        let (latest, _) = latest.as_ref()?;
+        newer(&latest.tag_name, current).then(|| latest.tag_name.clone())
+    }
+
     /// Tells about a newer version, if there is one.
     pub fn add(&self, response: &mut VersionResponse, current: &str) {
         if let Some((latest, _)) = &*self.0.lock()

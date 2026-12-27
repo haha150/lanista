@@ -4,9 +4,9 @@ use crate::app::App;
 use crate::models::{Table, User};
 use crate::sources::sync;
 use crate::{
-    address_check, antisandbox, auto_shutdown, backup, default_roles, files, guacamole, host_users,
-    inbound_wireguard, log_history, processes, provisioning, proxmox, ranges, sdn, tailnets,
-    templates, updates, users,
+    activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, files,
+    guacamole, host_users, inbound_wireguard, log_history, processes, provisioning, proxmox,
+    ranges, sdn, tailnets, templates, updates, users,
 };
 use anyhow::{Context, bail, ensure};
 use lanista_core::crypto;
@@ -24,6 +24,8 @@ const SERVICE_USER: &str = "lanista";
 pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     auto_shutdown::register_job(app);
     updates::register_job(app);
+    alerts::register_job(app);
+    activity::register_job(app);
     backup::register_job(app);
     tailnets::register_job(app);
     guacamole::register_job(app);

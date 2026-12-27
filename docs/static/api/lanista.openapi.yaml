@@ -4645,6 +4645,218 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
+  /alerts:
+    get:
+      operationId: getAlerts
+      summary: What needs an admin - full disks, failed backups, new versions - and where alerts are sent (admin only)
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: The alerts, the disks and the addresses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        text:
+                          type: string
+                        problem:
+                          type: boolean
+                          description: Something is wrong; otherwise it is only news
+                  disks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        node:
+                          type: string
+                          description: Empty for the disks of the server and for shared storages
+                        used:
+                          type: integer
+                          description: In bytes
+                        total:
+                          type: integer
+                          description: In bytes
+                        percent:
+                          type: integer
+                  diskWarningPercent:
+                    type: integer
+                    description: How full a disk may be; 0 when there are no alerts about disks
+                  addresses:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        service:
+                          type: string
+                          description: For example smtp
+                        to:
+                          type: string
+                          description: Without passwords; empty when there would be one in it
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /alerts/addresses:
+    post:
+      operationId: addAlertAddress
+      summary: Send alerts to an address too; it is only added when a test message arrives (admin only)
+      tags:
+        - Host Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - url
+              properties:
+                url:
+                  type: string
+                  description: An address like those of notify.urls in a range config
+      responses:
+        '200':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '400':
+          description: The test message did not arrive
+        '409':
+          description: The address is in the list already
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /alerts/addresses/{id}:
+    delete:
+      operationId: removeAlertAddress
+      summary: Stop sending alerts to an address (admin only)
+      tags:
+        - Host Management
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID from getAlerts
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '404':
+          description: There is no such address
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /alerts/test:
+    post:
+      operationId: testAlerts
+      summary: Send a test message to all addresses for alerts (admin only)
+      tags:
+        - Host Management
+      parameters: []
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '409':
+          description: There are no addresses
+        '502':
+          description: At least one address does not work
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /activity:
+    get:
+      operationId: getActivity
+      summary: Who did what, the newest first; kept for a year (admin only)
+      tags:
+        - Host Management
+      parameters:
+        - name: user
+          in: query
+          required: false
+          description: Only what this user did, or an admin for them
+          schema:
+            type: string
+        - name: range
+          in: query
+          required: false
+          description: Only what was done to this range
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: How many, 100 if missing and 1000 at most
+          schema:
+            type: integer
+        - name: before
+          in: query
+          required: false
+          description: Only entries with a smaller ID, for the next page
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    time:
+                      type: string
+                    user:
+                      type: string
+                      description: Who did it
+                    forUser:
+                      type: string
+                      description: Whom an admin acted for, if not for themselves
+                    action:
+                      type: string
+                    range:
+                      type: string
+                    details:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
   /backups:
     get:
       operationId: getBackups

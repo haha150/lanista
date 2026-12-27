@@ -215,6 +215,8 @@ config! {
     backup_directory: String = String::new(),
     /// How many of them stay.
     backup_keep: i64 = 7,
+    /// Admins get an alert when a disk is this full. 0: never.
+    disk_warning_percent: i64 = 90,
     port: i64 = DEFAULT_PORT,
     admin_port: i64 = DEFAULT_ADMIN_PORT,
     reserved_range_numbers: Vec<i64> = Vec::new(),

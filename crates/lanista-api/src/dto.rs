@@ -1800,6 +1800,59 @@ pub struct ClusterVm {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub struct ActivityEntry {
+    pub id: i64,
+    pub time: String,
+    pub user: String,
+    /// Whom an admin acted for, if not for themselves
+    pub for_user: String,
+    pub action: String,
+    pub range: String,
+    pub details: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AlertsResponse {
+    pub alerts: Vec<Alert>,
+    pub disks: Vec<DiskUse>,
+    /// 0: there are no alerts about disks
+    pub disk_warning_percent: i64,
+    pub addresses: Vec<AlertAddress>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Alert {
+    pub id: String,
+    pub text: String,
+    /// Something is wrong; otherwise it is only news
+    pub problem: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiskUse {
+    pub name: String,
+    /// Empty for the disks of the server and for shared storages
+    pub node: String,
+    /// In bytes
+    pub used: i64,
+    pub total: i64,
+    pub percent: i64,
+}
+
+/// Where alerts go, without the passwords.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AlertAddress {
+    pub id: String,
+    pub service: String,
+    pub to: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct BackupsResponse {
     /// There is one every day
     pub daily: bool,

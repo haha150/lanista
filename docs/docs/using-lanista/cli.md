@@ -21,6 +21,8 @@ Usage:
   lanista [command]
 
 Available Commands:
+  activity    Who did what: deployed, deleted, shared, … (admin only)
+  alerts      What needs an admin: full disks, failed backups, new versions (admin only)
   ansible     Perform actions related to ansible roles and collections
   antisandbox Make Windows VMs look like real PCs, for malware analysis
   apikey      Store your Lanista API key in the system keyring
@@ -58,6 +60,110 @@ Flags:
   -u, --user string     A user ID to impersonate (only available to admins)
       --verbose         verbose client output
       --verify          verify the HTTPS certificate of the Lanista server
+```
+
+### `lanista activity`
+
+```text
+Who did what: deployed, deleted, shared, … (admin only)
+
+The newest is at the end. Every change through the command line, the web UI and the API is kept for a year.
+
+Usage:
+  lanista activity [flags]
+
+Examples:
+  lanista activity --by BOB
+  lanista activity --about RANGE1 -n 500
+
+Flags:
+      --about string   only what was done to this range
+      --by string      only what this user did
+  -h, --help           help for activity
+  -n, --number int     how many lines, 1000 at most (default 50)
+```
+
+### `lanista alerts`
+
+```text
+What needs an admin: full disks, failed backups, new versions (admin only).
+
+Lanista looks every ten minutes, and can send alerts by e-mail, Discord, Slack, Teams, Telegram and more.
+
+Usage:
+  lanista alerts [command]
+
+Available Commands:
+  add         Send alerts to this address too
+  rm          Stop sending alerts to an address
+  status      Show the alerts, how full the disks are, and where alerts are sent
+  test        Send a test message to all addresses
+
+Flags:
+  -h, --help   help for alerts
+```
+
+#### `lanista alerts add`
+
+```text
+Send alerts to this address too. It gets a test message, and is only added when that works.
+
+The addresses are those of `notify.urls` in a range config. Without one the command asks for it,
+so that a password in it does not get into the history of your shell.
+
+Usage:
+  lanista alerts add [address] [flags]
+
+Examples:
+  lanista alerts add 'smtp://user:password@mail.example.com:587/?fromAddress=lanista@example.com&toAddresses=me@example.com'
+  lanista alerts add 'discord://token@webhookid'
+
+Flags:
+  -h, --help   help for add
+```
+
+#### `lanista alerts rm`
+
+```text
+Stop sending alerts to an address
+
+Usage:
+  lanista alerts rm <id> [flags]
+
+Aliases:
+  rm, remove
+
+Flags:
+  -h, --help   help for rm
+```
+
+#### `lanista alerts status`
+
+```text
+Show the alerts, how full the disks are, and where alerts are sent.
+
+Ends with an error when there is a problem.
+
+Usage:
+  lanista alerts status [flags]
+
+Aliases:
+  status, list
+
+Flags:
+  -h, --help   help for status
+```
+
+#### `lanista alerts test`
+
+```text
+Send a test message to all addresses
+
+Usage:
+  lanista alerts test [flags]
+
+Flags:
+  -h, --help   help for test
 ```
 
 ### `lanista ansible`

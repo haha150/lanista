@@ -1,5 +1,6 @@
 //! What the server, the API and the tools share.
 
+pub mod ansible_log;
 pub mod commandmanager;
 pub mod config;
 pub mod crypto;

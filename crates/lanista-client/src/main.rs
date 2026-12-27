@@ -1,5 +1,8 @@
 //! The command-line tool of Lanista.
 
+// This program does not need the rest of that crate
+#[path = "../../lanista-core/src/ansible_log.rs"]
+mod ansible_log;
 mod cli;
 mod cmd;
 mod completion;

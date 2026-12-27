@@ -252,6 +252,29 @@ def test_limits(browser, key):
     s.close()
 
 
+def test_alerts_and_activity(browser, key):
+    """The disks, an address that does not work, and what the log says about a change."""
+    cli("range", "config", "rm-vm", "--all", key=key)
+    s = Site(browser).sign_in_as_admin()
+    p = s.page
+    s.open("admin")
+    alerts = p.locator(".card", has=p.locator("h2", has_text=re.compile("^Alerts$")))
+    alerts.locator("td", has_text="the system").wait_for()
+    alerts.locator("input").fill("https://127.0.0.1:1/secret")
+    alerts.locator("button", has_text="Test and add").click()
+    alerts.locator("text=the test message did not arrive").wait_for()
+    activity = p.locator(".card", has=p.locator("h2", has_text=re.compile("^Activity$")))
+    activity.get_by_label("Range ID").fill("nothing")
+    activity.locator("button", has_text="Filter").click()
+    activity.locator("text=Nothing yet").wait_for()
+    activity.get_by_label("Range ID").fill("")
+    activity.locator("button", has_text="Filter").click()
+    activity.locator("td", has_text="changed the config").first.wait_for()
+    alerts.scroll_into_view_if_needed()
+    s.shot("alerts")
+    s.close()
+
+
 def test_admin_rights(browser, key):
     """An admin makes a user an admin, takes it away again, and cannot do so for themselves."""
     s = Site(browser).sign_in_as_admin()

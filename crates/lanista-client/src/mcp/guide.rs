@@ -114,6 +114,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "docs/administration/quotas.md"
     ),
     page!(
+        "alerts",
+        "full disks and other alerts for admins, and who did what",
+        "docs/administration/alerts.md"
+    ),
+    page!(
         "cluster",
         "using several Proxmox servers",
         "docs/infrastructure-operations/cluster.md"

@@ -1,7 +1,9 @@
 //! The Lanista API.
 
 pub mod access;
+pub mod activity;
 pub mod address_check;
+pub mod alerts;
 pub mod ansible;
 pub mod ansible_inventory;
 pub mod antisandbox;

@@ -160,7 +160,7 @@ class Player:
                 continue
             name = self.NAMES.get(table) if self.NAMES.get(table) in columns else None
             for r in db.execute("SELECT id, %s AS n FROM `%s` ORDER BY rowid" % ("`%s`" % name if name else "''", table)).fetchall():
-                if not r["id"] or r["id"] in self.ids:
+                if not isinstance(r["id"], str) or not r["id"] or r["id"] in self.ids:  # those of the activity log are numbers
                     continue
                 if name:
                     self.ids[r["id"]] = "%s:%s" % (table, r["n"])

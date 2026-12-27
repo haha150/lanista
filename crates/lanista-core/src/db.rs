@@ -110,6 +110,11 @@ impl Db {
             "ALTER TABLE `vms` ADD COLUMN `node` TEXT DEFAULT '' NOT NULL;
              ALTER TABLE `vms` ADD COLUMN `offline` BOOLEAN DEFAULT FALSE NOT NULL;",
         ),
+        (
+            "rust_0004_activity",
+            "CREATE TABLE lanista_activity (id INTEGER PRIMARY KEY, time TEXT NOT NULL, user TEXT NOT NULL, for_user TEXT NOT NULL, action TEXT NOT NULL, range TEXT NOT NULL, details TEXT NOT NULL);
+             CREATE INDEX idx_lanista_activity_time ON lanista_activity (time);",
+        ),
     ];
 
     fn migrate(&self) -> DbResult<()> {

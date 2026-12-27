@@ -4,6 +4,16 @@ alice GET /api/v2/diagnostics
 nobody GET /api/v2/diagnostics
 admin GET /api/v2/cluster/check
 alice GET /api/v2/cluster/check
+alice GET /api/v2/alerts
+admin POST /api/v2/alerts/test
+admin POST /api/v2/alerts/addresses {}
+alice POST /api/v2/alerts/addresses {"url":"https://hook.example/x"}
+alice POST /api/v2/alerts/test
+alice DELETE /api/v2/alerts/addresses/none
+admin DELETE /api/v2/alerts/addresses/none
+alice GET /api/v2/activity
+admin GET /api/v2/activity?limit=x
+admin GET /api/v2/activity?limit=5
 admin GET /api/v2/backups
 alice GET /api/v2/backups
 admin POST /api/v2/backups

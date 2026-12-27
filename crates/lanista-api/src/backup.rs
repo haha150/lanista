@@ -531,6 +531,25 @@ fn is_due(app: &App, now: DateTime<Utc>) -> bool {
     !app.config().backup_directory.is_empty() && !recent
 }
 
+fn is_late(state: &State) -> bool {
+    Utc::now().timestamp() - state.time > 2 * 24 * 60 * 60
+}
+
+/// What is wrong with the daily backups, for the alerts.
+pub fn problem(app: &App) -> Option<String> {
+    if app.config().backup_directory.is_empty() {
+        return None;
+    }
+    let state = read_state(app);
+    if !state.error.is_empty() {
+        return Some(format!(
+            "The daily backup of Lanista failed: {}",
+            state.error
+        ));
+    }
+    is_late(&state).then(|| "There was no backup of Lanista for more than two days".into())
+}
+
 fn admins_only(ctx: &Ctx) -> Result<(), crate::http::ApiError> {
     if ctx.caller_is_admin() {
         return Ok(());
@@ -547,7 +566,7 @@ pub fn get_backups(ctx: &Ctx) -> Answer {
     let config = ctx.app.config();
     let state = read_state(&ctx.app);
     let daily = !config.backup_directory.is_empty();
-    let late = Utc::now().timestamp() - state.time > 2 * 24 * 60 * 60;
+    let late = is_late(&state);
     let time = DateTime::from_timestamp(state.time, 0).filter(|_| state.time > 0);
     json(
         StatusCode::OK,

@@ -2,6 +2,8 @@
 
 use crate::cli::Command;
 
+mod activity;
+mod alerts;
 mod ansible;
 mod antisandbox;
 mod apikey;
@@ -52,6 +54,8 @@ pub fn register(root: &mut Command) {
     exercise::register(root);
     tailnet::register(root);
     mcp::register(root);
+    alerts::register(root);
+    activity::register(root);
     backup::register(root);
     cluster::register(root);
     power::register(root);

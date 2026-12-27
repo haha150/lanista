@@ -2,10 +2,10 @@
 
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
-    antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console, diagnostics,
-    exercises, golden, groups, guacamole, guest, inbound_wireguard, info, isos, links, log_history,
-    machine_credentials, plan, power, quotas, ranges, records, remote, roles, snapshots, sources,
-    tailnets, templates, testing_mode, users, vms, webui,
+    activity, alerts, antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console,
+    diagnostics, exercises, golden, groups, guacamole, guest, inbound_wireguard, info, isos, links,
+    log_history, machine_credentials, plan, power, quotas, ranges, records, remote, roles,
+    snapshots, sources, tailnets, templates, testing_mode, users, vms, webui,
 };
 use http::{Method, StatusCode};
 use std::collections::HashMap;
@@ -362,6 +362,11 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
         "/sources/{sourceID}/collections",
         sources::list_source_collections,
     ),
+    (GET, "/alerts", alerts::get_alerts),
+    (POST, "/alerts/addresses", alerts::add_address),
+    (DELETE, "/alerts/addresses/{id}", alerts::remove_address),
+    (POST, "/alerts/test", alerts::send_test),
+    (GET, "/activity", activity::get_activity),
     (GET, "/backups", backup::get_backups),
     (POST, "/backups", backup::create_backup),
     (GET, "/cluster", cluster::get_cluster),
@@ -416,7 +421,8 @@ pub fn find(ctx: &mut Ctx) -> Handler {
         };
     };
     match choose(&ctx.method, below) {
-        Some((handler, params)) => {
+        Some((handler, route, params)) => {
+            ctx.route = route;
             ctx.params = params;
             handler
         }
@@ -431,7 +437,9 @@ fn not_found(ctx: &Ctx) -> Answer {
     })
 }
 
-fn choose(method: &Method, path: &str) -> Option<(Handler, HashMap<String, String>)> {
+type Found = (Handler, &'static str, HashMap<String, String>);
+
+fn choose(method: &Method, path: &str) -> Option<Found> {
     let parts: Vec<&str> = path.split('/').collect();
     let is_name = |p: &str| p.starts_with('{');
     let fits = |pattern: &str| {
@@ -461,7 +469,7 @@ fn choose(method: &Method, path: &str) -> Option<(Handler, HashMap<String, Strin
     let params = names
         .map(|(p, part)| (p.trim_matches(['{', '}']).to_owned(), decode(part)))
         .collect();
-    Some((best.2, params))
+    Some((best.2, best.1, params))
 }
 
 #[cfg(test)]
@@ -471,11 +479,12 @@ mod tests {
     #[test]
     fn literal_text_wins() {
         let same = |a: Handler, b: Handler| std::ptr::fn_addr_eq(a, b);
-        let (handler, params) = choose(&POST, "/links/apply").unwrap();
+        let (handler, _, params) = choose(&POST, "/links/apply").unwrap();
         assert!(same(handler, links::apply_range_links) && params.is_empty());
-        let (handler, params) = choose(&GET, "/blueprints/a%2Fb/config").unwrap();
+        let (handler, route, params) = choose(&GET, "/blueprints/a%2Fb/config").unwrap();
         assert!(same(handler, blueprints::get_blueprint_config));
         assert_eq!(params["blueprintID"], "a/b");
+        assert_eq!(route, "/blueprints/{blueprintID}/config");
         assert!(choose(&GET, "/blueprints//config").is_none());
         assert!(choose(&GET, "").is_some());
         assert!(choose(&GET, "/none").is_none());

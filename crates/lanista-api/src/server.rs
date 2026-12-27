@@ -2,7 +2,7 @@
 
 use crate::app::App;
 use crate::http::{Ctx, Response, fail};
-use crate::{middleware, routes, startup};
+use crate::{activity, middleware, routes, startup};
 use axum::body::{Body, HttpBody};
 use axum::extract::{ConnectInfo, Request};
 use axum::response::IntoResponse;
@@ -115,7 +115,11 @@ async fn read_sign_in(request: Request) -> Result<Request, axum::response::Respo
 fn run(ctx: &mut Ctx) -> Response {
     let answer = middleware::before(ctx).and_then(|done| match done {
         Some(response) => Ok(response),
-        None => routes::find(ctx)(ctx),
+        None => {
+            let answer = routes::find(ctx)(ctx);
+            activity::note(ctx, answer.as_ref().map_or_else(|e| e.status, |r| r.status));
+            answer
+        }
     });
     let mut response = answer.unwrap_or_else(|e| e.into_response());
     // So that a client can tell that it is older. Only for those who signed in

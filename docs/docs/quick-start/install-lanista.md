@@ -129,6 +129,7 @@ router_dns_servers: []            # The DNS servers that the routers of ranges a
 # http_proxy: http://proxy.example.com:3128  # Only for networks without direct internet access (see the web proxy docs)
 # backup_directory: /mnt/backup  # Daily backups. Turn them on with `lanista-server --backup-daily FOLDER` (see the backup docs)
 # backup_keep: 7  # How many daily backups stay
+# disk_warning_percent: 90        # How full a disk may be before admins get an alert; 0 turns that off (see the alerts docs)
 # no_proxy: [git.example.com]     # What Lanista reaches without the proxy
 port: 8080                        # The TCP port the web UI and user-facing API listen on
 admin_port: 8081                  # The TCP port the admin API listens on (localhost only by default, all interfaces if expose_admin_port is true)

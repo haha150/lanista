@@ -44,15 +44,3 @@ export function BackupsCard() {
     </Card>
   );
 }
-
-/** Tells an admin on every page that the backups do not work. */
-export function BackupBar() {
-  const { client } = useSession();
-  const { data } = useAsync(() => client.backups(), [client]);
-  if (!data?.error && !data?.late) return null;
-  return (
-    <div className="alert">
-      <b>The daily backup of Lanista does not work:</b> {data.error || 'there was none for more than two days.'} <a href="#/admin">Details</a>
-    </div>
-  );
-}

@@ -73,6 +73,52 @@ impl Payload {
     }
 }
 
+/// Sends a text to admins, and waits for the services. The results are in the order of the addresses.
+pub fn message(host: &str, addresses: &[&str], text: &str, good: bool) -> Vec<anyhow::Result<()>> {
+    let date = Local::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let first = text.lines().next().unwrap_or_default();
+    let on = if host.is_empty() {
+        String::new()
+    } else {
+        format!(" on {host}")
+    };
+    let payload = Payload {
+        host: host.into(),
+        date: date.clone(),
+        subject: format!("Lanista{on}: {first}"),
+        success: good,
+        message: format!("{text}\n\nHost: {host}\nDate: {date}"),
+        ..Payload::default()
+    };
+    std::thread::scope(|scope| {
+        let sending: Vec<_> = addresses
+            .iter()
+            .map(|a| scope.spawn(|| send(a, &payload)))
+            .collect();
+        let done = sending.into_iter().map(|s| {
+            s.join()
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("a bug in Lanista")))
+        });
+        done.collect()
+    })
+}
+
+/// The service of an address, and where it goes if that is no secret: tokens can be anywhere in the others.
+pub fn describe(address: &str) -> (String, String) {
+    let service = address.split(':').next().unwrap_or_default().to_owned();
+    let Ok(a) = services::Address::parse(address) else {
+        return (service, String::new());
+    };
+    let to = match &*service {
+        "smtp" => a.get(&["toaddresses", "to"]).to_owned(),
+        "http" | "https" | "gotify" | "ntfy" | "mattermost" | "rocketchat" | "zulip" => {
+            a.host.clone()
+        }
+        _ => String::new(),
+    };
+    (service, to)
+}
+
 /// `1h2m3s`
 fn duration_text(duration: Duration) -> String {
     let seconds = duration.as_secs_f64().round() as u64;
@@ -86,6 +132,7 @@ fn duration_text(duration: Duration) -> String {
 
 /// The lines about fatal errors in the output of Ansible, without those that are ignored.
 fn fatal_errors(output: &str) -> Vec<String> {
+    let handled = lanista_core::ansible_log::Handled::new(output);
     static FATAL: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("^(fatal:|failed:|ERROR! )").expect("a valid pattern"));
     // This task always fails when the server needs a restart, and is repeated then
@@ -96,7 +143,7 @@ fn fatal_errors(output: &str) -> Vec<String> {
         let is_ignored = lines.get(i + 1).is_some_and(|l| l.ends_with("...ignoring"));
         let before = &lines[i.saturating_sub(2)..i];
         let is_expected = line.contains(RESTART) && before.iter().any(|l| l.contains(TASK));
-        FATAL.is_match(line) && !is_ignored && !is_expected
+        FATAL.is_match(line) && !is_ignored && !is_expected && !handled.has(i, line)
     };
     let errors = lines.iter().enumerate().filter(|(i, l)| is_real(*i, l));
     errors
@@ -162,7 +209,7 @@ fn send(address: &str, payload: &Payload) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
@@ -198,8 +245,8 @@ mod tests {
         assert!(addresses(b"lanista: []").unwrap().is_empty());
     }
 
-    #[test]
-    fn web_hook() {
+    /// A web hook that takes one message: its address, and what it got.
+    pub fn one_request() -> (String, std::thread::JoinHandle<(String, Vec<u8>)>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/hook?a=b", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
@@ -224,6 +271,12 @@ mod tests {
                 .unwrap();
             (head, body)
         });
+        (url, server)
+    }
+
+    #[test]
+    fn web_hook() {
+        let (url, server) = one_request();
         let payload = Payload::new("pve", "R1", true, "", Duration::ZERO);
         send(&url, &payload).unwrap();
         let (head, body) = server.join().unwrap();

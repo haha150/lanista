@@ -16,6 +16,10 @@ NEVER = {
     "GET /lanista/{path...}": "the documentation is not built into the program",
     "GET /openapi": "the documentation is not built into the program",
     "GET /guacamole/{path...}": "there is no Guacamole VM",
+    "GET /alerts": "the answer says how full the disk is, which changes; the unit tests and test/browser use it",
+    "POST /alerts/addresses": "there is no web hook here; the unit tests have one",
+    "DELETE /alerts/addresses/{id}": "there are no addresses, see above",
+    "POST /alerts/test": "there are no addresses, see above",
     "POST /tailnets": "the server downloads Headscale from the internet",
 }
 

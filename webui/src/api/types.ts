@@ -503,6 +503,26 @@ export interface Cluster {
   nodes: ClusterNode[];
 }
 
+export interface Alerts {
+  alerts: { id: string; text: string; problem: boolean }[];
+  /** `node` is empty for the disks of the server and for shared storages. Sizes are in bytes. */
+  disks: { name: string; node: string; used: number; total: number; percent: number }[];
+  /** 0: there are no alerts about disks. */
+  diskWarningPercent: number;
+  addresses: { id: string; service: string; to: string }[];
+}
+
+export interface Activity {
+  id: number;
+  time: string;
+  user: string;
+  /** Whom an admin acted for, if not for themselves. */
+  forUser: string;
+  action: string;
+  range: string;
+  details: string;
+}
+
 export interface Backups {
   daily: boolean;
   directory: string;

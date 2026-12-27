@@ -295,6 +295,10 @@ pub struct Ctx {
     pub headers: HeaderMap,
     pub remote: SocketAddr,
     query: Vec<(String, String)>,
+    /// The address as it is in `routes::ROUTES`; empty for others.
+    pub(crate) route: &'static str,
+    /// Whom and what the body names, for the activity log.
+    pub(crate) about: Mutex<Vec<String>>,
     pub(crate) params: HashMap<String, String>,
     request: Mutex<Option<axum::extract::Request>>,
     /// Who sent the request.
@@ -323,6 +327,8 @@ impl Ctx {
             headers: request.headers().clone(),
             remote,
             query: url::form_urlencoded::parse(query).into_owned().collect(),
+            route: "",
+            about: Mutex::default(),
             params: HashMap::new(),
             request: Mutex::new(Some(request)),
             auth: None,
@@ -439,6 +445,7 @@ impl Ctx {
             serde_json::from_slice(&body).map_err(bad)?
         };
         drop_nulls(&mut value);
+        *self.about.lock() = crate::activity::names(&value);
         serde_json::from_value(value).map_err(bad)
     }
 

@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
+use crate::ansible_log::Handled;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, FixedOffset, Local, TimeZone};
 use regex::Regex;
@@ -301,11 +302,12 @@ static UNREACHABLE: LazyLock<Regex> =
 static MISSING_ROLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"the role '([\w._-]+)'").expect("fixed pattern"));
 
-/// The errors in an Ansible log that Ansible did not ignore.
+/// The errors in an Ansible log that neither Ansible nor the playbook dealt with.
 pub fn fatal_errors(log: &str) -> Vec<&str> {
     // Promoting a second domain controller fails before the restart that it needs, without "...ignoring"
     const KNOWN: &str = "Unhandled exception while executing module: Verification of prerequisites for Domain Controller promotion failed. Role change is in progress or this computer needs to be restarted";
     let lines: Vec<&str> = log.lines().collect();
+    let handled = Handled::new(log);
     let mut found = vec![];
     for (at, line) in lines
         .iter()
@@ -321,7 +323,7 @@ pub fn fatal_errors(log: &str) -> Vec<&str> {
             && (task.contains("TASK [Promote this server to Additional DC 2]")
                 || (at >= 1
                     && lines[at - 1].contains("TASK [Promote this server to Additional DC 2]")));
-        if !ignored && !expected {
+        if !ignored && !expected && !handled.has(at, line) {
             found.push(*line);
         }
     }
