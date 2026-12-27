@@ -1,0 +1,112 @@
+---
+# lanista-ext: GitLab in Docker, its settings, and the token that Lanista manages it with
+- name: Check the variables
+  ansible.builtin.include_tasks: check-vars.yml
+
+# GitLab sets the owners inside of /var/lib/gitlab itself
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/lanista, mode: "0700"}
+    - {path: /etc/lanista/git, mode: "0700"}
+    - {path: /var/lib/gitlab, mode: "0700"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write the secrets
+  ansible.builtin.copy:
+    dest: /etc/lanista/git/gitlab.env
+    content: |
+      LANISTA_GIT_URL={{ git_url }}
+      LANISTA_JWT_SECRET={{ git_jwt_secret }}
+    mode: "0600"
+  no_log: true
+
+- name: Write GitLab's configuration
+  ansible.builtin.copy:
+    src: gitlab.rb
+    dest: /etc/lanista/git/gitlab.rb
+    mode: "0600"
+
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: /etc/lanista/git/compose.yml
+    mode: "0600"
+
+- name: Download the image
+  ansible.builtin.shell: |
+    docker image inspect {{ git_image }} >/dev/null 2>&1 && exit 0
+    docker pull -q {{ git_image }}
+  register: git_pull
+  until: git_pull is successful
+  retries: 5
+  delay: 15
+  changed_when: git_pull.stdout | length > 0
+
+- name: Start GitLab
+  ansible.builtin.command: docker compose up -d --remove-orphans
+  args: &compose
+    chdir: /etc/lanista/git
+  register: git_up
+  changed_when: git_up.stderr is search('Started')
+
+- name: Wait for GitLab
+  block:
+    # The first start takes some minutes, and an update changes the database first
+    - name: Wait until GitLab is ready
+      ansible.builtin.uri:
+        url: http://127.0.0.1/-/readiness
+        timeout: 10
+      register: git_web
+      until: git_web is successful
+      retries: 144
+      delay: 5
+  rescue:
+    - name: Get the container's log
+      ansible.builtin.command: docker compose logs --no-color --tail 40
+      args: *compose
+      register: git_logs
+      changed_when: false
+
+    - name: GitLab does not work
+      ansible.builtin.fail:
+        msg: "GitLab does not work. Its log:\n{{ git_logs.stdout }}"
+
+# In one go, because Rails needs half a minute to start. The output has the new token.
+- name: Set up GitLab and Lanista's token
+  ansible.builtin.command:
+    argv: [docker, compose, exec, -T, gitlab, gitlab-rails, runner, "-"]
+    chdir: /etc/lanista/git
+    stdin: "current_token = '{{ git_token }}'\n{{ lookup('file', 'settings.rb') }}"
+  register: git_setup
+  changed_when: (git_setup.stdout_lines | last | from_json).changed
+  failed_when: git_setup.rc != 0
+  ignore_errors: true # the next task shows the reason, which no_log hides
+  no_log: true
+
+- name: Check that it worked
+  ansible.builtin.fail:
+    msg: "GitLab's settings could not be changed:\n{{ git_setup.stderr_lines | default([]) | reject('match', '\\s+from |DEPRECATION') | join('\n') | truncate(2000) }}"
+  when: git_setup is failed
+
+- name: Give Lanista the token
+  ansible.builtin.copy:
+    dest: "{{ git_token_file }}"
+    content: "{{ (git_setup.stdout_lines | last | from_json).token }}"
+    mode: "0600"
+  when: (git_setup.stdout_lines | last | from_json).token is not none
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+# GitLab may write it when Lanista's settings do not reach it, for example after a manual start
+- name: Remove root's first password
+  ansible.builtin.file:
+    path: /var/lib/gitlab/config/initial_root_password
+    state: absent

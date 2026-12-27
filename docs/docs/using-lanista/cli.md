@@ -1089,8 +1089,8 @@ Flags:
 ### `lanista git`
 
 ```text
-A Git server (Forgejo) for the whole Lanista server: repositories, pull requests, issues and packages. An admin
-deploys it once. Everybody then has an account with their Lanista login, and every group has a place to share.
+A Git server (GitLab) for the whole Lanista server: repositories, merge requests, issues, wikis and packages. An
+admin deploys it once. Everybody then has an account with their Lanista login, and every group has a place to share.
 
 Usage:
   lanista git [command]
@@ -1112,7 +1112,9 @@ Flags:
 
 ```text
 Creates the VM ADMIN-git, or updates and repairs it when it is there already; the repositories stay. It needs
-2 GB of RAM, 2 cores, and the template debian-13-x64-server-template.
+8 GB of RAM, 4 cores, and the template debian-13-x64-server-template.
+The first deploy takes about 5 to 10 minutes. During an update, the Git server does not answer for some
+minutes.
 People reach it at the name of the Lanista server, on port 8082 (git_port in config.yml).
 Shows the progress until it is done. The deploy goes on when you stop this command.
 

@@ -423,7 +423,7 @@ fn forget_service(app: &App, all: &[Resource], file: &str, vm: &str) -> anyhow::
     saved.remove("state");
     saved.remove("error");
     // These were in the VM
-    for gone in ["accounts", "organizations", "token"] {
+    for gone in ["accounts", "groups", "token"] {
         saved.remove(gone);
     }
     fs::write(&path, serde_json::to_vec_pretty(&saved)?)?;

@@ -1,5 +1,5 @@
 #!/usr/sbin/nft -f
-# Written by Lanista: only the Lanista server reaches this VM, on SSH and Forgejo.
+# Written by Lanista: only the Lanista server reaches this VM, on SSH and GitLab.
 flush ruleset
 
 table inet lanista {
@@ -7,7 +7,7 @@ table inet lanista {
     type filter hook input priority filter; policy drop;
     iif lo accept
     ct state established,related accept
-    ip saddr 192.0.2.254 tcp dport { 22, 3000 } accept
+    ip saddr 192.0.2.254 tcp dport { 22, 80 } accept
     ip saddr 192.0.2.254 icmp type echo-request accept
   }
 }

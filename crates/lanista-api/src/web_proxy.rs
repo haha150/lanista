@@ -1,7 +1,7 @@
-//! What the services with a web page of their own share, which are Guacamole and the Git server: they trust a header
-//! with the user's name, which only Lanista sets. A browser gets in with a one-time ticket, which it exchanges for a
+//! What the services with a web page of their own share, which are Guacamole and the Git server. A browser gets in with a one-time ticket, which it exchanges for a
 //! cookie: the web UI's own token cannot be sent when a browser opens a page.
 
+use crate::app::App;
 use crate::http::{ApiError, Ctx};
 use crate::models::{Table, User};
 use axum::body::Body;
@@ -79,12 +79,16 @@ pub fn signed_in(ctx: &Ctx, sessions: &Sessions, name: &str) -> Result<Option<Us
         .flat_map(|c| c.split(';'))
         .filter_map(|c| c.trim().split_once('='))
         .find(|(n, _)| *n == name);
-    let Some(id) = session.and_then(|(_, key)| sessions.user(key)) else {
+    session.map_or(Ok(None), |(_, key)| user_of(&ctx.app, sessions, key))
+}
+
+pub fn user_of(app: &App, sessions: &Sessions, session: &str) -> Result<Option<User>, ApiError> {
+    let Some(id) = sessions.user(session) else {
         return Ok(None);
     };
     // A new password ends all sessions
     let (id, key) = id.split_once(' ').unwrap_or_default();
-    Ok(User::by_id(&ctx.app.db, id)?.filter(|u| u.token_key() == key))
+    Ok(User::by_id(&app.db, id)?.filter(|u| u.token_key() == key))
 }
 
 /// Without a time limit for the answer: a session without a WebSocket is one that takes hours.
@@ -125,13 +129,13 @@ fn set_upgrade(headers: &mut HeaderMap, protocol: HeaderValue) {
     headers.insert(UPGRADE, protocol);
 }
 
-/// Sends a request to a service in a VM. `who` is the header and the name that the service believes. With `keep` it also gets cookies, passwords and the
+/// Sends a request to a service in a VM. `who` is the header and the name that the service believes, if it works like that. With `keep` it also gets cookies, passwords and the
 /// name that the browser used, which only a service with an origin of its own may have.
 pub async fn pass_on(
     service: &'static str,
     address: &str,
     remote: IpAddr,
-    who: (HeaderName, Option<String>),
+    who: Option<(HeaderName, String)>,
     keep: bool,
     mut request: axum::extract::Request,
 ) -> axum::response::Response {
@@ -181,12 +185,11 @@ pub async fn pass_on(
     }
     headers.insert("x-forwarded-proto", HeaderValue::from_static("https"));
     // The last one, so that it replaces whatever the browser sent
-    headers.remove(&who.0);
-    if let Some(name) = who.1 {
+    if let Some((header, name)) = who {
         let Ok(name) = HeaderValue::try_from(name) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        headers.insert(who.0, name);
+        headers.insert(header, name);
     }
     (parts.uri, parts.version) = (uri, http::Version::HTTP_11);
 

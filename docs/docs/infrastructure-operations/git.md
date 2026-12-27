@@ -5,12 +5,18 @@ title: "🌿 Git Server"
 
 # 🌿 Git Server
 
-Lanista can run one Git server for everybody: repositories, pull requests, issues, wikis and packages. It is
-[Forgejo](https://forgejo.org/), free software from a non-profit. It is optional, and off until an admin deploys it.
+Lanista can run one Git server for everybody: repositories, merge requests, issues, wikis and packages. It is
+[GitLab Community Edition](https://about.gitlab.com/install/), which is open source (MIT licence). It is optional, and off until an admin
+deploys it. How to use GitLab itself is in [its documentation](https://docs.gitlab.com/).
+
+:::note
+Lanista before v1.7.0 used other software for the Git server. Run `lanista git remove` before the update; the repositories do not move
+over by themselves.
+:::
 
 ## Deploy it (admins)
 
-You need 2 GB of free RAM, 2 cores, internet access on the server for the first deploy, and the template
+You need 8 GB of free RAM, 4 cores, internet access on the server for the first deploy, and the template
 `debian-13-x64-server-template`, [built](../quick-start/build-templates.md). Then press **Deploy** under **Git server** on the **Admin**
 page of the web UI, or run:
 
@@ -28,7 +34,8 @@ it, say so:
 lanista git deploy --address https://git.example.com
 ```
 
-Running the deploy again updates or repairs the server. The repositories stay.
+The first deploy takes about 5 to 10 minutes. Running it again updates or repairs the server: it does not answer for some minutes, and
+the repositories stay.
 
 ## Use it
 
@@ -44,28 +51,44 @@ git clone https://lanista.example.com:8082/red-team/tools.git
 `lanista git login` adds Lanista to your git settings, only for this address. `lanista git login --undo` removes it. Without the command,
 use your Lanista API key as the password, with any name.
 
-**In a script:** don't put your API key there. Make a token on the Git server, under **Settings** and **Applications**, with only the rights
-it needs, and use it as the password.
+Lanista swaps the key for a GitLab token that it manages. That is the token `lanista` in your GitLab settings. If you revoke it, Lanista
+makes a new one within a minute.
 
-**From a range:** the machines of a range can use it too, at the same address, with a token like a script. The rest of the Lanista server
-stays closed to them. The rules of the range decide, as for the internet: with `external_default: REJECT` or in testing mode, there is no way
-to it until you allow it (`lanista testing allow -i <address of the server>`). Somebody who takes over a machine can read the token on it, so give it only
-the right to read. Ranges deployed before v1.6.1 need `lanista range deploy -t network` once.
+**In a script:** don't put your API key there. Make one of these tokens in GitLab, and use it as the password:
 
-SSH addresses do not work, only `https://`.
+- A **deploy token** opens only one project, and with `read_repository` it can only read it. In the project, go to **Settings** >
+  **Repository** > **Deploy tokens** and select **Add token**. Use it with the username that GitLab shows for it. You need to be a
+  manager of the group, or own the project.
+- A **personal access token** opens everything that you can open. Select your picture, **Edit profile**, then **Access** >
+  **Personal access tokens** > **Generate token** > **Legacy token**. Any username works with it. It has an expiration date. Give it
+  only the right it needs: `read_repository` to clone and pull, or `write_repository` to also push.
+
+**From a range:** the machines of a range can use it too, at the same address. Use a deploy token with `read_repository`: somebody who
+takes over a machine can read the token on it, and this one opens only one project, and only to read. The rest of the Lanista server
+stays closed to them. The rules of the range decide, as for the internet: with `external_default: REJECT` or in testing mode, there is
+no way to it until you allow it (`lanista testing allow -i <address of the server>`). Ranges deployed before v1.6.1 need
+`lanista range deploy -t network` once.
+
+SSH addresses and GitLab passwords do not work, only `https://` with a key or a token.
+
+**CI/CD:** pipelines run when somebody registers a [GitLab Runner](https://docs.gitlab.com/runner/). Lanista does not install one. The
+container registry is off.
 
 ## Who sees what
 
-- Every user has an account. New repositories are private.
-- Every [group](../using-lanista/sharing.md) has an organization. Its members can read and change all repositories in it, and its managers
-  can also change their settings.
-- Admins see everything.
-- Nobody sees anything without signing in.
+- Every user has an account.
+- Every [group](../using-lanista/sharing.md) is a private group in GitLab. Its members are Developers there: they can read and change its
+  projects, and create new ones. Its managers are Maintainers: they can also change the settings of the projects.
+- Lanista admins are GitLab admins and see everything. Only they can create top-level groups. To push to the main branch of a group's
+  project, they have to be in that group too.
+- New projects are private. An **internal** project is open to everybody with an account. **Public** is off: nobody sees anything
+  without signing in.
 
-Lanista updates this every minute; `lanista git sync` does it at once. Manage people and groups in Lanista, not on the Git server.
+Lanista updates this every minute; `lanista git sync` does it at once. Manage people and groups in Lanista, not in GitLab.
 
-When you delete a user, they are out of the web pages at once, and their tokens are deleted within a minute. Their repositories stay, and
-an admin can move them. The repositories of a deleted group stay too.
+When you delete a user, they are out of the web pages at once. Within a minute they are blocked in GitLab, and all their personal tokens
+stop. Deploy tokens belong to a project and not to a person, so they keep working: remove them in the project. The repositories of the user
+stay, and an admin can move them. The repositories of a deleted group stay too.
 
 ## Blueprints, templates and roles from it
 

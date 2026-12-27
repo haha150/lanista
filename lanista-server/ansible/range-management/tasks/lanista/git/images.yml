@@ -1,4 +1,5 @@
 # The only place with versions. For an update, change git_image_version and the digest here, and VERSION in the API.
-# Stay on a version with long-term support: https://forgejo.org/releases/
-git_image_version: "15.0.15"
-git_image: codeberg.org/forgejo/forgejo:15.0.15-rootless@sha256:976f532ed1953db0464b45f7efacaf5a28da77b57cd2ce56fb5c00a4bc2d8507
+# Stay on a patched version: https://docs.gitlab.com/policy/maintenance/
+# An update must not skip the stops of the upgrade path: https://docs.gitlab.com/update/upgrade_paths/
+git_image_version: "19.6.4"
+git_image: gitlab/gitlab-ce:19.6.4-ce.0@sha256:1479c25f46fd57b3aee2f4075180b8d12545f4675c160f5f2d30ca07f8e027ed

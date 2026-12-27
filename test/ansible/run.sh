@@ -35,7 +35,8 @@ recap=$(echo "$out" | grep -E "ok=[0-9]+ +changed=")
 if [ -z "$recap" ] || echo "$recap" | grep -Evq "changed=0 .*failed=0"; then echo "IDEMPOTENCE FAILURE: second converge changed something"; exit 1; fi
 run verify.yml
 if [ -f cleanup.yml ]; then run cleanup.yml; run verify_cleanup.yml; fi'
-  if docker run --rm --privileged --cgroupns=host -v "${ROOT}:/work:ro" "${IMAGE}" bash -c "${script}"; then
+  # The volume is for suites with Docker inside: overlay2 does not work on the container's own overlay
+  if docker run --rm --privileged --cgroupns=host -v /var/lib/docker -v "${ROOT}:/work:ro" "${IMAGE}" bash -c "${script}"; then
     echo "ok   ${s}"; pass=$((pass+1))
   else
     echo "FAIL ${s}"; fail=$((fail+1))

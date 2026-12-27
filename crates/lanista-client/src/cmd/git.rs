@@ -22,8 +22,8 @@ pub fn register(root: &mut Command) {
     root.add(
         Command::new("git", "Repositories for everybody, with one optional Git server")
             .long(
-                "A Git server (Forgejo) for the whole Lanista server: repositories, pull requests, issues and packages. An admin\n\
-                 deploys it once. Everybody then has an account with their Lanista login, and every group has a place to share.",
+                "A Git server (GitLab) for the whole Lanista server: repositories, merge requests, issues, wikis and packages. An\n\
+                 admin deploys it once. Everybody then has an account with their Lanista login, and every group has a place to share.",
             )
             .sub(
                 Command::new("status", "Show whether the Git server runs, and where").args(Args::None).run(|ctx, _| {
@@ -35,7 +35,9 @@ pub fn register(root: &mut Command) {
                 Command::new("deploy", "Deploy, update or repair the Git server (admin)")
                     .long(
                         "Creates the VM ADMIN-git, or updates and repairs it when it is there already; the repositories stay. It needs\n\
-                         2 GB of RAM, 2 cores, and the template debian-13-x64-server-template.\n\
+                         8 GB of RAM, 4 cores, and the template debian-13-x64-server-template.\n\
+                         The first deploy takes about 5 to 10 minutes. During an update, the Git server does not answer for some\n\
+                         minutes.\n\
                          People reach it at the name of the Lanista server, on port 8082 (git_port in config.yml).\n\
                          Shows the progress until it is done. The deploy goes on when you stop this command.",
                     )
@@ -65,7 +67,7 @@ pub fn register(root: &mut Command) {
                         let status: Status = decode(&ctx.post("/git/sync", &json!({}))?)?;
                         outln!(
                             "The Git server is up to date, with {} accounts and {} groups.",
-                            status.accounts, status.organizations
+                            status.accounts, status.groups
                         );
                         Ok(())
                     }),
@@ -114,7 +116,7 @@ struct Status {
     account: String,
     last_sync: String,
     accounts: i64,
-    organizations: i64,
+    groups: i64,
 }
 
 fn render_status(status: &Status) -> String {
@@ -133,14 +135,14 @@ fn render_status(status: &Status) -> String {
     }
     let synced = DateTime::parse_from_rfc3339(&status.last_sync);
     table.row(["Accounts", &status.accounts.to_string()]);
-    table.row(["Groups", &status.organizations.to_string()]);
+    table.row(["Groups", &status.groups.to_string()]);
     table.row([
         "Last sync",
         &synced.map_or("never".to_owned(), |time| {
             Time(time).local("%Y-%m-%d %H:%M:%S")
         }),
     ]);
-    table.row(["Version", &format!("Forgejo {}", status.version)]);
+    table.row(["Version", &format!("GitLab {}", status.version)]);
     table.render()
 }
 
@@ -373,11 +375,14 @@ mod tests {
             state: "running".into(),
             url: "https://lab:8082/".into(),
             account: "bob".into(),
+            version: "19.6.4".into(),
+            groups: 7,
             ..Status::default()
         };
         let text = render_status(&running);
         assert!(
             text.contains("https://lab:8082/") && text.contains("bob") && text.contains("never")
         );
+        assert!(text.contains("GitLab 19.6.4") && text.contains('7'));
     }
 }

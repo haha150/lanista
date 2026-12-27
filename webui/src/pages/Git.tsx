@@ -82,7 +82,7 @@ export function GitCard() {
             <button
               className={isNew ? 'primary' : ''}
               disabled={action.busy || deploying}
-              onClick={() => act(() => client.deployGit(window.location.origin), undefined, isNew ? undefined : 'Update the Git server? It does not answer for a minute. The repositories stay.')}
+              onClick={() => act(() => client.deployGit(window.location.origin), undefined, isNew ? undefined : 'Update the Git server? It does not answer for some minutes. The repositories stay.')}
             >
               {deploying ? 'Deploying…' : isNew ? 'Deploy' : 'Update'}
             </button>
@@ -100,8 +100,8 @@ export function GitCard() {
       }
     >
       <p className="muted small">
-        Optional. Repositories, pull requests, issues and packages with Forgejo. It runs in a VM of its own with 2 GB of RAM. People get in with their Lanista account, and every group
-        has a place to share.
+        Optional. Repositories, merge requests, issues, wikis and packages with GitLab. It runs in a VM of its own with 8 GB of RAM and 4 cores. The first deploy takes about 5 to 10
+        minutes. People get in with their Lanista account, and every group has a place to share.
       </p>
       <Loading show={status.loading && !s} />
       <ErrorBox error={status.error ?? s?.error} />
@@ -111,7 +111,7 @@ export function GitCard() {
         <>
           <div className="row wrap">
             <span>
-              {s.url}, version {s.version}, {s.accounts} accounts, {s.organizations} groups. Last sync: {fmtDate(s.lastSync) || 'never'}
+              {s.url}, version {s.version}, {s.accounts} accounts, {s.groups} groups. Last sync: {fmtDate(s.lastSync) || 'never'}
             </span>
             <button disabled={action.busy || s.state !== 'running'} onClick={() => act(() => openInTab(() => client.openGit()))}>
               Open Git

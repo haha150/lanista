@@ -256,7 +256,7 @@ test-tailnet: $(HEADSCALE) ## L1: tailnets against a real Headscale server
 	LANISTA_HEADSCALE_BIN=$(HEADSCALE) cargo test --locked -p lanista-api with_real_headscale -- --nocapture 2>&1 | scripts/one-test.sh
 
 .PHONY: test-git
-test-git: ## L2: test accounts and sign-in with a real Forgejo (needs docker)
+test-git: ## L2: test accounts and sign-in with a real GitLab (needs docker and 5 GB of memory)
 	test/git/run.sh
 
 .PHONY: test-guacamole

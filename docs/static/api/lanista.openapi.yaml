@@ -8064,8 +8064,9 @@ paths:
                     type: string
                   accounts:
                     type: integer
-                  organizations:
+                  groups:
                     type: integer
+                    description: The number of groups
       security:
         - JWT: []
         - ApiKeyAuth: []
@@ -8098,7 +8099,7 @@ paths:
   /git/deploy:
     post:
       summary: Create, update or repair the VM of the Git server (admin only)
-      description: Runs in the background. The repositories stay.
+      description: Runs in the background. The first time takes about 5 to 10 minutes. During an update, the Git server does not answer for some minutes. The repositories stay.
       operationId: deployGit
       tags:
         - Git
@@ -8204,8 +8205,9 @@ paths:
                     type: string
                   accounts:
                     type: integer
-                  organizations:
+                  groups:
                     type: integer
+                    description: The number of groups
       security:
         - JWT: []
         - ApiKeyAuth: []

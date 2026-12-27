@@ -1,7 +1,6 @@
 # What lanista-api passes to git.yml
-git_version: "15.0.15"
-git_auth_header: X-Lanista-Test0123
-git_admin: lanista-sync
+git_version: "19.6.4"
+git_jwt_secret: Test0123456789Test0123456789Test
 git_url: https://lab.example.com:8082/
 git_token_file: /tmp/git-token
 git_token: "{{ lookup('file', git_token_file) if git_token_file is exists else '' }}"

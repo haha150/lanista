@@ -91,7 +91,7 @@ pub fn serve(ctx: &Ctx) -> Answer {
             "Guacamole is not running",
         ));
     };
-    let who = (header, Some(user_name(&user)));
+    let who = Some((header, user_name(&user)));
     let (address, remote) = (service.address(), ctx.remote.ip());
     Ok(Response::takeover(async move |request| {
         pass_on("Guacamole", &address, remote, who, false, request).await

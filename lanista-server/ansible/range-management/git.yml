@@ -1,6 +1,6 @@
-# lanista-ext: one Git server (Forgejo) for the whole server, in the VM ADMIN-git.
+# lanista-ext: one Git server (GitLab) for the whole server, in the VM ADMIN-git.
 # Without tags this deploys the VM, or repairs and updates the existing one. The tag "remove" deletes the VM.
-# Extra vars from the API: git_version, git_auth_header, git_admin, git_url, git_token (empty: none yet), git_token_file.
+# Extra vars from the API: git_version, git_jwt_secret, git_url, git_token (empty: none yet), git_token_file.
 - name: Look for the Git server's VM
   tags: [remove] # also runs without tags
   hosts: localhost
@@ -81,10 +81,10 @@
         is_linux: true
         is_windows: false
         use_tablet_pointer: true
-        ram: 2
+        ram: 8
         balloon_size: 0
-        cpu_cores: 2
-        num_vcpus: 2
+        cpu_cores: 4
+        num_vcpus: 4
         vm_pool: ADMIN
         unmanaged: false
 
@@ -170,5 +170,5 @@
     - name: Prepare the system
       ansible.builtin.include_tasks: tasks/lanista/git/host.yml
 
-    - name: Run Forgejo
-      ansible.builtin.include_tasks: tasks/lanista/git/forgejo.yml
+    - name: Run GitLab
+      ansible.builtin.include_tasks: tasks/lanista/git/gitlab.yml

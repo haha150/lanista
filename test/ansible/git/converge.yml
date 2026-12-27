@@ -1,5 +1,5 @@
-# The real container in Docker inside the test container; needs access to codeberg.org
-- name: Converge - Forgejo
+# The real container in Docker inside the test container; needs 5 GB of memory and access to Docker Hub
+- name: Converge - GitLab
   hosts: localhost
   gather_facts: false
   vars_files: [vars.yml]
@@ -7,17 +7,15 @@
     - name: Prepare the system
       ansible.builtin.include_tasks: "{{ git_tasks }}/host.yml"
 
-    - name: Load the firewall and start Docker in place of systemd # overlay2 does not work on the container's own overlay
+    - name: Load the firewall and start Docker in place of systemd
       ansible.builtin.shell: |
         docker info >/dev/null 2>&1 && exit 0
         nft -f /etc/nftables.conf
-        mkdir -p /var/lib/docker
-        mount -t tmpfs tmpfs /var/lib/docker
         setsid dockerd >/tmp/dockerd.log 2>&1 </dev/null &
         for _ in $(seq 60); do docker info >/dev/null 2>&1 && echo started && exit 0; sleep 1; done
         tail -20 /tmp/dockerd.log; exit 1
       register: dockerd
       changed_when: "'started' in dockerd.stdout"
 
-    - name: Run Forgejo
-      ansible.builtin.include_tasks: "{{ git_tasks }}/forgejo.yml"
+    - name: Run GitLab
+      ansible.builtin.include_tasks: "{{ git_tasks }}/gitlab.yml"

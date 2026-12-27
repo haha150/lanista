@@ -1,4 +1,4 @@
-//! One Git server for the whole server: Forgejo in the VM ADMIN-git. It is optional.
+//! One Git server for the whole server: GitLab in the VM ADMIN-git. It is optional.
 //!
 //! `sync` gives it Lanista's users and groups, `proxy` lets browsers and Git in, on a port of its own: pages that
 //! users make must not have the same origin as the web UI.
@@ -14,6 +14,8 @@ use crate::http::{Answer, ApiError, Caller, Ctx, fail, json, ok, result};
 use crate::models::User;
 use crate::web_proxy::{Sessions, secret};
 use anyhow::{Context, anyhow, ensure};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, SecondsFormat, Utc};
 use http::StatusCode;
 use http::header::CACHE_CONTROL;
@@ -28,10 +30,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-const VERSION: &str = "15.0.15";
-const ADDRESS: &str = "192.0.2.5:3000";
-/// Lanista's account in Forgejo. User IDs have no dash, so nobody can have this name.
-const ADMIN: &str = "lanista-sync";
+const VERSION: &str = "19.6.4";
+const ADDRESS: &str = "192.0.2.5:80";
 const SYNC_EVERY: Duration = Duration::from_secs(60);
 const FILE: &str = "install/git.json";
 
@@ -57,13 +57,44 @@ struct Saved {
     url: String,
     /// Where people find Lanista, without one.
     home: String,
-    /// The name of the header that tells Forgejo who the user is.
-    auth_header: String,
-    /// Of Lanista's account.
+    /// What Lanista signs with when it tells GitLab who a user is.
+    jwt_secret: String,
+    /// Of GitLab's administrator.
     token: String,
-    /// The names in Forgejo by record ID. A new user with an old name must not get the repositories of the old one.
-    accounts: BTreeMap<String, String>,
-    organizations: BTreeMap<String, String>,
+    /// By record ID. A new user with an old name must not get the repositories of the old one.
+    accounts: BTreeMap<String, Account>,
+    groups: BTreeMap<String, Team>,
+}
+
+/// A user in GitLab.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Account {
+    id: i64,
+    name: String,
+    /// For git, when somebody uses the API key of Lanista.
+    token: String,
+    token_id: i64,
+}
+
+impl Account {
+    fn authorization(&self) -> String {
+        let text = format!("{}:{}", self.name, self.token);
+        format!("Basic {}", STANDARD.encode(text))
+    }
+}
+
+/// A group in GitLab.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Team {
+    id: i64,
+    name: String,
+}
+
+/// GitLab wants one. Nothing is ever sent there.
+fn email(name: &str) -> String {
+    format!("{name}@lanista.invalid")
 }
 
 /// The answer of `GET /git`.
@@ -78,7 +109,7 @@ struct Status {
     account: String,
     last_sync: String,
     accounts: usize,
-    organizations: usize,
+    groups: usize,
 }
 
 #[derive(Default)]
@@ -87,7 +118,7 @@ struct Service {
     /// Locked during a sync, so that there is one at a time.
     syncing: Mutex<()>,
     sessions: Sessions,
-    /// Where Forgejo is, for tests.
+    /// Where GitLab is, for tests.
     address: OnceLock<String>,
 }
 
@@ -150,9 +181,9 @@ pub fn settings_for(app: &App, owner: &str, url: &str) -> Vec<(String, String)> 
         (format!("url.{direct}.insteadOf"), saved.url),
         (
             format!("http.{direct}.extraHeader"),
-            format!("{}: {account}", saved.auth_header),
+            format!("Authorization: {}", account.authorization()),
         ),
-        // The header is only for the Git server
+        // The password is only for the Git server
         (format!("http.{direct}.followRedirects"), "false".into()),
         (format!("http.{direct}.proxy"), String::new()),
     ]
@@ -197,12 +228,15 @@ impl Service {
             version: VERSION,
             error: error.clone(),
             url: saved.url.clone(),
-            account: saved.accounts.get(user.id()).cloned().unwrap_or_default(),
+            account: saved
+                .accounts
+                .get(user.id())
+                .map_or(String::new(), |a| a.name.clone()),
             last_sync: now.last_sync.map_or(String::new(), |t| {
                 t.to_rfc3339_opts(SecondsFormat::Secs, true)
             }),
             accounts: saved.accounts.len(),
-            organizations: saved.organizations.len(),
+            groups: saved.groups.len(),
         })
     }
 
@@ -264,7 +298,7 @@ fn bad_gateway(e: anyhow::Error) -> ApiError {
     fail(StatusCode::BAD_GATEWAY, format!("{e:#}"))
 }
 
-/// Returns the new token of Lanista's account, or nothing when the old one still works. The playbook gets secrets, so
+/// Returns the new token of GitLab's administrator, or nothing when the old one still works. The playbook gets secrets, so
 /// what is logged here must not contain them. A panic is an error too: otherwise the service would be busy until the next restart.
 fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
     let app = &caller.app;
@@ -272,8 +306,7 @@ fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
     let extra_vars: Map<String, Value> = Map::from_iter(
         [
             ("git_version", VERSION),
-            ("git_auth_header", &saved.auth_header),
-            ("git_admin", ADMIN),
+            ("git_jwt_secret", &saved.jwt_secret),
             ("git_url", &saved.url),
             ("git_token", &saved.token),
             (
@@ -304,7 +337,7 @@ fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
         Ok(Err(e)) => e.message,
         Err(_) => "panic".into(),
     };
-    for secret in [&saved.auth_header, &saved.token] {
+    for secret in [&saved.jwt_secret, &saved.token] {
         if !secret.is_empty() {
             error = error.replace(secret.as_str(), "***");
         }
@@ -394,8 +427,8 @@ pub fn deploy_git(ctx: &Ctx) -> Answer {
     let saved = service.begin(&ctx.app, |saved| {
         (saved.state, saved.error) = (State::Deploying, String::new());
         (saved.url, saved.home) = (url, home);
-        if saved.auth_header.is_empty() {
-            saved.auth_header = format!("X-Lanista-{}", secret());
+        if saved.jwt_secret.is_empty() {
+            saved.jwt_secret = secret() + &secret();
         }
     })?;
     std::thread::spawn(move || {
@@ -452,7 +485,11 @@ pub fn open_git(ctx: &Ctx) -> Answer {
     let service = running(ctx)?;
     let user = ctx.user()?;
     let mut saved = service.saved(&ctx.app)?;
-    if !saved.accounts.contains_key(user.id()) {
+    if saved
+        .accounts
+        .get(user.id())
+        .is_none_or(|a| a.token.is_empty())
+    {
         service.sync(&ctx.app).map_err(bad_gateway)?; // a new user
         saved = service.saved(&ctx.app)?;
     }

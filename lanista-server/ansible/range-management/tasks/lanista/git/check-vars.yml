@@ -6,16 +6,16 @@
 - name: Check the version
   ansible.builtin.assert:
     that: git_version == git_image_version
-    fail_msg: "This Lanista installs Forgejo {{ git_image_version }}, not {{ git_version }}."
+    fail_msg: "This Lanista installs GitLab {{ git_image_version }}, not {{ git_version }}."
     quiet: true
 
-# The values go into an env file without quoting
+# The values go into an env file and a script without quoting
 - name: Check the other variables
   ansible.builtin.assert:
     that:
-      - git_auth_header is match('^[A-Za-z0-9-]+$')
-      - git_admin is match('^[a-z0-9_-]+$')
+      - git_jwt_secret is match('^[A-Za-z0-9]{32,}$')
+      - git_token is match('^[A-Za-z0-9._-]*$')
       - git_url is match('^https://[A-Za-z0-9.:\[\]-]+/$')
-    fail_msg: "git_auth_header, git_admin or git_url is not valid."
+    fail_msg: "git_jwt_secret, git_token or git_url is not valid."
     quiet: true
   no_log: true

@@ -55,3 +55,26 @@
     enabled: true
     state: "{{ 'restarted' if git_docker_config is changed else 'started' }}"
   when: lanista_git_services | default(true)
+
+# GitLab says to have some: without it, a VM that runs out of memory stops answering
+- name: Add swap space
+  when: lanista_git_services | default(true)
+  block:
+    - name: Create the swap file
+      ansible.builtin.shell: |
+        umask 077
+        fallocate -l 4G /swapfile.new
+        mkswap /swapfile.new
+        mv /swapfile.new /swapfile
+      args:
+        creates: /swapfile
+
+    - name: Use it at every start
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: /swapfile none swap sw 0 0
+
+    - name: Use it now
+      ansible.builtin.shell: swapon --show=NAME --noheadings | grep -x /swapfile >/dev/null || { swapon /swapfile && echo added; }
+      register: git_swap
+      changed_when: git_swap.stdout is search('added')

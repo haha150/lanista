@@ -3,40 +3,67 @@
   gather_facts: false
   vars_files: [vars.yml]
   tasks:
-    - name: Lanista's token works
+    - name: Lanista's token works, and has no end
       ansible.builtin.uri:
-        url: http://127.0.0.1:3000/api/v1/admin/users
-        headers:
-          Authorization: "token {{ lookup('file', git_token_file) }}"
-      register: users
-      failed_when: users.json | map(attribute='login') | list != ['lanista-sync']
+        url: http://127.0.0.1/api/v4/personal_access_tokens/self
+        headers: &token
+          PRIVATE-TOKEN: "{{ lookup('file', git_token_file) }}"
+      register: token
+      failed_when: token.json.name != 'lanista' or token.json.user_id != 1 or token.json.scopes != ['api'] or token.json.expires_at is not none
 
-    - name: The accounts have a source of their own
-      ansible.builtin.command:
-        cmd: docker compose exec -T forgejo forgejo admin auth list
-        chdir: /etc/lanista/git
-      register: sources
-      changed_when: false
-      failed_when: sources.stdout is not search('(?m)^1\\s+Lanista\\s+SMTP\\s+false') or sources.stdout_lines | length != 2
-
-    - name: Nobody sees or signs in without Lanista
+    - name: No other token has its name
       ansible.builtin.uri:
-        url: "http://127.0.0.1:3000/{{ item.path }}"
-        headers: "{{ item.headers | default({}) }}"
+        url: http://127.0.0.1/api/v4/personal_access_tokens?state=active&user_id=1
+        headers: *token
+      register: tokens
+      failed_when: tokens.json | length != 1
+
+    - name: Nobody signs up or uses a password
+      ansible.builtin.uri:
+        url: http://127.0.0.1/api/v4/application/settings
+        headers: *token
+      register: settings
+      failed_when: settings.json.signup_enabled or settings.json.password_authentication_enabled_for_web
+        or settings.json.password_authentication_enabled_for_git or settings.json.restricted_visibility_levels != ['public']
+
+    - name: The sign-in page only knows Lanista
+      ansible.builtin.uri:
+        url: http://127.0.0.1/users/sign_in
+        return_content: true
+      register: sign_in
+      failed_when: "'/users/auth/jwt' not in sign_in.content or 'user[password]' in sign_in.content"
+
+    - name: Nobody sees anything without signing in, and links lead to Lanista
+      ansible.builtin.uri:
+        url: "http://127.0.0.1/{{ item }}"
+        headers: # as Lanista passes it on
+          Host: "{{ git_url | urlsplit('netloc') }}"
         follow_redirects: none
-        status_code: [303, 401, 403]
-      loop:
-        - {path: explore/repos}
-        - {path: api/v1/repos/search}
-        - {path: user/settings, headers: {X-Lanista-Test0123: lanista-sync}} # right header, but not from Lanista
+        status_code: 302
+      register: anonymous
+      failed_when: anonymous.status != 302 or anonymous.location != git_url ~ 'users/sign_in'
+      loop: ["", explore, root, help, users/sign_up]
 
-    - name: Private files
-      ansible.builtin.command: stat -c %a /etc/lanista/git/forgejo.env /etc/lanista/git/compose.yml /var/lib/forgejo/data
+    - name: Nor in the API
+      ansible.builtin.uri:
+        url: http://127.0.0.1/api/v4/users
+        status_code: 403
+
+    - name: Private files, and root's first password is nowhere
+      ansible.builtin.shell: |
+        stat -c %a /etc/lanista/git/gitlab.env /etc/lanista/git/compose.yml /var/lib/gitlab
+        ls /var/lib/gitlab/config/initial_root_password 2>/dev/null || echo none
       register: modes
       changed_when: false
-      failed_when: modes.stdout_lines != ['600', '600', '700']
+      failed_when: modes.stdout_lines != ['600', '600', '700', 'none']
 
-    # 192.0.2.254 is Lanista, 192.0.2.101 a range router
+    - name: Port 22 stays free for the VM
+      ansible.builtin.command: ss -Hltn sport = :22
+      register: ssh
+      changed_when: false
+      failed_when: ssh.stdout | length > 0
+
+    # 192.0.2.254 is Lanista, 192.0.2.101 a range router. Lanista says that the client is 198.51.100.7; others may not.
     - name: Only Lanista reaches the server
       ansible.builtin.shell: |
         set -eu
@@ -46,8 +73,9 @@
         ip -n peer addr add 192.0.2.254/24 dev peer0
         ip -n peer addr add 192.0.2.101/24 dev peer0
         ip -n peer link set peer0 up
-        try() { ip netns exec peer curl -s -m 5 -o /dev/null -w '%{http_code}' --interface "$1" -H 'X-Lanista-Test0123: lanista-sync' http://192.0.2.5:3000/user/settings || true; }
+        try() { ip netns exec peer curl -s -m 5 -o /dev/null -w '%{http_code}' --interface "$1" -H 'X-Forwarded-For: 198.51.100.7' http://192.0.2.5/robots.txt || true; }
         echo "lanista=$(try 192.0.2.254) router=$(try 192.0.2.101)"
+        tail -1 /var/lib/gitlab/logs/nginx/gitlab_access.log | cut -d ' ' -f 1
       register: reach
       changed_when: false
-      failed_when: reach.stdout != 'lanista=200 router=000'
+      failed_when: reach.stdout_lines != ['lanista=200 router=000', '198.51.100.7']

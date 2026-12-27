@@ -355,7 +355,8 @@ export interface GitStatus {
   account: string;
   lastSync: string;
   accounts: number;
-  organizations: number;
+  /** How many groups there are. */
+  groups: number;
 }
 
 export interface GuacamoleSettings {
