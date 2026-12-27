@@ -30,6 +30,7 @@ Available Commands:
   blueprint   Perform actions related to blueprints
   cluster     Use Lanista on a Proxmox cluster
   completion  Generate the autocompletion script for the specified shell
+  config      Show or change the settings of this client
   connect     Show how to reach the machines of a range, or log in to one
   diagnostics Get system diagnostics from the Lanista server
   exercise    Objectives and scoring for ranges
@@ -913,6 +914,67 @@ Aliases:
 
 Flags:
   -h, --help   help for status
+```
+
+### `lanista config`
+
+```text
+The settings of this client on this computer: where the server is, and how to reach it. They are in the file
+.config/lanista/config.yml in your home directory. Without a subcommand: show them.
+
+  url     address of the Lanista server
+  proxy   address of an HTTP proxy
+  verify  true: check the HTTPS certificate of the server
+  api_key your API key, for computers without a keyring. It is only sent to the server in the same file
+
+Flags like --url win over the environment (LANISTA_URL and so on), and that over the file.
+The config of a range is something else: lanista range config
+
+Usage:
+  lanista config [flags]
+  lanista config [command]
+
+Available Commands:
+  set         Change a setting
+  unset       Remove a setting, so that its default counts
+
+Flags:
+  -h, --help   help for config
+```
+
+#### `lanista config set`
+
+```text
+Change a setting: url, proxy, verify or api_key. Makes the file when there is none, and leaves everything else
+in it as it is. An address of a server without https:// and port gets https:// and port 8080; a full address stays
+as you write it.
+
+Leave out the value of api_key to be asked for it, so that it is not in the history of your shell. The key is not
+encrypted in the file, but only you can read it. `lanista apikey` saves it in the keyring of your system instead.
+
+Usage:
+  lanista config set <name> [value] [flags]
+
+Examples:
+  lanista config set url 203.0.113.5
+  lanista config set url https://lanista.example.com:8080
+  lanista config set verify true
+  lanista config set api_key
+
+Flags:
+  -h, --help   help for set
+```
+
+#### `lanista config unset`
+
+```text
+Remove a setting, so that its default counts
+
+Usage:
+  lanista config unset <name> [flags]
+
+Flags:
+  -h, --help   help for unset
 ```
 
 ### `lanista connect`

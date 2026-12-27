@@ -12,6 +12,8 @@ use crate::rest::{Client, Rejected, without_password};
 use crate::{cmd, completion, debug, keyring, log, out, utils};
 
 pub const API_BASE_PATH: &str = "/api/v2";
+/// Its name in the config file.
+pub const API_KEY: &str = "api_key";
 const KEYRING_SERVICE: &str = "lanista-api";
 
 const ABOUT: &str = "Lanista is a CLI application to control a Lanista server
@@ -61,6 +63,8 @@ pub struct Ctx {
     /// --range. Empty: the default range.
     pub range: String,
     pub api_key: String,
+    /// It comes from the config file, which wins over the keyring.
+    pub key_in_file: bool,
     /// The server did only a part of what was asked: the command prints its result, and then exits with code 1.
     pub partial_failure: bool,
 }
@@ -229,9 +233,18 @@ pub fn main(args: &[String]) -> i32 {
         .iter()
         .any(|f| f.name() == "config")
         .then(|| matches.str("config"));
-    let mut ctx = match read_config(&matches, config_file.unwrap_or_default()) {
-        Ok(ctx) => ctx,
-        Err(e) => return exit_code(Err(e)),
+    let mut ctx = if found.full_name().starts_with("lanista config") {
+        // Must also work without an API key, and when a wrong value has to be corrected
+        log::set_verbose(matches.bool("verbose"));
+        Ctx {
+            json: matches.bool("json"),
+            ..Ctx::default()
+        }
+    } else {
+        match read_config(&matches, config_file.unwrap_or_default()) {
+            Ok(ctx) => ctx,
+            Err(e) => return exit_code(Err(e)),
+        }
     };
     if let Err(UsageError::Unknown(text) | UsageError::Wrong(text)) = found.check_args(&matches) {
         return wrong(&text);
@@ -277,7 +290,7 @@ fn exit_code(result: Result<()>) -> i32 {
 }
 
 /// Flags win over the environment, the environment over the config file.
-fn setting(
+pub(crate) fn setting(
     name: &str,
     matches: &Matches,
     env: impl Fn(&str) -> Option<String>,
@@ -301,7 +314,7 @@ fn setting(
 }
 
 /// Also takes the words of YAML 1.1. Anything else is an error: a typo must not turn the check of certificates off.
-fn is_on(name: &str, text: &str) -> Result<bool> {
+pub(crate) fn is_on(name: &str, text: &str) -> Result<bool> {
     match text.to_lowercase().as_str() {
         "true" | "t" | "yes" | "y" | "on" => Ok(true),
         "" | "false" | "f" | "no" | "n" | "off" => Ok(false),
@@ -313,7 +326,7 @@ fn is_on(name: &str, text: &str) -> Result<bool> {
 }
 
 /// Finds the config file: the one that was asked for, or the one in the home directory.
-fn config_file(asked: &str, home: &Path) -> Option<PathBuf> {
+pub(crate) fn config_file(asked: &str, home: &Path) -> Option<PathBuf> {
     if !asked.is_empty() {
         return Some(PathBuf::from(asked));
     }
@@ -324,7 +337,7 @@ fn config_file(asked: &str, home: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn parse_config(text: &str) -> Result<BTreeMap<String, Value>> {
+pub(crate) fn parse_config(text: &str) -> Result<BTreeMap<String, Value>> {
     let values: Option<BTreeMap<String, Value>> = serde_yaml::from_str(text)?; // none in an empty file
     Ok(values
         .unwrap_or_default()
@@ -333,7 +346,7 @@ fn parse_config(text: &str) -> Result<BTreeMap<String, Value>> {
         .collect())
 }
 
-fn load_config(path: &Path) -> Result<BTreeMap<String, Value>> {
+pub(crate) fn load_config(path: &Path) -> Result<BTreeMap<String, Value>> {
     let text = utils::read_file(path)?;
     std::str::from_utf8(&text)
         .map_err(Into::into)
@@ -370,12 +383,17 @@ fn read_config(matches: &Matches, asked: &str) -> Result<Ctx> {
     }
     debug!("---");
 
-    // The environment first: for a server without a desktop, or a session over SSH
+    let url_asked =
+        matches.changed("url") || std::env::var("LANISTA_URL").is_ok_and(|url| !url.is_empty());
+    // The keyring last: a server without a desktop, or a session over SSH, has none
     if let Some(key) = std::env::var("LANISTA_API_KEY")
         .ok()
         .filter(|key| !key.is_empty())
     {
         ctx.api_key = key;
+    } else if let Some(key) = key_for(&ctx.url, url_asked, &file) {
+        ctx.api_key = key;
+        ctx.key_in_file = true;
     } else {
         match keyring::get(KEYRING_SERVICE, &ctx.url) {
             Ok(key) => ctx.api_key = key,
@@ -397,7 +415,7 @@ fn read_config(matches: &Matches, asked: &str) -> Result<Ctx> {
                 {
                     bail!(
                         "No API key found in system keyring for {}.\nSet one using the `apikey` command.\
-                         \nYou can also set the LANISTA_API_KEY env variable if you are on a headless system.",
+                         \nWithout a keyring, use `lanista config set api_key` or the LANISTA_API_KEY env variable.",
                         ctx.url
                     );
                 }
@@ -409,6 +427,27 @@ fn read_config(matches: &Matches, asked: &str) -> Result<Ctx> {
         _ => debug!("No API key loaded from system keyring"),
     }
     Ok(ctx)
+}
+
+/// For the server at this address.
+pub fn has_api_key(url: &str) -> bool {
+    std::env::var("LANISTA_API_KEY").is_ok_and(|key| !key.is_empty())
+        || keyring::get(KEYRING_SERVICE, url).is_ok()
+}
+
+/// The API key in the config file.
+pub fn key_in_file(file: &BTreeMap<String, Value>) -> Option<String> {
+    let key = file.get(API_KEY)?.as_str()?.trim();
+    (!key.is_empty()).then(|| key.to_owned())
+}
+
+/// The key in the file is for the server in the same file: another one, from --url or LANISTA_URL, must not get it.
+fn key_for(url: &str, asked: bool, file: &BTreeMap<String, Value>) -> Option<String> {
+    let same = match file.get("url").and_then(Value::as_str) {
+        Some(own) => own.trim_end_matches('/') == url.trim_end_matches('/'),
+        None => !asked,
+    };
+    key_in_file(file).filter(|_| same)
 }
 
 pub fn store_api_key(ctx: &Ctx) -> Result<()> {
@@ -579,6 +618,18 @@ mod tests {
             ctx.path("/range?x=1"),
             "/api/v2/range?x=1&rangeID=R%201&userID=AB"
         );
+    }
+
+    #[test]
+    fn a_key_in_the_file_is_for_its_server() {
+        let file = parse_config("url: https://a.example:8080\napi_key: JD.x\n").unwrap();
+        let key = Some("JD.x".to_owned());
+        assert_eq!(key_for("https://a.example:8080/", true, &file), key);
+        assert_eq!(key_for("https://b.example:8080", true, &file), None);
+        let file = parse_config("api_key: JD.x\n").unwrap();
+        assert_eq!(key_for("https://198.51.100.1:8080", false, &file), key);
+        assert_eq!(key_for("https://b.example:8080", true, &file), None);
+        assert_eq!(key_in_file(&parse_config("api_key:\n").unwrap()), None);
     }
 
     #[test]

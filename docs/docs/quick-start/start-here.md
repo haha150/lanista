@@ -64,11 +64,14 @@ curl -sSf https://raw.githubusercontent.com/haha150/lanista/main/install.sh | ba
 irm https://raw.githubusercontent.com/haha150/lanista/main/install.ps1 | iex
 ```
 
-Tell it where the server is, in the file `.config/lanista/config.yml` in your home folder (on Windows too):
+Tell it where the server is:
 
-```yaml title="~/.config/lanista/config.yml"
-url: https://<server IP>:8080
+```shell-session
+#terminal-command-local
+lanista config set url <server IP>
 ```
+
+This is saved in `.config/lanista/config.yml` in your home folder (on Windows too). `lanista config` shows the settings.
 
 Then save your API key and check that it works:
 
@@ -79,7 +82,7 @@ lanista apikey
 lanista version
 ```
 
-On a Linux machine without a desktop, `lanista apikey` can't store the key. Use `export LANISTA_API_KEY='<your key>'` instead.
+On a Linux machine without a desktop, `lanista apikey` can't store the key. Use `lanista config set api_key` instead: it saves the key in the config file, which only you can read.
 
 This lets you control the server. To reach the machines in your range, also set up the VPN, once:
 

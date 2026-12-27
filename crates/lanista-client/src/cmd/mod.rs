@@ -9,6 +9,7 @@ mod antisandbox;
 mod apikey;
 mod backup;
 mod blueprint;
+mod client_config;
 mod cluster;
 mod config_vm;
 mod connect;
@@ -49,6 +50,7 @@ pub fn register(root: &mut Command) {
     antisandbox::register(root);
     apikey::register(root);
     blueprint::register(root);
+    client_config::register(root);
     diagnostics::register(root);
     group::register(root);
     connect::register(root);

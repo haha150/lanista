@@ -2,7 +2,7 @@ use anyhow::{Result, anyhow, bail};
 
 use crate::cli::{Command, Matches};
 use crate::root::{self, Ctx};
-use crate::{info, utils};
+use crate::{info, utils, warn};
 
 pub fn register(root: &mut Command) {
     root.add(
@@ -32,9 +32,14 @@ fn run(ctx: &mut Ctx, _: &Matches) -> Result<()> {
     root::store_api_key(ctx).map_err(|e| {
         anyhow!(
             "Failed to set the api key in the in system keyring.\
-             \nYou can set the LANISTA_API_KEY env variable if you are on a headless system.\n\n{e}"
+             \nWithout a keyring, use `lanista config set api_key` or the LANISTA_API_KEY env variable.\n\n{e}"
         )
     })?;
     info!("Lanista API key set successfully");
+    if ctx.key_in_file {
+        warn!(
+            "The API key in your config file wins over this one. Remove it with: lanista config unset api_key"
+        );
+    }
     Ok(())
 }

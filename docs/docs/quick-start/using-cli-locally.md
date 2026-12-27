@@ -15,7 +15,7 @@ To get the WireGuard configuration file for your user, run the `user wireguard` 
 Admins can get WireGuard configurations for other users with the `user wireguard --user <UserID>` command.
 
 Once connected, the lanista client's default url (`https://198.51.100.1:8080`)
-will work for all future commands. Without WireGuard, set `url: https://<server IP>:8080` in `~/.config/lanista/config.yml`.
+will work for all future commands. Without WireGuard, tell the client where the server is, once: `lanista config set url <server IP>`.
 
 ```shell-session
 #terminal-command-lanista
@@ -122,9 +122,9 @@ JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt
 
 :::tip
 
-On headless Linux systems or Linux systems without a keyring, set the LANISTA_API_KEY environment variable instead
+On headless Linux systems or Linux systems without a keyring, save the key in the config file instead: `lanista config set api_key`
 
-`export LANISTA_API_KEY='JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt'`
+The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
 
 :::
   </TabItem>
@@ -140,9 +140,9 @@ JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt
 
 :::tip
 
-On headless macOS systems or macOS systems without a keyring, set the LANISTA_API_KEY environment variable instead
+On headless macOS systems or macOS systems without a keyring, save the key in the config file instead: `lanista config set api_key`
 
-`export LANISTA_API_KEY='JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt'`
+The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
 
 :::
   </TabItem>
