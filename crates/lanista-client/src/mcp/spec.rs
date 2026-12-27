@@ -62,11 +62,12 @@ const SECRETS: [&str; 7] = [
 /// Calls that change nothing, although their method says so.
 const READING: [&str; 2] = ["POST /range/plan", "POST /ansible/role/vars"];
 /// Something is lost, like with DELETE.
-const LOSING: [&str; 5] = [
+const LOSING: [&str; 6] = [
     "PUT /testing/stop", // goes back to the snapshots
     "POST /snapshots/rollback",
     "POST /snapshots/remove",
     "POST /range/antisandbox/disable",
+    "PUT /range/expiry",   // deletes the VMs, only later
     "POST /cluster/setup", // may restart Lanista
 ];
 const UNUSABLE: [&str; 11] = [

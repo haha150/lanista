@@ -22,6 +22,8 @@ VMs without the QEMU guest agent installed (e.g. anti-sandbox VMs, EDR appliance
 
 :::
 
+To turn a range on and off at fixed times, or to delete its VMs at a date, see [Schedule and End Date](./schedule-and-end-date.md).
+
 ## Configuration
 
 Auto shutdown is **opt-in** and disabled by default. It can be configured at two levels:

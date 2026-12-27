@@ -5,7 +5,7 @@ use super::{Manifest, TAILNETS};
 use crate::app::App;
 use crate::models::{Group, HiddenVm, Range, RangeVm, Table, TailnetRecord, User};
 use crate::programs::run;
-use crate::{ansible, files, host_users, network, provisioning, proxmox, sdn, startup};
+use crate::{ansible, expiry, files, host_users, network, provisioning, proxmox, sdn, startup};
 use anyhow::{Context, bail};
 use lanista_core::proxmox::Resource;
 use lanista_core::{Db, Proxmox};
@@ -93,6 +93,14 @@ pub fn apply(
     accounts: &HashSet<String>,
 ) -> anyhow::Result<Vec<String>> {
     let mut notes = Vec::new();
+    // First: when something below fails, the service still starts with this database
+    let reached = expiry::forget_reached(app, chrono::Utc::now())?;
+    if !reached.is_empty() {
+        notes.push(format!(
+            "The end dates of these ranges passed since the backup and are removed, so that nothing is deleted because of an old date: {}. Set new ones with: lanista range expire set",
+            reached.join(", ")
+        ));
+    }
     let _guard = provisioning::lock();
     sign_in_as_root(app, &mut notes)?;
     let proxmox = app.root_proxmox()?;

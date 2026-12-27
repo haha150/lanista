@@ -1,6 +1,6 @@
-import { useCallback, useState, type FormEvent } from 'react';
-import type { Range } from '../api/types';
-import { allowSummary } from '../api/client';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { Expiry, Range } from '../api/types';
+import { allowSummary, serverTime } from '../api/client';
 import { Card, confirmByTyping, ErrorBox, Loading, LogHistory, LogViewer, Notice, StateBadge } from '../components';
 import { useSession } from '../context';
 import { useAction, useAsync, useInterval } from '../hooks';
@@ -80,6 +80,12 @@ export function RangePage() {
       >
         <Loading show={range.loading && !r} />
         <ErrorBox error={range.error} />
+        {r?.expiry?.soon ? (
+          <div className="alert error" role="alert">
+            <b>{r.expiry.message}.</b> To keep the VMs, change the end date below.
+          </div>
+        ) : null}
+        {r?.expiry?.error ? <ErrorBox error={`Lanista could not delete the VMs: ${r.expiry.error}`} /> : null}
         {r ? (
           <dl className="stats">
             <div>
@@ -104,6 +110,12 @@ export function RangePage() {
               <dt>Testing mode</dt>
               <dd>{r.testingEnabled ? <span className="badge warn">on</span> : 'off'}</dd>
             </div>
+            {r.expiry ? (
+              <div>
+                <dt>End date</dt>
+                <dd>{serverTime(r.expiry.expiresAt)}</dd>
+              </div>
+            ) : null}
           </dl>
         ) : null}
         <div className="row wrap">
@@ -235,6 +247,8 @@ export function RangePage() {
       </Card>
 
       <AutoShutdownCard />
+      <ScheduleCard changed={range.reload} />
+      <ExpiryCard changed={range.reload} />
 
       <Card title="Deploy logs">
         <LogViewer fetchChunk={fetchLogs} follow={busy} />
@@ -333,6 +347,138 @@ function AutoShutdownCard() {
               Use server default
             </button>
           </div>
+        </>
+      ) : null}
+      <Notice message={action.message} />
+      <ErrorBox error={action.error} />
+    </Card>
+  );
+}
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+function ScheduleCard({ changed }: { changed: () => void }) {
+  const { client } = useSession();
+  const cur = useAsync(() => client.schedule(), [client]);
+  const action = useAction();
+  const [start, setStart] = useState('');
+  const [stop, setStop] = useState('');
+  const [days, setDays] = useState(DAYS);
+  const s = cur.data;
+  const active = !!(s?.start || s?.stop);
+  useEffect(() => {
+    if (!s) return;
+    setStart(s.start);
+    setStop(s.stop);
+    setDays(s.days.length ? s.days : DAYS);
+  }, [s]);
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    await action.run(fn, () => done);
+    cur.reload();
+    changed();
+  };
+  const toggle = (day: string) => setDays(DAYS.filter((d) => (d === day) !== days.includes(d)));
+  return (
+    <Card title="Schedule">
+      <ErrorBox error={cur.error} />
+      {s ? (
+        <>
+          <p className="small">
+            {s.message}.{' '}
+            <span className="muted">
+              {s.nextStart ? `Next on: ${serverTime(s.nextStart)}. ` : ''}
+              {s.nextStop ? `Next off: ${serverTime(s.nextStop)}. ` : ''}
+              VMs that you turn on or off yourself in between stay as they are.
+            </span>
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(() => client.setSchedule(start, stop, days), 'Saved');
+            }}
+          >
+            <div className="row wrap">
+              <label>
+                On at <input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+              </label>
+              <label>
+                Off at <input type="time" value={stop} onChange={(e) => setStop(e.target.value)} />
+              </label>
+              <span className="muted small">Leave one empty to do only the other.</span>
+            </div>
+            <div className="row wrap">
+              {DAYS.map((day) => (
+                <label key={day}>
+                  <input type="checkbox" checked={days.includes(day)} onChange={() => toggle(day)} /> {day}
+                </label>
+              ))}
+            </div>
+            <div className="row wrap">
+              <button type="submit" disabled={action.busy || (!start && !stop) || !days.length}>
+                Save schedule
+              </button>
+              <button type="button" disabled={action.busy || !active} onClick={() => run(() => client.removeSchedule(), 'The schedule is off')}>
+                Turn off
+              </button>
+            </div>
+          </form>
+        </>
+      ) : null}
+      <Notice message={action.message} />
+      <ErrorBox error={action.error} />
+    </Card>
+  );
+}
+
+function ExpiryCard({ changed }: { changed: () => void }) {
+  const { client } = useSession();
+  const cur = useAsync(() => client.expiry(), [client]);
+  const action = useAction();
+  const [at, setAt] = useState('');
+  const e = cur.data;
+  const reload = () => {
+    cur.reload();
+    changed();
+  };
+  const set = async () => {
+    // The server says what would be deleted, and that exact time is set
+    const plan = await action.run(() => client.expiry(at), () => '');
+    if (plan === undefined) return;
+    const { message, expiresAt } = plan as Expiry;
+    if (!window.confirm(`${message}.\n\nSet this end date?`)) return;
+    if (await action.run(() => client.setExpiry(expiresAt), () => 'The end date is set')) setAt('');
+    reload();
+  };
+  const remove = async () => {
+    await action.run(() => client.removeExpiry(), () => 'The end date is removed');
+    reload();
+  };
+  return (
+    <Card title="End date">
+      <ErrorBox error={cur.error} />
+      {e ? (
+        <>
+          <p className="small">
+            {e.message}. {e.expiresAt ? null : <span className="muted">With an end date, a range that is only needed for some days does not take up space forever.</span>}
+          </p>
+          <form
+            className="row wrap"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void set();
+            }}
+          >
+            <label>
+              Delete all VMs at <input type="datetime-local" value={at} onChange={(event) => setAt(event.target.value)} required />
+            </label>
+            <span className="muted small">time of the server ({e.timeZone})</span>
+            <button type="submit" className="danger" disabled={action.busy || !at}>
+              Set end date
+            </button>
+            <button type="button" disabled={action.busy || !e.expiresAt} onClick={remove}>
+              Remove end date
+            </button>
+          </form>
         </>
       ) : null}
       <Notice message={action.message} />

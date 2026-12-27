@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { GitStatus } from '../api/types';
+import type { GitStatus, ResultMessage } from '../api/types';
 import { Card, ErrorBox, fmtDate, Loading, LogViewer, Notice } from '../components';
 import { useSession } from '../context';
 import { openInTab } from '../guacamole';
@@ -55,6 +55,52 @@ export function GitLink() {
   );
 }
 
+type Act = (fn: () => Promise<unknown>, message?: (r: unknown) => string, question?: string) => Promise<void>;
+
+/** What an admin can do with the Git server. */
+export function GitActions({ status: s, busy, act }: { status: GitStatus; busy: boolean; act: Act }) {
+  const { client } = useSession();
+  const deploying = s.state === 'deploying';
+  const isNew = s.state === 'absent' || s.state === 'failed';
+  const away = 'It does not answer for some minutes. The repositories stay';
+  return (
+    <>
+      {s.newVersion && !deploying ? (
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() =>
+            act(
+              () => client.updateGit(),
+              (r) => (r as ResultMessage).result ?? '',
+              `Update the Git server to GitLab ${s.newVersion}? ${away}, but Lanista has no backup of them, and GitLab cannot go back to an older version.`,
+            )
+          }
+        >
+          Update to {s.newVersion}
+        </button>
+      ) : null}
+      <button
+        className={isNew && !s.newVersion ? 'primary' : ''}
+        disabled={busy || deploying}
+        title={isNew ? undefined : 'Repair the Git server, or bring it to the version of this Lanista'}
+        onClick={() => act(() => client.deployGit(window.location.origin), undefined, isNew ? undefined : `Deploy the Git server again? ${away}.`)}
+      >
+        {deploying ? 'Deploying…' : isNew ? 'Deploy' : 'Deploy again'}
+      </button>
+      {s.state !== 'absent' ? (
+        <button
+          className="danger"
+          disabled={busy || deploying}
+          onClick={() => act(() => client.removeGit(), undefined, 'Remove the Git server? This deletes ALL repositories, issues and packages of everybody. Lanista has no backup of them.')}
+        >
+          Remove
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 /** For admins: the server's Git server. */
 export function GitCard() {
   const { client } = useSession();
@@ -65,39 +111,17 @@ export function GitCard() {
   useInterval(status.reload, deploying ? 3000 : 15000);
   const fetchLog = useCallback((cursor: number) => client.gitLog(cursor), [client]);
 
-  const act = async (fn: () => Promise<unknown>, message?: (r: unknown) => string, question?: string) => {
+  const act: Act = async (fn, message, question) => {
     if (question && !window.confirm(question)) return;
     await action.run(fn, message);
     status.reload();
   };
-  const isNew = s?.state === 'absent' || s?.state === 'failed';
   const log = s ? <LogViewer key={s.state} fetchChunk={fetchLog} follow={deploying} /> : null;
 
   return (
     <Card
       title={<>Git server {s ? <span className={`badge ${STATES[s.state].tone}`}>{STATES[s.state].label}</span> : null}</>}
-      actions={
-        s ? (
-          <>
-            <button
-              className={isNew ? 'primary' : ''}
-              disabled={action.busy || deploying}
-              onClick={() => act(() => client.deployGit(window.location.origin), undefined, isNew ? undefined : 'Update the Git server? It does not answer for some minutes. The repositories stay.')}
-            >
-              {deploying ? 'Deploying…' : isNew ? 'Deploy' : 'Update'}
-            </button>
-            {s.state !== 'absent' ? (
-              <button
-                className="danger"
-                disabled={action.busy || deploying}
-                onClick={() => act(() => client.removeGit(), undefined, 'Remove the Git server? This deletes ALL repositories, issues and packages of everybody. Lanista has no backup of them.')}
-              >
-                Remove
-              </button>
-            ) : null}
-          </>
-        ) : null
-      }
+      actions={s ? <GitActions status={s} busy={action.busy} act={act} /> : null}
     >
       <p className="muted small">
         Optional. Repositories, merge requests, issues, wikis and packages with GitLab. It runs in a VM of its own with 8 GB of RAM and 4 cores. The first deploy takes about 5 to 10
@@ -111,7 +135,7 @@ export function GitCard() {
         <>
           <div className="row wrap">
             <span>
-              {s.url}, version {s.version}, {s.accounts} accounts, {s.groups} groups. Last sync: {fmtDate(s.lastSync) || 'never'}
+              {s.url}, GitLab {s.version}, {s.accounts} accounts, {s.groups} groups. Last sync: {fmtDate(s.lastSync) || 'never'}
             </span>
             <button disabled={action.busy || s.state !== 'running'} onClick={() => act(() => openInTab(() => client.openGit()))}>
               Open Git
@@ -124,6 +148,7 @@ export function GitCard() {
               Sync now
             </button>
           </div>
+          {s.newVersion && !deploying ? <p className="muted small">GitLab {s.newVersion} is available. New patches often close security holes.</p> : null}
           {deploying || s.state === 'failed' ? (
             log
           ) : (

@@ -38,6 +38,8 @@ export interface Range {
   allowedIPs?: string[];
   allowedDomains?: string[];
   VMs: VM[] | null;
+  schedule?: Schedule;
+  expiry?: Expiry;
 }
 
 export interface AccessibleRange {
@@ -177,6 +179,30 @@ export interface QuotaStatus {
   usedCPU: number;
   usedVMs: number;
   usedRanges: number;
+}
+
+/** When Lanista turns the VMs on and off by itself. The times are those of the server, `2027-01-04T08:00:00+01:00`. */
+export interface Schedule {
+  start: string;
+  stop: string;
+  days: string[];
+  nextStart?: string;
+  nextStop?: string;
+  timeZone: string;
+  message: string;
+}
+
+/** When Lanista deletes the VMs by itself. */
+export interface Expiry {
+  /** Empty: never. */
+  expiresAt: string;
+  timeZone: string;
+  /** Within 24 hours. */
+  soon: boolean;
+  /** Why the VMs could not be deleted. */
+  error?: string;
+  vms?: string[];
+  message: string;
 }
 
 export interface AutoShutdown {
@@ -349,6 +375,8 @@ export interface ConnectInfo {
 export interface GitStatus {
   state: 'absent' | 'deploying' | 'running' | 'unreachable' | 'failed';
   version: string;
+  /** A newer patch, when there is one. Only admins see it. */
+  newVersion?: string;
   error: string;
   url: string;
   /** The name of the user's account there. */

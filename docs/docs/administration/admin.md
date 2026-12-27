@@ -71,6 +71,8 @@ The value is a time span (e.g. `4h`, `30m`, `1h30m`). Set to `0` or omit to disa
 
 Individual ranges can override the server default with `lanista range auto-shutdown set --timeout <duration>`. See the [Auto Shutdown](./auto-shutdown.md) docs for details.
 
+Users can also turn a range on and off at fixed times, and give it an end date at which its VMs are deleted: see [Schedule and End Date](./schedule-and-end-date.md).
+
 ## Get the total resources for a range config
 
 ```

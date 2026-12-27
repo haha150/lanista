@@ -115,6 +115,13 @@ impl Db {
             "CREATE TABLE lanista_activity (id INTEGER PRIMARY KEY, time TEXT NOT NULL, user TEXT NOT NULL, for_user TEXT NOT NULL, action TEXT NOT NULL, range TEXT NOT NULL, details TEXT NOT NULL);
              CREATE INDEX idx_lanista_activity_time ON lanista_activity (time);",
         ),
+        (
+            "rust_0005_schedule_and_expiry",
+            "ALTER TABLE `ranges` ADD COLUMN `schedule` JSON DEFAULT NULL;
+             ALTER TABLE `ranges` ADD COLUMN `scheduleDone` TEXT DEFAULT '' NOT NULL;
+             ALTER TABLE `ranges` ADD COLUMN `expiresAt` TEXT DEFAULT '' NOT NULL;
+             ALTER TABLE `ranges` ADD COLUMN `expiryError` TEXT DEFAULT '' NOT NULL;",
+        ),
     ];
 
     fn migrate(&self) -> DbResult<()> {
@@ -605,6 +612,39 @@ mod tests {
             .set("name", id);
         db.save(&mut r).unwrap();
         r
+    }
+
+    /// What a server with v1.7.0 has gets the columns of later versions, and loses nothing.
+    #[test]
+    fn a_database_of_an_older_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Connection::open(dir.path().join("data.db")).unwrap();
+        old.execute_batch(include_str!("schema.sql")).unwrap();
+        old.execute_batch(
+            "CREATE TABLE _migrations (file VARCHAR(255) PRIMARY KEY NOT NULL, applied INTEGER NOT NULL);",
+        )
+        .unwrap();
+        for (name, step) in &Db::STEPS[..4] {
+            old.execute_batch(step).unwrap();
+            let sql = "INSERT INTO _migrations (file, applied) VALUES (?, 1)";
+            old.execute(sql, [name]).unwrap();
+        }
+        old.execute_batch(
+            "INSERT INTO ranges (id, rangeID, name, rangeNumber, rangeState, inactivityShutdownTimeout)
+             VALUES ('abcdefghijklmno', 'JD', 'mine', 2, 'SUCCESS', '4h');",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let db = Db::open(dir.path()).unwrap();
+            let mut range = db.find_first("ranges", "rangeID", "JD").unwrap().unwrap();
+            assert_eq!(range.get_str("inactivityShutdownTimeout"), "4h");
+            assert_eq!(range.get_str("rangeState"), "SUCCESS");
+            assert!(range.get("schedule").is_null() && range.get_str("expiryError").is_empty());
+            assert_eq!(range.get_time("expiresAt"), None, "nothing is deleted");
+            range.set("description", "x");
+            db.save(&mut range).unwrap();
+        }
     }
 
     #[test]

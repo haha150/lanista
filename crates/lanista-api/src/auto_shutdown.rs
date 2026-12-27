@@ -133,14 +133,7 @@ impl Power for Proxmox {
     }
 
     fn power_off(&self, vmids: &[i64]) -> Result<(), Vec<String>> {
-        // A VM that does not react is powered off: this is about freeing resources
-        if power::act_on_vms(self, vmids, "shutdown").1.is_empty() {
-            return Ok(());
-        }
-        match power::act_on_vms(self, vmids, "stop").1 {
-            errors if errors.is_empty() => Ok(()),
-            errors => Err(errors),
-        }
+        power::turn_off(self, vmids)
     }
 }
 

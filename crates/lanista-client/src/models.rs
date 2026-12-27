@@ -55,6 +55,31 @@ pub struct Range {
     pub vms: Vec<Vm>,
     #[serde(rename = "rangeState")]
     pub range_state: String,
+    pub schedule: Option<Schedule>,
+    pub expiry: Option<Expiry>,
+}
+
+/// When Lanista turns the VMs of a range on and off by itself.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Schedule {
+    pub start: String,
+    pub stop: String,
+    pub days: Vec<String>,
+    pub next_start: String,
+    pub next_stop: String,
+    pub time_zone: String,
+    pub message: String,
+}
+
+/// When Lanista deletes the VMs of a range by itself.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Expiry {
+    pub expires_at: String,
+    pub soon: bool,
+    pub error: String,
+    pub message: String,
 }
 
 #[derive(Default, Deserialize)]

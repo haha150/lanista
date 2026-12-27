@@ -5,6 +5,7 @@
 
 mod proxy;
 mod sync;
+mod versions;
 
 pub use proxy::listen;
 
@@ -29,10 +30,14 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+use versions::{Image, OWN, Registry, choose, fits, numbers};
 
-const VERSION: &str = "19.6.4";
+/// What a Git server has when its version is not saved: Lanista v1.7 did not do that.
+const FIRST: &str = "19.6.4";
 const ADDRESS: &str = "192.0.2.5:80";
 const SYNC_EVERY: Duration = Duration::from_secs(60);
+/// How often to think about it. Docker Hub is asked once a day, and after an hour again when it did not answer.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 const FILE: &str = "install/git.json";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -64,6 +69,30 @@ struct Saved {
     /// By record ID. A new user with an old name must not get the repositories of the old one.
     accounts: BTreeMap<String, Account>,
     groups: BTreeMap<String, Team>,
+    /// The last GitLab that was deployed without an error.
+    installed: Image,
+    /// Set before a deployment, and removed when it is done. After an error or a crash it stays: this version may have
+    /// changed the database, so nothing older can be installed any more.
+    starting: Option<Image>,
+    /// The newest patch at Docker Hub, and when we looked, in seconds since 1970.
+    newest: String,
+    looked: i64,
+}
+
+impl Saved {
+    /// What the data belongs to.
+    fn image(&self) -> &Image {
+        self.starting.as_ref().unwrap_or(&self.installed)
+    }
+
+    /// A newer version than the installed one, when `lanista git update` has one. `check` is check_for_updates.
+    fn newer(&self, check: bool) -> Option<&str> {
+        let found = Some(&*self.newest).filter(|v| check && fits(v));
+        let newest = [Some(&*OWN.version), found].into_iter().flatten();
+        let newest = newest.max_by_key(|v| numbers(v))?;
+        let there = numbers(&self.installed.version)?;
+        (self.state != State::Absent && numbers(newest) > Some(there)).then_some(newest)
+    }
 }
 
 /// A user in GitLab.
@@ -102,7 +131,11 @@ fn email(name: &str) -> String {
 #[serde(rename_all = "camelCase")]
 struct Status {
     state: State,
-    version: &'static str,
+    /// Installed, or being installed. Without a Git server: what a deployment would install.
+    version: String,
+    /// Only for admins, and only when there is one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    new_version: String,
     error: String,
     url: String,
     /// Of the user who asks. Empty before the first sync.
@@ -120,6 +153,7 @@ struct Service {
     sessions: Sessions,
     /// Where GitLab is, for tests.
     address: OnceLock<String>,
+    registry: OnceLock<Registry>,
 }
 
 #[derive(Default)]
@@ -147,6 +181,9 @@ impl Now {
         if saved.state == State::Deploying {
             saved.state = State::Failed;
             saved.error = "Lanista was restarted during the deployment. Deploy again.".into();
+        }
+        if saved.state != State::Absent && saved.image().version.is_empty() {
+            saved.installed.version = FIRST.into();
         }
         (self.saved, self.loaded) = (saved, true);
         Ok(())
@@ -223,9 +260,17 @@ impl Service {
             State::Running if !now.sync_error.is_empty() => (State::Unreachable, &now.sync_error),
             state => (state, &saved.error),
         };
+        let version = &saved.image().version;
+        let newer = saved.newer(app.config().check_for_updates);
+        let newer = newer.filter(|v| user.is_admin() && numbers(v) > numbers(version));
         Ok(Status {
             state,
-            version: VERSION,
+            version: if version.is_empty() {
+                OWN.version.clone()
+            } else {
+                version.clone()
+            },
+            new_version: newer.unwrap_or_default().into(),
             error: error.clone(),
             url: saved.url.clone(),
             account: saved
@@ -237,6 +282,35 @@ impl Service {
             }),
             accounts: saved.accounts.len(),
             groups: saved.groups.len(),
+        })
+    }
+
+    fn registry(&self) -> &Registry {
+        self.registry.get_or_init(Registry::default)
+    }
+
+    /// Asks Docker Hub, at most once a day. An error is no problem: there is another try in an hour.
+    fn look_for_update(&self, app: &App, now: DateTime<Utc>) -> anyhow::Result<()> {
+        let saved = self.saved(app)?;
+        let fresh = (0..24 * 60 * 60).contains(&(now.timestamp() - saved.looked));
+        if saved.state == State::Absent
+            || !app.config().check_for_updates
+            || (fits(&saved.newest) && fresh)
+        {
+            return Ok(());
+        }
+        match self.registry().newest() {
+            Ok(newest) => self.found(app, newest, now),
+            Err(e) => {
+                tracing::debug!("Could not look for a new GitLab: {e:#}");
+                Ok(())
+            }
+        }
+    }
+
+    fn found(&self, app: &App, newest: String, now: DateTime<Utc>) -> anyhow::Result<()> {
+        self.change(app, |saved| {
+            (saved.newest, saved.looked) = (newest, now.timestamp());
         })
     }
 
@@ -300,12 +374,20 @@ fn bad_gateway(e: anyhow::Error) -> ApiError {
 
 /// Returns the new token of GitLab's administrator, or nothing when the old one still works. The playbook gets secrets, so
 /// what is logged here must not contain them. A panic is an error too: otherwise the service would be busy until the next restart.
-fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
+/// `started` becomes true when the playbook got as far as starting the image, also when it fails after that.
+fn play(caller: &Caller, saved: &Saved, tags: &str, started: &mut bool) -> anyhow::Result<String> {
     let app = &caller.app;
     let mut token = tempfile::NamedTempFile::new()?;
+    let start = tempfile::NamedTempFile::new()?;
+    let image = saved.image();
     let extra_vars: Map<String, Value> = Map::from_iter(
         [
-            ("git_version", VERSION),
+            ("git_version", &*image.version),
+            ("git_digest", &image.digest),
+            (
+                "git_started_file",
+                start.path().to_str().context("temporary directory")?,
+            ),
             ("git_jwt_secret", &saved.jwt_secret),
             ("git_url", &saved.url),
             ("git_token", &saved.token),
@@ -327,7 +409,10 @@ fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
         log_file: Some(app.path("install/git.log")),
         ..Playbook::default()
     };
-    let mut error = match catch_unwind(AssertUnwindSafe(|| run_playbook(caller, playbook))) {
+    let done = catch_unwind(AssertUnwindSafe(|| run_playbook(caller, playbook)));
+    // When it cannot be read, it is safer to think that the database has changed
+    *started = std::fs::read(start.path()).map_or(true, |text| !text.is_empty());
+    let mut error = match done {
         Ok(Ok(_)) => {
             // By its name: Ansible replaces the file
             let text = std::fs::read_to_string(token.path())?;
@@ -369,6 +454,8 @@ struct Deploy {
     home: String,
     /// Another address for the Git server, behind a proxy for example.
     url: String,
+    /// Installs the newest patch of GitLab. Which one that is, only the server decides.
+    update: bool,
 }
 
 /// `https://name` or `https://name:port`, without anything else.
@@ -422,9 +509,31 @@ pub fn deploy_git(ctx: &Ctx) -> Answer {
     let caller = ctx.caller()?;
     let service = service(&ctx.app);
     let before = service.saved(&ctx.app)?;
+    let conflict = |message: String| fail(StatusCode::CONFLICT, message);
+    if body.update && before.state == State::Absent {
+        return Err(conflict(
+            "There is no Git server yet. Deploy it first".into(),
+        ));
+    }
     let (url, home) = addresses(&body, &before, ctx.app.config().git_port)
         .map_err(|e| invalid(format!("{e:#}")))?;
+    let mut found = None;
+    if body.update {
+        let newest = service.registry().find().map_err(|e| {
+            bad_gateway(e.context("Cannot find out what the newest GitLab is. Nothing was changed"))
+        })?;
+        service.found(&ctx.app, newest.version.clone(), Utc::now())?;
+        found = Some(newest);
+    }
+    let image = choose(&before, found).map_err(|e| conflict(format!("{e:#}")))?;
+    if body.update && before.state == State::Running && image.version == before.image().version {
+        let message = "There is no newer patch: the Git server has GitLab";
+        return ok(format!("{message} {}", image.version));
+    }
+    let version = image.version.clone();
+    let mut unfinished = None;
     let saved = service.begin(&ctx.app, |saved| {
+        unfinished = saved.starting.replace(image);
         (saved.state, saved.error) = (State::Deploying, String::new());
         (saved.url, saved.home) = (url, home);
         if saved.jwt_secret.is_empty() {
@@ -433,12 +542,29 @@ pub fn deploy_git(ctx: &Ctx) -> Answer {
     })?;
     std::thread::spawn(move || {
         let app = &caller.app;
-        let done = play(&caller, &saved, "").and_then(|token| match token.is_empty() {
-            true => Ok(()),
-            false => service.change(app, |saved| saved.token = token),
+        let mut started = false;
+        let done = play(&caller, &saved, "", &mut started).and_then(|token| {
+            service.change(app, |saved| {
+                if !token.is_empty() {
+                    saved.token = token;
+                }
+                saved.installed = saved.starting.take().unwrap_or_default();
+            })
         });
         if let Err(e) = done {
-            return service.end(app, State::Failed, e.to_string());
+            let mut error =
+                format!("{e:#} The repositories are still there. Deploy again to repair it.");
+            if before.image().version.is_empty() {
+                error = format!("{e:#} Deploy again to repair it.");
+            }
+            if !started {
+                error = format!("{error} GitLab {version} was not started yet.");
+                let back = service.change(app, |saved| saved.starting = unfinished);
+                if let Err(e) = back {
+                    tracing::error!("Git server: {e:#}");
+                }
+            }
+            return service.end(app, State::Failed, error);
         }
         service.end(app, State::Running, String::new());
         if let Err(e) = service.sync(app) {
@@ -455,7 +581,7 @@ pub fn remove_git(ctx: &Ctx) -> Answer {
     let caller = ctx.caller()?;
     let service = service(&ctx.app);
     let saved = service.begin(&ctx.app, |_| {})?;
-    if let Err(e) = play(&caller, &saved, "remove") {
+    if let Err(e) = play(&caller, &saved, "remove", &mut false) {
         service.end(&ctx.app, State::Failed, e.to_string());
         return Err(fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
     }
@@ -503,10 +629,22 @@ pub fn open_git(ctx: &Ctx) -> Answer {
     Ok(json(StatusCode::OK, &json!({"url": url}))?.header(CACHE_CONTROL, "no-store"))
 }
 
+/// The installed version and the newer one, for the alerts.
+pub fn update(app: &App) -> Option<(String, String)> {
+    let saved = service(app).saved(app).ok()?;
+    let newer = saved.newer(app.config().check_for_updates)?;
+    Some((saved.installed.version.clone(), newer.to_owned()))
+}
+
 pub fn register_job(app: &Arc<App>) {
     if app.is_root {
         return;
     }
+    let for_updates = app.clone();
+    app.scheduler
+        .register("gitlab-update-check", LOOK_EVERY, move || {
+            service(&for_updates).look_for_update(&for_updates, Utc::now())
+        });
     let for_job = app.clone();
     app.scheduler
         .register("lanista-git-sync", SYNC_EVERY, move || {

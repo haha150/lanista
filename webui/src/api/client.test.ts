@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, LanistaClient, splitUser, allowSummary, allowTarget, errorMessage, installFailures, parseLinkRule, parseVars, signInWithPassword, vmsByVlan, type FetchLike } from './client';
+import { ApiError, LanistaClient, splitUser, allowSummary, allowTarget, errorMessage, installFailures, parseLinkRule, parseVars, serverTime, signInWithPassword, vmsByVlan, type FetchLike } from './client';
 import type { VM } from './types';
 import { clearSettings, loadSettings, saveSettings, type StorageLike } from './settings';
 
@@ -340,6 +340,30 @@ describe('managing VMs and ranges', () => {
       'PUT /api/v2/user/BOB/admin {"isAdmin":true}',
       'PUT /api/v2/user/BOB/admin {"isAdmin":false}',
     ]);
+  });
+
+  it('sets the schedule and the end date of the selected range', async () => {
+    const calls: Call[] = [];
+    const c = new LanistaClient({ baseUrl: '', apiKey: KEY, rangeID: 'r1' }, mockFetch(200, {}, calls));
+    await c.setSchedule('', '20:00', ['mon']);
+    await c.removeSchedule();
+    await c.expiry();
+    await c.expiry('2027-01-08T18:00');
+    await c.setExpiry('2027-01-08T18:00:00+01:00');
+    await c.removeExpiry();
+    expect(calls.map((x) => `${x.init.method} ${x.url} ${(x.init.body as string | undefined) ?? ''}`.trim())).toEqual([
+      'PUT /api/v2/range/schedule?rangeID=r1 {"start":"","stop":"20:00","days":["mon"]}',
+      'DELETE /api/v2/range/schedule?rangeID=r1',
+      'GET /api/v2/range/expiry?rangeID=r1',
+      'GET /api/v2/range/expiry?at=2027-01-08T18%3A00&rangeID=r1',
+      'PUT /api/v2/range/expiry?rangeID=r1 {"at":"2027-01-08T18:00:00+01:00"}',
+      'DELETE /api/v2/range/expiry?rangeID=r1',
+    ]);
+  });
+
+  it('shows the time of the server, whatever the browser has', () => {
+    expect(serverTime('2027-01-08T18:00:00+11:00')).toBe('2027-01-08 18:00');
+    expect(serverTime(undefined)).toBe('');
   });
 
   it('escapes blueprint IDs from sources, which have a slash', async () => {

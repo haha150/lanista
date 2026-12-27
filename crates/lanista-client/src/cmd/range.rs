@@ -14,7 +14,7 @@ use crate::utils::{
     confirm, decode, escape, file_error, print_fatal_errors, print_result, print_task_output,
     show_log_history, with_param,
 };
-use crate::{error, info, out, outln};
+use crate::{error, info, out, outln, warn};
 
 use super::templates::{LogPiece, follow_log};
 
@@ -324,6 +324,34 @@ fn summary(range: &Range) -> [String; 7] {
     ]
 }
 
+/// `2027-01-08 18:00` of `2027-01-08T18:00:00+01:00`: the time of the server, whatever the clock here says.
+pub(super) fn server_time(text: &str) -> String {
+    text.get(..16)
+        .map_or(String::new(), |t| t.replace('T', " "))
+}
+
+/// What Lanista is going to do with the range by itself.
+fn show_plans(range: &Range) {
+    if let Some(schedule) = &range.schedule {
+        outln!("Schedule: {}", schedule.message);
+    }
+    if let Some(expiry) = &range.expiry {
+        if expiry.soon {
+            // Not into the output, which may go into a file
+            warn!("\n!!! {} !!!", expiry.message);
+            warn!(
+                "Keep the VMs with: lanista range expire off -r {}\n",
+                range.range_id
+            );
+        } else {
+            outln!("End date: {}", expiry.message);
+        }
+        if !expiry.error.is_empty() {
+            error!("Lanista could not delete the VMs: {}", expiry.error);
+        }
+    }
+}
+
 fn network(number: i64) -> String {
     format!("10.{number}.0.0/16")
 }
@@ -397,6 +425,7 @@ fn show_range(range: Range, details: bool) {
         }
         outln!();
     }
+    show_plans(&range);
 
     let mut header = vec!["Proxmox ID", "VM Name", "Power", "IP"];
     let mut aligns = vec![Align::Center, Align::Left, Align::Center, Align::Left];
@@ -425,7 +454,7 @@ fn show_range(range: Range, details: bool) {
 }
 
 fn show_ranges(ranges: &[Range]) {
-    let header = [
+    let mut header = vec![
         "Range ID",
         "Name",
         "Range Network",
@@ -434,6 +463,10 @@ fn show_ranges(ranges: &[Range]) {
         "Deployment Status",
         "Testing Enabled",
     ];
+    let with_end = ranges.iter().any(|r| r.expiry.is_some());
+    if with_end {
+        header.push("End Date");
+    }
     let mut table = Table::new(header).align(Align::Center);
     for range in ranges {
         let age = Utc::now() - range.last_deployment.0.to_utc();
@@ -443,18 +476,26 @@ fn show_ranges(ranges: &[Range]) {
             _ => GOOD,
         };
         let testing = if range.testing_enabled { GOOD } else { BAD };
-        table.colored_row(
-            summary(range),
-            &[
-                &[],
-                &[],
-                &[],
-                date,
-                &[],
-                state_color(&range.range_state),
-                testing,
-            ],
-        );
+        let mut row = summary(range).to_vec();
+        let mut colors: Vec<Colors> = vec![
+            &[],
+            &[],
+            &[],
+            date,
+            &[],
+            state_color(&range.range_state),
+            testing,
+        ];
+        if with_end {
+            let end = range.expiry.as_ref();
+            row.push(end.map_or(String::new(), |e| server_time(&e.expires_at)));
+            colors.push(if end.is_some_and(|e| e.soon) {
+                BAD
+            } else {
+                &[]
+            });
+        }
+        table.colored_row(row, &colors);
     }
     table.print();
 }
@@ -813,6 +854,12 @@ fn accessible(ctx: &mut Ctx, _: &Matches) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_of_the_server() {
+        assert_eq!(server_time("2027-01-08T18:00:00+01:00"), "2027-01-08 18:00");
+        assert_eq!(server_time(""), "");
+    }
 
     #[test]
     fn users_of_a_new_range() {

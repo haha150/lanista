@@ -13,6 +13,8 @@ import type {
   AddUserResponse,
   AllowResult,
   AutoShutdown,
+  Expiry,
+  Schedule,
   Blueprint,
   BlueprintDetail,
   BuildTemplatesRequest,
@@ -310,6 +312,11 @@ export class LanistaClient {
   /** Also updates or repairs an existing one, without touching the repositories. home: the address of Lanista. */
   deployGit(home: string): Promise<ResultMessage> {
     return this.request('POST', '/git/deploy', { json: { home } });
+  }
+
+  /** Installs the newest patch of GitLab. The server decides which one that is. */
+  updateGit(): Promise<ResultMessage> {
+    return this.request('POST', '/git/deploy', { json: { update: true } });
   }
 
   /** Deletes the VM with all repositories. */
@@ -910,6 +917,33 @@ export class LanistaClient {
     return this.request('PUT', '/range/auto-shutdown', { scoped: true, json: { autoShutdownTimeout } });
   }
 
+  schedule(): Promise<Schedule> {
+    return this.request('GET', '/range/schedule', { scoped: true });
+  }
+
+  /** Times like "08:00"; an empty one is left out. No days: every day. */
+  setSchedule(start: string, stop: string, days: string[]): Promise<Schedule> {
+    return this.request('PUT', '/range/schedule', { scoped: true, json: { start, stop, days } });
+  }
+
+  removeSchedule(): Promise<Schedule> {
+    return this.request('DELETE', '/range/schedule', { scoped: true });
+  }
+
+  /** With `at`: what setting this end date would delete. It changes nothing. */
+  expiry(at?: string): Promise<Expiry> {
+    return this.request('GET', '/range/expiry', { scoped: true, query: at ? { at } : undefined });
+  }
+
+  /** At this time the server deletes all VMs of the range. */
+  setExpiry(at: string): Promise<Expiry> {
+    return this.request('PUT', '/range/expiry', { scoped: true, json: { at } });
+  }
+
+  removeExpiry(): Promise<Expiry> {
+    return this.request('DELETE', '/range/expiry', { scoped: true });
+  }
+
   // --- groups (admin) ------------------------------------------------------
 
   async groups(): Promise<Group[]> {
@@ -953,6 +987,11 @@ export class LanistaClient {
     const base = this.settings.baseUrl.replace(/\/+$/, '') || origin;
     return `${base.replace(/^http/, 'ws')}${API_BASE_PATH}/vm/console/view?ticket=${encodeURIComponent(ticket)}`;
   }
+}
+
+/** `2027-01-08 18:00` of `2027-01-08T18:00:00+01:00`: the time of the server, not that of the browser. */
+export function serverTime(text?: string): string {
+  return (text ?? '').slice(0, 16).replace('T', ' ');
 }
 
 /** "LAB\\ali" is a user of a domain (or of one machine), "ali@lab.local" is passed as it is. */

@@ -284,8 +284,25 @@ def test_git_server(browser, key):
     card.locator("text=not installed").wait_for()
     assert card.locator("button", has_text="Deploy").is_enabled()
     assert card.locator("button", has_text="Remove").count() == 0
+    assert card.locator("button", has_text="Update to").count() == 0
     card.scroll_into_view_if_needed()
     s.shot("git-admin")
+    # With one that has an old GitLab, as the server would say it
+    status = {"state": "running", "version": "19.6.4", "newVersion": "19.6.5", "error": "", "url": "https://git.example.com/",
+              "account": "", "lastSync": "", "accounts": 1, "groups": 0}
+    asked = []
+    p.route("**/api/v2/git", lambda r: r.fulfill(json=status))
+    p.route("**/api/v2/git/deploy", lambda r: (asked.append(r.request.post_data_json), r.fulfill(status=202, json={"result": "Git server deploy started"})))
+    s.open("connect")
+    s.open("admin")
+    card.locator("text=GitLab 19.6.5 is available").wait_for()
+    card.scroll_into_view_if_needed()
+    s.shot("git-update")
+    card.locator("button", has_text="Update to 19.6.5").click()
+    card.locator("text=Git server deploy started").wait_for()
+    assert asked == [{"update": True}] and "GitLab 19.6.5" in s.dialogs[-1], (asked, s.dialogs)
+    p.unroute("**/api/v2/git")
+    p.unroute("**/api/v2/git/deploy")
     s.open("connect")
     p.locator("h2", has_text="1. Connect your device").wait_for()
     assert p.locator("h2", has_text="Git server").count() == 0
@@ -364,6 +381,67 @@ def test_default_range(browser, key):
         s.close()
     finally:
         cli("range", "rm-range", "-r", "E2EWEB2", "--no-prompt")
+
+
+def test_schedule_and_end_date(browser, key):
+    """Both are set on a phone, seen by the command and by an admin, and removed again."""
+    s = Site(browser, viewport={"width": 390, "height": 800}).sign_in()
+    p = s.page
+    p.locator(".mobile-bar").wait_for()
+    s.open("range")
+    card = lambda title: p.locator(".card", has=p.locator("h2", has_text=re.compile(f"^{title}$")))
+    schedule, end = card("Schedule"), card("End date")
+    schedule.locator("text=has no schedule").wait_for()
+    schedule.locator("input[type=time]").nth(0).fill("08:00")
+    schedule.locator("input[type=time]").nth(1).fill("18:00")
+    for day in ("sat", "sun"):
+        schedule.get_by_label(day).uncheck()
+    schedule.locator("button", has_text="Save").click()
+    schedule.locator("text=on at 08:00 and off at 18:00, mon-fri").wait_for()
+    seen = json.loads(cli("range", "schedule", "--json", key=key))
+    assert seen["days"] == ["mon", "tue", "wed", "thu", "fri"] and "T08:00:00" in seen["nextStart"], seen
+
+    end.locator("text=has no end date").wait_for()
+    end.locator("input").fill("2020-01-01T10:00")
+    end.locator("button", has_text="Set end date").click()
+    end.locator("text=must be in the future").wait_for()
+    soon = time.strftime("%Y-%m-%dT%H:%M", time.gmtime(time.time() + 20 * 3600))
+    end.locator("input").fill(soon)
+    end.locator("button", has_text="Set end date").click()
+    p.locator("[role=alert]", has_text="deletes ALL VMs").wait_for()
+    assert "ALL VMs of range" in s.dialogs[-1], s.dialogs
+    assert soon.replace("T", " ") in cli("range", "expire", key=key)
+    wide = p.evaluate("document.documentElement.scrollWidth - innerWidth")
+    assert wide <= 0, f"the page is {wide} pixels wider than the phone"
+    for theme in ("Light", "Dark"):
+        p.click("[aria-label=Menu]")
+        p.click(f"[aria-label={theme}]")
+        p.locator(".backdrop").click(position={"x": 380, "y": 400})
+        p.wait_for_timeout(400)
+        assert not (low := p.evaluate(CONTRAST)), low
+        end.scroll_into_view_if_needed()
+        s.shot(f"schedule-{theme.lower()}")
+
+    admin = Site(browser).sign_in_as_admin()
+    admin.open("ranges")
+    admin.page.locator("tr", has_text=USER).locator("text=VMs are deleted").wait_for()
+    admin.close()
+    out = cli("range", "expire", "off", "-r", USER)
+    assert "no end date" in out, out
+    schedule.locator("button", has_text="Turn off").click()
+    schedule.locator("text=has no schedule").wait_for()
+    p.reload()
+    end.locator("text=has no end date").wait_for()
+    assert p.locator("[role=alert]").count() == 0
+    # The command says it before it asks, and an answer other than y changes nothing
+    asked = subprocess.run([CLI, "--url", URL, "range", "expire", "set", "--in", "5d"], input="n\n", capture_output=True, text=True,
+                           env=dict(os.environ, LANISTA_API_KEY=key), timeout=60)
+    assert asked.returncode and "ALL VMs of range" in asked.stdout + asked.stderr, asked
+    assert json.loads(cli("range", "expire", "--json", key=key))["expiresAt"] == ""
+    cli("range", "expire", "set", "--in", "5d", "--no-prompt", key=key)
+    assert "End date: On " in cli("range", "status", key=key)
+    cli("range", "expire", "off", key=key)
+    s.close()
 
 
 def test_role_settings(browser, key):

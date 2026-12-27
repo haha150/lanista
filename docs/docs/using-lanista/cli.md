@@ -1103,6 +1103,7 @@ Available Commands:
   remove      Delete the Git server with all repositories (admin)
   status      Show whether the Git server runs, and where
   sync        Update accounts and groups on the Git server now (admin)
+  update      Install the newest security fixes of GitLab (admin)
 
 Flags:
   -h, --help   help for git
@@ -1114,7 +1115,8 @@ Flags:
 Creates the VM ADMIN-git, or updates and repairs it when it is there already; the repositories stay. It needs
 8 GB of RAM, 4 cores, and the template debian-13-x64-server-template.
 The first deploy takes about 5 to 10 minutes. During an update, the Git server does not answer for some
-minutes.
+minutes. It never installs an older GitLab than the one that is there. For security fixes that are newer than
+this Lanista, use lanista git update.
 People reach it at the name of the Lanista server, on port 8082 (git_port in config.yml).
 Shows the progress until it is done. The deploy goes on when you stop this command.
 
@@ -1211,6 +1213,25 @@ Usage:
 
 Flags:
   -h, --help   help for sync
+```
+
+#### `lanista git update`
+
+```text
+GitLab closes security holes about twice a month. This installs the newest patch of the minor version that
+this Lanista knows, for example 19.6.5 in place of 19.6.4. New minor versions, such as 19.7, come with new
+versions of Lanista.
+lanista git status shows whether there is a newer patch. The repositories stay, but Lanista has no backup of
+them, and GitLab cannot go back to an older version. It does not answer for some minutes.
+Shows the progress until it is done. The update goes on when you stop this command.
+
+Usage:
+  lanista git update [flags]
+
+Flags:
+  -h, --help        help for update
+      --no-prompt   skip the confirmation prompt
+      --no-wait     return at once instead of showing the progress
 ```
 
 ### `lanista golden`
@@ -1865,6 +1886,7 @@ Available Commands:
   deploy              Deploy a range, running specific tags if specified
   errors              Parse the latest deploy logs from your range and print any non-ignored fatal errors
   etc-hosts           Get an /etc/hosts formatted file for all hosts in the range
+  expire              Delete all VMs of a range at a date (its end date)
   gettags             Get the ansible tags available for use with deploy
   inventory           Get the ansible inventory file for a range
   link                Allow controlled traffic between this range and another range
@@ -1876,6 +1898,7 @@ Available Commands:
   revoke              Revoke range access from a user (admin only)
   rm                  Destroy all VMs in your range (keeps range)
   rm-range            Delete your range object from database and optionally destroy all VMs
+  schedule            Turn the VMs of a range on and off at fixed times
   tailscale           Show the Tailscale status of the range router
   taskoutput          Get the output of a task by name from the latest deploy logs
   update              Update label fields on a range (name, description, purpose)
@@ -2271,6 +2294,57 @@ Flags:
   -h, --help   help for etc-hosts
 ```
 
+#### `lanista range expire`
+
+```text
+The end date of a range: at that time Lanista deletes all its VMs, like `lanista range rm`. The range, its
+config and who has access stay. Without a subcommand: show the end date.
+
+Usage:
+  lanista range expire [flags]
+  lanista range expire [command]
+
+Available Commands:
+  off         Remove the end date
+  set         Set the end date
+
+Flags:
+  -h, --help   help for expire
+```
+
+##### `lanista range expire off`
+
+```text
+Remove the end date
+
+Usage:
+  lanista range expire off [flags]
+
+Flags:
+  -h, --help   help for off
+```
+
+##### `lanista range expire set`
+
+```text
+Set the end date. Shows which VMs would be deleted and when, and asks before it does anything.
+
+A deploy does not change the end date.
+
+Usage:
+  lanista range expire set [flags]
+
+Examples:
+  lanista range expire set --in 5d
+  lanista range expire set --at "2027-01-08 18:00"
+
+Flags:
+      --at string   date and time in the time zone of the server, like "2027-01-08 18:00"
+  -h, --help        help for set
+      --in string   how long from now, like 5d, 12h or 1w2d
+      --no-prompt   skip the confirmation prompt
+```
+
 #### `lanista range gettags`
 
 ```text
@@ -2533,6 +2607,60 @@ Flags:
       --force       force deletion of range even if it has VMs
   -h, --help        help for rm-range
       --no-prompt   skip the confirmation prompt
+```
+
+#### `lanista range schedule`
+
+```text
+Turn the VMs of a range on and off at fixed times. Without a subcommand: show the schedule.
+
+The times are in the time zone of the server, which the answer names. Lanista acts once at each time:
+VMs that you turn on or off afterwards stay as they are.
+
+Usage:
+  lanista range schedule [flags]
+  lanista range schedule [command]
+
+Available Commands:
+  off         Remove the schedule
+  set         Set the times and days
+
+Flags:
+  -h, --help   help for schedule
+```
+
+##### `lanista range schedule off`
+
+```text
+Remove the schedule
+
+Usage:
+  lanista range schedule off [flags]
+
+Flags:
+  -h, --help   help for off
+```
+
+##### `lanista range schedule set`
+
+```text
+Set the times and days. This replaces the schedule that the range has.
+
+Leave out --start or --stop if only one of them should happen. A stop that is earlier than the
+start is on the next day.
+
+Usage:
+  lanista range schedule set [flags]
+
+Examples:
+  lanista range schedule set --start 08:00 --stop 18:00 --days mon-fri
+  lanista range schedule set --stop 20:00
+
+Flags:
+      --days string    the days, like mon-fri or mon,wed,sat (default: every day)
+  -h, --help           help for set
+      --start string   when to turn the VMs on, like 08:00
+      --stop string    when to shut the VMs down, like 18:00
 ```
 
 #### `lanista range tailscale`

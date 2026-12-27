@@ -1,6 +1,7 @@
 # lanista-ext: one Git server (GitLab) for the whole server, in the VM ADMIN-git.
 # Without tags this deploys the VM, or repairs and updates the existing one. The tag "remove" deletes the VM.
-# Extra vars from the API: git_version, git_jwt_secret, git_url, git_token (empty: none yet), git_token_file.
+# Extra vars from the API: git_version, git_digest, git_jwt_secret, git_url, git_token (empty: none yet), and the files that the
+# playbook writes for it: git_token_file, and git_started_file (this version may have changed the data).
 - name: Look for the Git server's VM
   tags: [remove] # also runs without tags
   hosts: localhost

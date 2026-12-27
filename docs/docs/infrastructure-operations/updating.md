@@ -22,7 +22,8 @@ Admins see it at the top of the web UI and in `lanista version`. On the server:
 sudo lanista-server --upgrade --check
 ```
 
-The server asks GitHub once a day for the newest version number and sends nothing about itself. To turn that off, set
+The server asks GitHub once a day for the newest version number and sends nothing about itself. With a [Git server](./git.md), it also
+asks Docker Hub for the newest GitLab. To turn that off, set
 `check_for_updates: false` in `/opt/lanista/config.yml`.
 
 ## Updating a Lanista server

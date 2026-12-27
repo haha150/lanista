@@ -6,6 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http::{HeaderMap, Request};
 use http_body_util::BodyExt;
+use std::io::Read;
 
 #[test]
 fn addresses_of_the_server() {
@@ -14,6 +15,7 @@ fn addresses_of_the_server() {
         let body = Deploy {
             home: home.into(),
             url: url.into(),
+            update: false,
         };
         addresses(&body, saved, 8082)
     };
@@ -62,6 +64,8 @@ fn who_may_do_what() {
     ] {
         assert_eq!(t.call(method, path, &user, json!({})).0, 403, "{path}");
     }
+    let update = json!({"update": true});
+    assert_eq!(t.call("POST", "/git/deploy", &user, update).0, 403);
     assert_eq!(t.call("POST", "/git/deploy", &admin, json!({})).0, 400);
     assert_eq!(t.call("POST", "/git/open", &user, json!({})).0, 409);
 }
@@ -390,4 +394,444 @@ fn with_a_real_gitlab() {
     let saved = service.saved(&t.app).unwrap();
     assert_eq!(saved.groups[group.id()].name, "red-team-2");
     assert_eq!(service.now.lock().sync_error, "");
+}
+
+/// The version of this Lanista with another patch.
+fn patch(change: i32) -> String {
+    let [major, minor, patch] = numbers(&OWN.version).unwrap();
+    format!(
+        "{major}.{minor}.{}",
+        patch.checked_add_signed(change).unwrap()
+    )
+}
+
+fn digest(letter: &str) -> String {
+    format!("sha256:{}", letter.repeat(64))
+}
+
+/// A pretend Docker Hub. `answer` gets `GET /path` and returns the status, headers with their line ends, and the body.
+fn hub(
+    answer: impl Fn(&str) -> (u16, String, String) + Send + 'static,
+) -> (Registry, Arc<Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let head: Vec<String> = stream
+                .by_ref()
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|l| !l.is_empty())
+                .collect();
+            let Some(request) = head.first().and_then(|l| l.strip_suffix(" HTTP/1.1")) else {
+                continue;
+            };
+            let has = |line: &str| head.iter().any(|l| l.eq_ignore_ascii_case(line));
+            assert!(has("user-agent: lanista"), "{head:?}");
+            let (status, headers, body) = if request.starts_with("GET /token?") {
+                (200, String::new(), r#"{"token": "abc"}"#.into())
+            } else {
+                assert!(has("authorization: Bearer abc"), "{head:?}");
+                answer(request)
+            };
+            log.lock().push(request.to_owned());
+            let text = format!(
+                "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.get_mut().write_all(text.as_bytes());
+        }
+    });
+    let registry = Registry {
+        tokens: address.clone(),
+        images: address,
+    };
+    (registry, asked)
+}
+
+fn tags(more: bool, tags: &[&str]) -> (u16, String, String) {
+    let link = if more {
+        "Link: </x>; rel=\"next\"\r\n"
+    } else {
+        ""
+    };
+    (200, link.into(), json!({"tags": tags}).to_string())
+}
+
+/// A Docker Hub whose newest patch is this one.
+fn hub_with(version: String) -> (Registry, Arc<Mutex<Vec<String>>>) {
+    hub(move |request| {
+        if request.starts_with("HEAD ") {
+            assert!(request.ends_with(&format!("/{version}-ce.0")), "{request}");
+            let header = format!("Docker-Content-Digest: {}\r\n", digest("b"));
+            return (200, header, String::new());
+        }
+        tags(false, &[&format!("{version}-ce.0")])
+    })
+}
+
+#[test]
+fn versions() {
+    assert_eq!(numbers("19.6.10"), Some([19, 6, 10]));
+    for bad in [
+        "", "19.6", "19.6.4.1", "19.6.x", "19.6.+4", "19.6.04", "19.6.4 ", "19.6.4\n",
+    ] {
+        assert_eq!(numbers(bad), None, "{bad:?}");
+    }
+    // images.yml, and that it can be deployed
+    assert!(numbers(FIRST) <= numbers(&OWN.version), "{:?}", *OWN);
+    assert_eq!(choose(&Saved::default(), None).unwrap(), *OWN);
+}
+
+#[test]
+fn what_a_deployment_installs() {
+    let image = |version: &str| Image {
+        version: version.into(),
+        digest: digest("a"),
+    };
+    let there = |version: &str| Saved {
+        installed: image(version),
+        ..Saved::default()
+    };
+    let newer = image(&patch(1));
+    // A new Lanista brings an older patch than the one that is there
+    assert_eq!(choose(&there(&patch(1)), None).unwrap(), newer);
+    let found = Some(image(&patch(2)));
+    assert_eq!(choose(&there(&patch(1)), found).unwrap(), image(&patch(2)));
+    assert_eq!(choose(&there(&patch(0)), None).unwrap(), *OWN, "ours");
+    // Docker Hub knows less than we do
+    let found = Some(image(&patch(-1)));
+    assert_eq!(choose(&there(&patch(1)), found.clone()).unwrap(), newer);
+    assert_eq!(choose(&Saved::default(), found).unwrap(), *OWN);
+    // An update that did not end well may have changed the database
+    let mut saved = there(&patch(0));
+    saved.starting = Some(newer.clone());
+    assert_eq!(choose(&saved, None).unwrap(), newer);
+
+    let error = |saved: &Saved, found| choose(saved, found).unwrap_err().to_string();
+    for bad in [
+        "",
+        "sha256:abc",
+        &digest("g"),
+        &digest("A"),
+        &(digest("a") + "\n"),
+    ] {
+        let mut image = newer.clone();
+        image.digest = bad.into();
+        let text = error(&Saved::default(), Some(image));
+        assert!(text.contains("digest"), "{bad}: {text}");
+    }
+    let [major, minor, _] = numbers(&OWN.version).unwrap();
+    let text = error(&there(&format!("{major}.{}.0", minor + 1)), None);
+    assert!(text.contains("Update Lanista first"), "{text}");
+    let text = error(&there(&format!("{}.0.0", major - 1)), None);
+    assert!(text.contains("must come first"), "{text}");
+}
+
+#[test]
+fn stops_of_the_upgrade_path() {
+    let stop = |from, to| versions::stop_between(numbers(from).unwrap(), numbers(to).unwrap());
+    for (from, to) in [
+        ("19.6.4", "19.6.9"),
+        ("19.6.4", "19.8.0"),
+        ("19.8.1", "19.11.0"),
+        ("19.11.5", "20.0.0"),
+        ("19.11.5", "20.2.0"),
+        ("19.8.1", "19.6.4"),
+    ] {
+        assert_eq!(stop(from, to), None, "{from} {to}");
+    }
+    for (from, to, first) in [
+        ("19.6.4", "19.9.0", "19.8"),
+        ("19.6.4", "20.3.0", "19.8"),
+        ("19.10.0", "20.0.0", "19.11"),
+        ("19.11.0", "20.3.0", "20.2"),
+    ] {
+        assert_eq!(stop(from, to).as_deref(), Some(first), "{from} {to}");
+    }
+}
+
+#[test]
+fn newest_patch_at_docker_hub() {
+    let [major, minor, _] = numbers(&OWN.version).unwrap();
+    let ours = move |end: &str| format!("{major}.{minor}.{end}");
+    // As text, 10 comes before 2
+    let first = [ours("0-ce.0"), ours("10-ce.0"), ours("2-ce.0")];
+    let second = [
+        ours("90-rc1.ce.0"),
+        ours("91-ce.1"),
+        ours("+92-ce.0"),
+        "9.9.99-ce.0".into(),
+    ];
+    let (registry, asked) = hub(move |request| {
+        let last = request.rsplit_once("last=").unwrap().1;
+        if last == utf8_percent_encode(&ours(""), NON_ALPHANUMERIC).to_string() {
+            return tags(true, &first.each_ref().map(|t| &**t));
+        }
+        assert_eq!(
+            last,
+            utf8_percent_encode(&first[2], NON_ALPHANUMERIC).to_string()
+        );
+        tags(true, &second.each_ref().map(|t| &**t))
+    });
+    assert_eq!(registry.newest().unwrap(), ours("10"));
+    assert_eq!(asked.lock().len(), 3, "stops after our versions");
+
+    let same = ours("1-ce.0");
+    for (answer, want) in [
+        (tags(false, &["9.9.9-ce.0"]), "has no GitLab"),
+        (tags(false, &[]), "has no GitLab"),
+        (tags(true, &[&same]), "same tags again"),
+        ((429, String::new(), String::new()), "429"),
+        ((200, String::new(), "<html>".into()), "expected value"),
+        ((200, String::new(), "{}".into()), "tags"),
+    ] {
+        let (registry, _) = hub(move |_| answer.clone());
+        let error = format!("{:#}", registry.newest().unwrap_err());
+        assert!(error.contains(want), "{want}: {error}");
+    }
+    // Without a usable digest there is no update
+    for header in ["", "Docker-Content-Digest: sha256:abc\r\n"] {
+        let own = format!("{}-ce.0", OWN.version);
+        let (registry, _) = hub(move |request| match request.starts_with("HEAD ") {
+            true => (200, header.into(), String::new()),
+            false => tags(false, &[&own]),
+        });
+        let error = registry.find().unwrap_err().to_string();
+        assert!(error.contains("no valid digest"), "{error}");
+    }
+}
+
+/// Needs the internet: `cargo test -p lanista-api -- --ignored`.
+#[test]
+#[ignore = "needs the internet"]
+fn the_real_docker_hub() {
+    let registry = Registry::default();
+    let image = registry.find().unwrap();
+    println!("{image:?}");
+    assert!(numbers(&image.version) >= numbers(&OWN.version));
+    if image.version == OWN.version {
+        assert_eq!(image, *OWN, "somebody changed the tag");
+    }
+}
+
+/// An app with a running Git server of this version, and the key of an admin.
+fn with_server(config: &str, version: &str, registry: Registry) -> (TestApp, String) {
+    let t = testing::app(config);
+    let (_, admin) = t.user("ADA", 3, true);
+    std::fs::create_dir_all(t.path("install")).unwrap();
+    let service = service(&t.app);
+    assert!(service.registry.set(registry).is_ok());
+    service.address.set("127.0.0.1:1".into()).unwrap();
+    let change = |saved: &mut Saved| {
+        saved.state = State::Running;
+        saved.url = "https://lab.invalid:8082/".into();
+        saved.home = "https://lab.invalid:8080".into();
+        saved.installed = Image {
+            version: version.into(),
+            digest: digest("a"),
+        };
+    };
+    service.change(&t.app, change).unwrap();
+    (t, admin)
+}
+
+/// A new start of Lanista: everything is read from the file.
+fn restart(t: &TestApp) -> Saved {
+    let mut now = Now::default();
+    now.load(&t.app).unwrap();
+    now.saved
+}
+
+#[test]
+fn looks_once_a_day() {
+    let (registry, asked) = hub_with(patch(1));
+    let (t, admin) = with_server("", &patch(0), registry);
+    let (_, user) = t.user("BOB", 2, false);
+    let (service, now) = (service(&t.app), Utc::now());
+    let look = |hours: i64| {
+        let at = now + chrono::Duration::hours(hours);
+        service.look_for_update(&t.app, at).unwrap();
+        asked.lock().iter().filter(|r| r.contains("/tags/")).count()
+    };
+    assert_eq!((look(0), look(23), look(25)), (1, 1, 2));
+    assert!(!asked.lock().iter().any(|r| r.starts_with("HEAD")));
+    let get = |key: &str| t.call("GET", "/git", key, Value::Null).1;
+    assert_eq!(get(&admin)["version"], patch(0));
+    assert_eq!(get(&admin)["newVersion"], patch(1));
+    assert_eq!(get(&user).get("newVersion"), None);
+    assert_eq!(restart(&t).newest, patch(1), "a restart does not ask again");
+    let alerts = t.call("GET", "/alerts", &admin, Value::Null).1;
+    let ours = |a: &&Value| a["id"] == format!("gitlab:{}", patch(1));
+    let alert = alerts["alerts"].as_array().unwrap().iter().find(ours);
+    assert!(alert.is_some_and(|a| a["problem"] == false), "{alerts}");
+    // The file of an older Lanista, or of one that had another minor version
+    service
+        .change(&t.app, |saved| saved.newest = "1.2.3".into())
+        .unwrap();
+    assert_eq!(get(&admin).get("newVersion"), None);
+    assert_eq!(look(26), 3);
+    service
+        .change(&t.app, |saved| saved.state = State::Absent)
+        .unwrap();
+    assert_eq!(look(99), 3, "no Git server");
+
+    let (registry, asked) = hub_with(patch(1));
+    let (t, admin) = with_server("check_for_updates: false", &patch(0), registry);
+    let service = super::service(&t.app);
+    service.look_for_update(&t.app, now).unwrap();
+    assert!(asked.lock().is_empty());
+    service.found(&t.app, patch(1), now).unwrap(); // from before it was turned off
+    let status = t.call("GET", "/git", &admin, Value::Null).1;
+    assert_eq!(status.get("newVersion"), None);
+
+    let (registry, _) = hub(|_| (503, String::new(), String::new()));
+    let (t, _) = with_server("", &patch(0), registry);
+    let service = super::service(&t.app);
+    service.look_for_update(&t.app, now).unwrap();
+    assert!(restart(&t).looked == 0, "tries again in an hour");
+}
+
+/// Ansible as the playbook would run: `end` is the shell script after it has read the variables.
+fn ansible(t: &TestApp, end: &str) {
+    let vars = t.path("vars.json");
+    let script = format!(
+        r#"for a in "$@"; do f=${{a#@}}; [ "$f" != "$a" ] && grep -q git_started_file "$f" && cp "$f" {vars}; done
+started=$(sed 's/.*"git_started_file":"\([^"]*\)".*/\1/' {vars})
+{end}"#,
+        vars = vars.display()
+    );
+    t.program("ansible-playbook", &script);
+}
+
+/// Deploys, and returns the version and digest that the playbook got, and what is saved after it.
+fn deploy(t: &TestApp, admin: &str, body: Value) -> (Value, Value, Saved) {
+    let (status, answer) = t.call("POST", "/git/deploy", admin, body);
+    assert_eq!(status, 202, "{answer}");
+    let service = service(&t.app);
+    for _ in 0..400 {
+        if !service.now.lock().busy {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!service.now.lock().busy);
+    let vars = std::fs::read(t.path("vars.json")).unwrap();
+    let vars: Value = serde_json::from_slice(&vars).unwrap();
+    let (version, digest) = (&vars["git_version"], &vars["git_digest"]);
+    (version.clone(), digest.clone(), restart(t))
+}
+
+const WORKS: &str = r#"echo x >"$started""#;
+const FAILS: &str = r#"echo x >"$started"; exit 2"#;
+
+#[test]
+fn updates() {
+    let (registry, _) = hub_with(patch(1));
+    let (t, admin) = with_server("", &patch(0), registry);
+    ansible(&t, WORKS);
+    let (version, got, saved) = deploy(&t, &admin, json!({"update": true}));
+    assert_eq!((version, got), (json!(patch(1)), json!(digest("b"))));
+    assert!(saved.state == State::Running && saved.starting.is_none());
+    assert_eq!(saved.installed.version, patch(1));
+    assert_eq!(saved.installed.digest, digest("b"));
+    // Nothing is newer now
+    let (status, answer) = t.call("POST", "/git/deploy", &admin, json!({"update": true}));
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer.to_string().contains("no newer patch"), "{answer}");
+    // A normal deployment keeps it
+    let (version, got, _) = deploy(&t, &admin, json!({}));
+    assert_eq!((version, got), (json!(patch(1)), json!(digest("b"))));
+
+    // An older Git server gets ours, with the digest from images.yml
+    let (registry, _) = hub(|_| unreachable!("a deployment does not ask"));
+    let (t, admin) = with_server("", &patch(-1), registry);
+    ansible(&t, WORKS);
+    let (version, got, _) = deploy(&t, &admin, json!({}));
+    assert_eq!((version, got), (json!(OWN.version), json!(OWN.digest)));
+}
+
+#[test]
+fn updates_that_fail() {
+    let (registry, _) = hub_with(patch(1));
+    let (t, admin) = with_server("", &patch(0), registry);
+    let update = || deploy(&t, &admin, json!({"update": true})).2;
+    // The download does not work: the old version still has the data
+    ansible(&t, "exit 2");
+    let saved = update();
+    assert!(saved.state == State::Failed && saved.starting.is_none());
+    assert_eq!(saved.installed.version, patch(0));
+    assert!(
+        saved.error.contains("was not started yet"),
+        "{}",
+        saved.error
+    );
+    // GitLab does not come up: from now on, only the new version can work
+    ansible(&t, FAILS);
+    let saved = update();
+    assert!(saved.state == State::Failed && !saved.error.contains("not started"));
+    assert_eq!(saved.installed.version, patch(0));
+    assert_eq!(saved.starting.unwrap().version, patch(1));
+    let status = t.call("GET", "/git", &admin, Value::Null).1;
+    assert_eq!(status["version"], patch(1));
+    assert_eq!(status.get("newVersion"), None);
+    // Also when the next try does not come that far
+    ansible(&t, "exit 2");
+    let (version, _, saved) = deploy(&t, &admin, json!({}));
+    assert_eq!(version, patch(1));
+    assert_eq!(saved.starting.unwrap().version, patch(1));
+    ansible(&t, WORKS);
+    let (version, got, saved) = deploy(&t, &admin, json!({}));
+    assert_eq!((version, got), (json!(patch(1)), json!(digest("b"))));
+    assert!(saved.state == State::Running && saved.starting.is_none());
+    assert_eq!(saved.installed.version, patch(1));
+}
+
+#[test]
+fn update_that_cannot_start() {
+    let (registry, _) = hub(|_| (429, String::new(), String::new()));
+    let (t, admin) = with_server("", &patch(0), registry);
+    let update = json!({"update": true});
+    let (status, answer) = t.call("POST", "/git/deploy", &admin, update.clone());
+    assert_eq!(status, 502, "{answer}");
+    assert!(answer.to_string().contains("Nothing was changed"));
+    let service = service(&t.app);
+    assert!(restart(&t).state == State::Running && !service.now.lock().busy);
+    // Too old
+    service
+        .change(&t.app, |saved| saved.installed.version = "18.0.0".into())
+        .unwrap();
+    let (status, answer) = t.call("POST", "/git/deploy", &admin, json!({}));
+    assert_eq!(status, 409, "{answer}");
+    assert!(answer.to_string().contains("GitLab 18.2 must come first"));
+    assert!(restart(&t).state == State::Running);
+    service
+        .change(&t.app, |saved| *saved = Saved::default())
+        .unwrap();
+    assert_eq!(t.call("POST", "/git/deploy", &admin, update).0, 409);
+}
+
+#[test]
+fn after_a_restart() {
+    let t = testing::app("");
+    std::fs::create_dir_all(t.path("install")).unwrap();
+    let load = |text: Value| {
+        std::fs::write(t.path(FILE), text.to_string()).unwrap();
+        restart(&t)
+    };
+    // From Lanista v1.7
+    let saved = load(json!({"state": "running", "url": "https://lab:8082/"}));
+    assert_eq!(saved.installed.version, FIRST);
+    // It ended in the middle of an update
+    let saved = load(
+        json!({"state": "deploying", "installed": {"version": patch(0)},
+        "starting": {"version": patch(1), "digest": digest("b")}}),
+    );
+    assert!(saved.state == State::Failed);
+    let image = choose(&saved, None).unwrap();
+    assert_eq!((image.version, image.digest), (patch(1), digest("b")));
 }

@@ -25,7 +25,7 @@ The three buttons at the bottom left set the theme: same as your computer, light
 |---|---|
 | Connect | [Connect your device and log in to your machines](./connect.md), or use them [in the browser](#use-your-machines) |
 | Screens | The live screens of all running VMs on one page; click one to use it |
-| Range | Deploy, watch the logs and read those of earlier deploys, shut down, restart and delete VMs, open a VM console, testing mode and what it allows, auto-shutdown |
+| Range | Deploy, watch the logs and read those of earlier deploys, shut down, restart and delete VMs, open a VM console, testing mode and what it allows, [auto-shutdown](../administration/auto-shutdown.md), [schedule and end date](../administration/schedule-and-end-date.md) |
 | Ranges | Create, share and delete ranges, choose your default range |
 | Builder | [Put a range together](#build-a-range) by dragging VMs onto networks |
 | Config | Edit the range config and preview what a deploy would change |

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { AccessibleRange, Range } from '../api/types';
+import { serverTime } from '../api/client';
 import { Card, confirmByTyping, ErrorBox, Loading, Notice, StateBadge } from '../components';
 import { RANGES_CHANGED, useSession } from '../context';
 import { useAction, useAsync } from '../hooks';
@@ -68,6 +69,11 @@ export function RangesPage() {
                       <td>
                         <b>{id}</b> {standard.data === id ? <span className="badge ok">default</span> : null}
                         {r.name ? <div className="muted small">{r.name}</div> : null}
+                        {r.expiry ? (
+                          <div className={r.expiry.soon ? 'error-text small' : 'muted small'} title={r.expiry.message}>
+                            VMs are deleted: {serverTime(r.expiry.expiresAt)}
+                          </div>
+                        ) : null}
                       </td>
                       <td>10.{r.rangeNumber}.0.0/16</td>
                       {user.isAdmin ? <td>

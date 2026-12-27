@@ -552,6 +552,27 @@ pub struct AutoShutdownRequest {
     pub auto_shutdown_timeout: String,
 }
 
+/// Also how the database keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScheduleRequest {
+    /// `08:00`; empty: only the stop.
+    pub start: String,
+    pub stop: String,
+    /// `mon` or `mon-fri`; none: every day.
+    pub days: Vec<String>,
+}
+
+/// One of the two.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExpiryRequest {
+    /// `2027-01-08 18:00` in the time zone of the server, or RFC 3339.
+    pub at: String,
+    /// `5d` or `12h`, from now.
+    pub r#in: String,
+}
+
 /// CreateSourceRequest is the body for POST /sources. Register-only: the
 /// source row is created, the repo is fetched and walked, and a catalog is
 /// returned. Callers drive the install via POST /sources/{id}/install.
@@ -1328,6 +1349,10 @@ pub struct ListRangeResponse {
     pub allowed_ips: Vec<String>,
     #[serde(rename = "allowedDomains", skip_serializing_if = "empty")]
     pub allowed_domains: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<ScheduleResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expiry: Option<ExpiryResponse>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2003,6 +2028,42 @@ pub struct AutoShutdownDetail {
 pub struct AutoShutdownResponse {
     #[serde(rename = "autoShutdownTimeout")]
     pub auto_shutdown_timeout: AutoShutdownDetail,
+}
+
+/// The times have the difference to UTC that the server has then, so their text is the local time there.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ScheduleResponse {
+    #[serde(rename = "rangeID")]
+    pub range_id: String,
+    pub start: String,
+    pub stop: String,
+    pub days: Vec<String>,
+    #[serde(skip_serializing_if = "empty")]
+    pub next_start: String,
+    #[serde(skip_serializing_if = "empty")]
+    pub next_stop: String,
+    pub time_zone: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ExpiryResponse {
+    #[serde(rename = "rangeID")]
+    pub range_id: String,
+    /// Empty: there is no end date.
+    pub expires_at: String,
+    pub time_zone: String,
+    /// Within 24 hours, or reached already.
+    pub soon: bool,
+    /// Why the VMs could not be deleted.
+    #[serde(skip_serializing_if = "empty")]
+    pub error: String,
+    /// What would be deleted now. Only when a date is set or tried.
+    #[serde(skip_serializing_if = "empty")]
+    pub vms: Vec<String>,
+    pub message: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

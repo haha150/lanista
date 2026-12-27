@@ -37,7 +37,8 @@ pub fn register(root: &mut Command) {
                         "Creates the VM ADMIN-git, or updates and repairs it when it is there already; the repositories stay. It needs\n\
                          8 GB of RAM, 4 cores, and the template debian-13-x64-server-template.\n\
                          The first deploy takes about 5 to 10 minutes. During an update, the Git server does not answer for some\n\
-                         minutes.\n\
+                         minutes. It never installs an older GitLab than the one that is there. For security fixes that are newer than\n\
+                         this Lanista, use lanista git update.\n\
                          People reach it at the name of the Lanista server, on port 8082 (git_port in config.yml).\n\
                          Shows the progress until it is done. The deploy goes on when you stop this command.",
                     )
@@ -51,6 +52,23 @@ pub fn register(root: &mut Command) {
                         Flag::bool("no-wait", "return at once instead of showing the progress"),
                     ])
                     .run(deploy),
+            )
+            .sub(
+                Command::new("update", "Install the newest security fixes of GitLab (admin)")
+                    .long(
+                        "GitLab closes security holes about twice a month. This installs the newest patch of the minor version that\n\
+                         this Lanista knows, for example 19.6.5 in place of 19.6.4. New minor versions, such as 19.7, come with new\n\
+                         versions of Lanista.\n\
+                         lanista git status shows whether there is a newer patch. The repositories stay, but Lanista has no backup of\n\
+                         them, and GitLab cannot go back to an older version. It does not answer for some minutes.\n\
+                         Shows the progress until it is done. The update goes on when you stop this command.",
+                    )
+                    .args(Args::None)
+                    .flags([
+                        Flag::bool("no-prompt", "skip the confirmation prompt"),
+                        Flag::bool("no-wait", "return at once instead of showing the progress"),
+                    ])
+                    .run(update),
             )
             .sub(
                 Command::new("logs", "Show the log of the last deploy (admin)").args(Args::None).run(|ctx, _| {
@@ -111,6 +129,9 @@ struct Status {
     /// absent, deploying, running, unreachable or failed.
     state: String,
     version: String,
+    /// A newer patch, when there is one. Only admins see it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    new_version: String,
     error: String,
     url: String,
     account: String,
@@ -143,7 +164,11 @@ fn render_status(status: &Status) -> String {
         }),
     ]);
     table.row(["Version", &format!("GitLab {}", status.version)]);
-    table.render()
+    if status.new_version.is_empty() {
+        return table.render();
+    }
+    table.row(["New version", &format!("GitLab {}", status.new_version)]);
+    table.render() + "New patches often close security holes. To install it: lanista git update\n"
 }
 
 /// Scheme, name and port of the server that this client uses.
@@ -163,18 +188,49 @@ fn deploy(ctx: &mut Ctx, m: &Matches) -> Result<()> {
             ctx.url
         );
     }
-    let start = |ctx: &mut Ctx| ctx.post("/git/deploy", &body);
+    let Some(status) = start(ctx, m, &body)? else {
+        return Ok(());
+    };
+    if !ctx.json {
+        outln!(
+            "The Git server is running at {}\nOpen it with: lanista git open\nUse it with git after: lanista git login",
+            status.url
+        );
+    }
+    Ok(())
+}
+
+fn update(ctx: &mut Ctx, m: &Matches) -> Result<()> {
+    if !m.bool("no-prompt") {
+        confirm(
+            "\nThis installs the newest patch of GitLab. The Git server does not answer for some minutes. The repositories stay,\n\
+             but Lanista has no backup of them, and GitLab cannot go back to an older version.\n\n\
+             Do you want to continue? (y/N): ",
+        )?;
+    }
+    if let Some(status) = start(ctx, m, &json!({"update": true}))?
+        && !ctx.json
+    {
+        outln!("The Git server is running with GitLab {}", status.version);
+    }
+    Ok(())
+}
+
+/// Starts a deployment and shows its progress until the Git server runs. None with --no-wait.
+fn start(ctx: &mut Ctx, m: &Matches, body: &serde_json::Value) -> Result<Option<Status>> {
+    let start = |ctx: &mut Ctx| ctx.post("/git/deploy", body);
     if m.bool("no-wait") {
-        return print_result(&start(ctx)?);
+        print_result(&start(ctx)?)?;
+        return Ok(None);
     }
     print_result(&ctx.quietly(start)?)?;
     let (started, mut task) = (Instant::now(), String::new());
     let status = loop {
-        std::thread::sleep(Duration::from_secs(5));
         let status: Status = decode(&ctx.quietly(|ctx| ctx.get("/git"))?)?;
         if status.state != "deploying" {
             break status;
         }
+        std::thread::sleep(Duration::from_secs(5));
         let log: ResultMessage = decode(&ctx.quietly(|ctx| ctx.get("/git/logs"))?)?;
         let current = last_task(&log.result);
         if current != task {
@@ -192,13 +248,7 @@ fn deploy(ctx: &mut Ctx, m: &Matches) -> Result<()> {
             "The deploy failed: {why}\nSee what happened with: lanista git logs"
         ));
     }
-    if !ctx.json {
-        outln!(
-            "The Git server is running at {}\nOpen it with: lanista git open\nUse it with git after: lanista git login",
-            status.url
-        );
-    }
-    Ok(())
+    Ok(Some(status))
 }
 
 fn remove(ctx: &mut Ctx, m: &Matches) -> Result<()> {
@@ -384,5 +434,12 @@ mod tests {
             text.contains("https://lab:8082/") && text.contains("bob") && text.contains("never")
         );
         assert!(text.contains("GitLab 19.6.4") && text.contains('7'));
+        assert!(!text.contains("lanista git update"));
+        let old = Status {
+            new_version: "19.6.5".into(),
+            ..running
+        };
+        let text = render_status(&old);
+        assert!(text.contains("GitLab 19.6.5") && text.contains("lanista git update"));
     }
 }

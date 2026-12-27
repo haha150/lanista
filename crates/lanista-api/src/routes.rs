@@ -3,9 +3,9 @@
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
     activity, alerts, antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console,
-    diagnostics, exercises, git, golden, groups, guacamole, guest, inbound_wireguard, info, isos,
-    links, log_history, machine_credentials, plan, power, quotas, ranges, records, remote, roles,
-    snapshots, sources, tailnets, templates, testing_mode, users, vms, webui,
+    diagnostics, exercises, expiry, git, golden, groups, guacamole, guest, inbound_wireguard, info,
+    isos, links, log_history, machine_credentials, plan, power, quotas, ranges, records, remote,
+    roles, schedule, snapshots, sources, tailnets, templates, testing_mode, users, vms, webui,
 };
 use http::{Method, StatusCode};
 use std::collections::HashMap;
@@ -132,6 +132,12 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
         "/range/auto-shutdown",
         auto_shutdown::put_auto_shutdown,
     ),
+    (GET, "/range/schedule", schedule::get_schedule),
+    (PUT, "/range/schedule", schedule::put_schedule),
+    (DELETE, "/range/schedule", schedule::delete_schedule),
+    (GET, "/range/expiry", expiry::get_expiry),
+    (PUT, "/range/expiry", expiry::put_expiry),
+    (DELETE, "/range/expiry", expiry::delete_expiry),
     (GET, "/templates/isos", isos::list_isos),
     (PUT, "/templates/isos/{name}", isos::put_iso_chunk),
     (

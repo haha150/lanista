@@ -37,6 +37,10 @@ const ACTIONS: &[(&str, &str, bool)] = &[
         "changed the automatic shutdown",
         true,
     ),
+    ("PUT /range/schedule", "changed the schedule", true),
+    ("DELETE /range/schedule", "turned the schedule off", true),
+    ("PUT /range/expiry", "set the end date", true),
+    ("DELETE /range/expiry", "removed the end date", true),
     ("POST /range/antisandbox", "turned anti-sandbox on", true),
     (
         "POST /range/antisandbox/disable",
@@ -235,7 +239,11 @@ const ACTIONS: &[(&str, &str, bool)] = &[
     ("POST /user/credentials", "changed a password", false),
     ("POST /user/default-range", "", false),
     ("POST /user/provision-oauth2", "", false), // nobody is signed in
-    ("POST /git/deploy", "installed the Git server", false),
+    (
+        "POST /git/deploy",
+        "installed or updated the Git server",
+        false,
+    ),
     ("DELETE /git/deploy", "removed the Git server", false),
     ("POST /git/sync", "", false),
     ("POST /git/open", "", false),
@@ -381,6 +389,13 @@ pub fn note(ctx: &Ctx, status: StatusCode) {
         &details.join("; "),
     );
     if let Err(e) = saved {
+        tracing::error!("cannot write the activity log: {e}");
+    }
+}
+
+/// Notes what Lanista did by itself, because somebody asked for it earlier.
+pub fn note_own(app: &App, action: &str, range: &str, details: &str) {
+    if let Err(e) = add(app, "Lanista", "", action, range, details) {
         tracing::error!("cannot write the activity log: {e}");
     }
 }

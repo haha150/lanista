@@ -13,7 +13,8 @@ Lanista looks every ten minutes, and has an alert when
 
 - a disk of the server, or a storage for VMs or ISO files, is 90% full. In a [cluster](../infrastructure-operations/cluster.md), that includes the storages of all nodes.
 - the daily [backup](../infrastructure-operations/backups.md) failed, or there was none for two days
-- there is a [new version](../infrastructure-operations/updating.md) of Lanista
+- the [end date](./schedule-and-end-date.md) of a range is reached, but its VMs cannot be deleted
+- there is a [new version](../infrastructure-operations/updating.md) of Lanista, or of GitLab for the [Git server](../infrastructure-operations/git.md)
 
 The web UI shows problems to admins on every page. On the command line:
 

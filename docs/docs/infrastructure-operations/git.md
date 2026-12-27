@@ -34,8 +34,32 @@ it, say so:
 lanista git deploy --address https://git.example.com
 ```
 
-The first deploy takes about 5 to 10 minutes. Running it again updates or repairs the server: it does not answer for some minutes, and
-the repositories stay.
+The first deploy takes about 5 to 10 minutes. Running it again repairs the server, or brings it to the GitLab version of your Lanista
+when that is newer: it does not answer for some minutes, and the repositories stay.
+
+## Updates and security fixes (admins)
+
+GitLab closes security holes about twice a month. You don't have to wait for a new Lanista to install them:
+
+```bash
+lanista git status     # shows a new version when there is one
+lanista git update     # installs it
+```
+
+The **Admin** page has a button for it, and an [alert](../administration/alerts.md) tells you about every new patch once.
+GitLab does not answer for some minutes. Make a [backup](#backups) first: GitLab cannot go back to an older version.
+
+- `lanista git update` installs the newest patch of the same minor version, for example 19.6.5 in place of 19.6.4.
+- A new minor version, such as 19.7, comes with a new Lanista: update Lanista, then run `lanista git deploy` or `lanista git update`.
+  Lanista's settings are tested with one minor version, and GitLab has
+  [versions that an update must not skip](https://docs.gitlab.com/update/upgrade_paths/). When you skipped too many Lanista versions,
+  the deploy changes nothing and says which GitLab must come first.
+- `lanista git deploy` never installs an older GitLab than the one you have, also after an update of Lanista.
+- **When an update fails**, the data stays in the VM. See why with `lanista git logs`, and run `lanista git deploy` to repair it. When the
+  new version had started already, that deploy continues with it.
+
+Lanista asks Docker Hub once a day for the newest version, only while there is a Git server, and sends nothing about itself. It uses
+`http_proxy`. `check_for_updates: false` in `/opt/lanista/config.yml` turns that off; `lanista git update` still works.
 
 ## Use it
 

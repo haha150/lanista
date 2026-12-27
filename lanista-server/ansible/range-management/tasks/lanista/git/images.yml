@@ -1,5 +1,7 @@
-# The only place with versions. For an update, change git_image_version and the digest here, and VERSION in the API.
+# The only place with versions; the API reads it too. For an update, change the version and the digest here.
+# Admins can install newer patches of the same minor version themselves (lanista git update).
 # Stay on a patched version: https://docs.gitlab.com/policy/maintenance/
-# An update must not skip the stops of the upgrade path: https://docs.gitlab.com/update/upgrade_paths/
+# A new minor version: `make test-git` tests settings.rb with it. Release every stop of the upgrade path (x.2, x.5, x.8, x.11),
+# because servers cannot skip them: https://docs.gitlab.com/update/upgrade_paths/
 git_image_version: "19.6.4"
 git_image: gitlab/gitlab-ce:19.6.4-ce.0@sha256:1479c25f46fd57b3aee2f4075180b8d12545f4675c160f5f2d30ca07f8e027ed

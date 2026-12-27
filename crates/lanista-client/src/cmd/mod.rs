@@ -27,6 +27,8 @@ mod power;
 mod quota;
 mod range;
 mod range_auto_shutdown;
+mod range_expire;
+mod range_schedule;
 mod snapshots;
 mod source;
 mod tailnet;
@@ -78,6 +80,8 @@ pub fn register(root: &mut Command) {
     link::register(root);
     plan::register(root);
     range_auto_shutdown::register(root);
+    range_schedule::register(root);
+    range_expire::register(root);
     tailnet::register_in_range(root);
     wireguard::register(root);
 }

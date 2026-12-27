@@ -102,6 +102,25 @@ bob PUT /api/v2/range/auto-shutdown?rangeID=ALPHA {"autoShutdownTimeout": "4h"}
 nobody GET /api/v2/range/auto-shutdown
 nobody PUT /api/v2/range/auto-shutdown {"autoShutdownTimeout": "4h"}
 
+# schedule and end date
+alice GET /api/v2/range/schedule?rangeID=ALPHA
+alice PUT /api/v2/range/schedule?rangeID=ALPHA {"start": "08:00", "stop": "18:00", "days": ["mon-fri"]}
+alice PUT /api/v2/range/schedule?rangeID=ALPHA {"stop": "6pm"}
+alice PUT /api/v2/range/schedule?rangeID=ALPHA {}
+bob GET /api/v2/range/schedule?rangeID=ALPHA
+bob PUT /api/v2/range/schedule?rangeID=ALPHA {"stop": "18:00"}
+nobody GET /api/v2/range/schedule
+alice DELETE /api/v2/range/schedule?rangeID=ALPHA
+alice GET /api/v2/range/expiry?rangeID=ALPHA
+alice GET /api/v2/range/expiry?rangeID=ALPHA&in=5d
+alice PUT /api/v2/range/expiry?rangeID=ALPHA {"in": "5d"}
+alice PUT /api/v2/range/expiry?rangeID=ALPHA {"at": "2020-01-01 10:00"}
+alice PUT /api/v2/range/expiry?rangeID=ALPHA {}
+bob GET /api/v2/range/expiry?rangeID=ALPHA
+bob PUT /api/v2/range/expiry?rangeID=ALPHA {"in": "5d"}
+nobody PUT /api/v2/range/expiry {"in": "5d"}
+alice DELETE /api/v2/range/expiry?rangeID=ALPHA
+
 # consoles
 alice GET /api/v2/vm/console/ticket?VMID=${vm.first}
   save ticket = ticket

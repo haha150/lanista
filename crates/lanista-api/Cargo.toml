@@ -24,6 +24,7 @@ http.workspace = true
 hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
+iana-time-zone.workspace = true
 multer.workspace = true
 rusqlite.workspace = true
 http-body-util.workspace = true

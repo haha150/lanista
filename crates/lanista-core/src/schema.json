@@ -47,7 +47,11 @@
     {"name": "updated", "onCreate": true, "onUpdate": true, "type": "autodate"},
     {"maxSize": 10485760, "mimeTypes": ["image/png", "image/jpeg", "image/gif", "image/webp"], "name": "thumbnail", "type": "file"},
     {"name": "inactivityShutdownTimeout", "type": "text"},
-    {"name": "lastActive", "type": "date"}
+    {"name": "lastActive", "type": "date"},
+    {"name": "schedule", "type": "json"},
+    {"name": "scheduleDone", "type": "date", "hidden": true},
+    {"name": "expiresAt", "type": "date"},
+    {"name": "expiryError", "type": "text"}
   ]},
   {"name": "groups", "id": "pbc_3346940990", "fields": [
     {"max": 15, "min": 15, "name": "id", "pattern": "^[a-z0-9]+$", "required": true, "type": "text"},

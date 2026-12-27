@@ -50,7 +50,7 @@ your first range. To update later, see [Updating](docs/docs/infrastructure-opera
 - **[Web proxy](docs/docs/infrastructure-operations/web-proxy.md):** install and use Lanista in networks without direct internet access.
 - **[Telemetry lab](source/blueprints/lanista-telemetry/README.md):** an AD blueprint with Wazuh and Sysmon.
 - **Also included:** [web UI](docs/docs/using-lanista/web-ui.md), roles on the router, outbound and inbound WireGuard per range,
-  quotas, auto-shutdown, and [SSH-key provisioning](docs/docs/using-lanista/ssh-key-authentication.md).
+  quotas, auto-shutdown, schedules and end dates, and [SSH-key provisioning](docs/docs/using-lanista/ssh-key-authentication.md).
 - **Testability.** Every feature, the installer and every template can be tested with one command
   ([test/](test/README.md)).
 

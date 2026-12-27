@@ -4,9 +4,9 @@ use crate::app::App;
 use crate::models::{Table, User};
 use crate::sources::sync;
 use crate::{
-    activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, files, git,
-    guacamole, host_users, inbound_wireguard, log_history, processes, provisioning, proxmox,
-    ranges, sdn, tailnets, templates, updates, users,
+    activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, expiry,
+    files, git, guacamole, host_users, inbound_wireguard, log_history, processes, provisioning,
+    proxmox, ranges, schedule, sdn, tailnets, templates, updates, users,
 };
 use anyhow::{Context, bail, ensure};
 use lanista_core::crypto;
@@ -23,6 +23,8 @@ const SERVICE_USER: &str = "lanista";
 /// Does what has to be done before the first request, and registers the jobs without starting them.
 pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     auto_shutdown::register_job(app);
+    schedule::register_job(app);
+    expiry::register_job(app);
     updates::register_job(app);
     alerts::register_job(app);
     activity::register_job(app);

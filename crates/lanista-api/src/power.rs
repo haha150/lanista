@@ -60,6 +60,17 @@ pub fn act_on_vms(proxmox: &Proxmox, vmids: &[i64], action: &str) -> (usize, Vec
     }
 }
 
+/// Shuts VMs down. One that does not react is powered off: this is for freeing resources when nobody waits for it.
+pub fn turn_off(proxmox: &Proxmox, vmids: &[i64]) -> Result<(), Vec<String>> {
+    if act_on_vms(proxmox, vmids, "shutdown").1.is_empty() {
+        return Ok(());
+    }
+    match act_on_vms(proxmox, vmids, "stop").1 {
+        errors if errors.is_empty() => Ok(()),
+        errors => Err(errors),
+    }
+}
+
 fn act(proxmox: &Proxmox, vmids: &[i64], action: &Action) -> (usize, Vec<String>) {
     let resources = match proxmox.resources("vm") {
         Ok(r) => r,

@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::dto::{Alert, AlertAddress, AlertsResponse, DiskUse};
 use crate::http::{Answer, ApiError, Ctx, fail, json, ok};
 use crate::updates::Updates;
-use crate::{backup, notifications};
+use crate::{backup, expiry, git, notifications};
 use anyhow::Context;
 use http::StatusCode;
 use lanista_core::release::newer;
@@ -199,10 +199,25 @@ fn look(app: &App, known: &Sent) -> (Vec<Alert>, Vec<DiskUse>) {
             problem: true,
         });
     }
+    match expiry::problems(app) {
+        Ok(all) => alerts.extend(all.into_iter().map(|(id, text)| Alert {
+            id,
+            text,
+            problem: true,
+        })),
+        Err(e) => tracing::error!("cannot read the end dates of the ranges: {e}"),
+    }
     if let Some(version) = app.state::<Updates>().newer_than(&app.version) {
         alerts.push(Alert {
             id: format!("version:{version}"),
             text: format!("Lanista {version} is available. To update, on the server: sudo lanista-server --upgrade"),
+            problem: false,
+        });
+    }
+    if let Some((old, new)) = git::update(app) {
+        alerts.push(Alert {
+            id: format!("gitlab:{new}"),
+            text: format!("GitLab {new} is available for the Git server, which has {old}. New patches often close security holes. To update: lanista git update"),
             problem: false,
         });
     }
@@ -224,13 +239,13 @@ fn news(app_version: &str, known: &Sent, now: &[Alert]) -> (Vec<(String, bool)>,
         .filter(|(id, _)| !after.contains_key(*id))
         .collect::<Vec<_>>()
     {
-        match id.strip_prefix("version:") {
+        match id.split_once(':') {
             // After a restart it is not known yet whether there is a new version
-            Some(version) if newer(version, app_version) => {
+            Some(("version", version)) if newer(version, app_version) => {
                 drop(after.insert(id.clone(), text.clone()))
             }
-            Some(_) => {}
-            None => messages.push((format!("Solved. The problem was: {text}"), true)),
+            Some(("version" | "gitlab", _)) => {}
+            _ => messages.push((format!("Solved. The problem was: {text}"), true)),
         }
     }
     (messages, after)
@@ -514,6 +529,21 @@ mod tests {
         assert_eq!(known.len(), 1, "the new version is still new");
         let (messages, known) = news("v9.0.0", &known, &[]);
         assert!(messages.is_empty() && known.is_empty());
+        // One message for every patch of GitLab, and none when it is installed
+        let (mut known, mut texts) = (Sent::new(), Vec::new());
+        for now in [
+            &["gitlab:19.6.5"][..],
+            &["gitlab:19.6.5"],
+            &["gitlab:19.6.6"],
+            &[],
+        ] {
+            let now: Vec<_> = now.iter().copied().map(alert).collect();
+            let (messages, after) = news("v1.0.0", &known, &now);
+            texts.extend(messages.into_iter().map(|(text, _)| text));
+            known = after;
+        }
+        assert_eq!(texts, ["about gitlab:19.6.5", "about gitlab:19.6.6"]);
+        assert!(known.is_empty());
     }
 
     #[test]

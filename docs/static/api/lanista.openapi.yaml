@@ -2953,6 +2953,290 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
+  /range/schedule:
+    get:
+      summary: Show the schedule of a range
+      deprecated: false
+      description: >-
+        When Lanista turns the VMs of the range on and off by itself. All times are in
+        the time zone of the server, which the answer names.
+      operationId: getRangeSchedule
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+      responses:
+        '200':
+          description: the schedule; without start and stop there is none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeSchedule'
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    put:
+      summary: Turn VMs on and off at fixed times
+      deprecated: false
+      description: >-
+        Replaces the schedule of the range. Lanista acts once at each time, so VMs that
+        somebody turns on or off afterwards stay as they are. During a deploy or a
+        playbook it waits up to 15 minutes, and then skips that time. When the stop is
+        earlier than the start, it is on the next day.
+      operationId: setRangeSchedule
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                start:
+                  type: string
+                  description: Hours and minutes. Leave it out to only turn VMs off.
+                  example: '08:00'
+                stop:
+                  type: string
+                  description: Hours and minutes. Leave it out to only turn VMs on.
+                  example: '18:00'
+                days:
+                  type: array
+                  description: Days or parts of the week. Without any, every day.
+                  items:
+                    type: string
+                  example:
+                    - mon-fri
+      responses:
+        '200':
+          description: the new schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeSchedule'
+          headers: {}
+        '400':
+          description: not a time or not a day
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Turn the schedule off
+      deprecated: false
+      description: >-
+        Lanista does not turn the VMs of the range on and off by itself any more.
+      operationId: deleteRangeSchedule
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+      responses:
+        '200':
+          description: there is no schedule any more
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeSchedule'
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /range/expiry:
+    get:
+      summary: Show the end date of a range
+      deprecated: false
+      description: >-
+        When Lanista deletes the VMs of the range by itself. With `at` or `in` it says what
+        setting this end date would delete, and changes nothing.
+      operationId: getRangeExpiry
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+        - name: at
+          in: query
+          description: Try this end date, see the PUT.
+          required: false
+          schema:
+            type: string
+          example: '2027-01-08 18:00'
+        - name: in
+          in: query
+          description: Try an end date this far from now, see the PUT.
+          required: false
+          schema:
+            type: string
+          example: 5d
+      responses:
+        '200':
+          description: the end date; an empty expiresAt means that there is none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeExpiry'
+          headers: {}
+        '400':
+          description: not a time in the future
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    put:
+      summary: Set the end date of a range
+      deprecated: false
+      description: >-
+        At this time Lanista deletes ALL VMs of the range with everything on them, like
+        DELETE /range/{rangeID}/vms. The range, its config and who has access stay. During
+        a deploy it waits. Give either `at` or `in`.
+      operationId: setRangeExpiry
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                at:
+                  type: string
+                  description: >-
+                    YYYY-MM-DD HH:MM in the time zone of the server, or RFC 3339.
+                  example: '2027-01-08 18:00'
+                in:
+                  type: string
+                  description: From now, in weeks, days, hours and minutes.
+                  example: 5d
+      responses:
+        '200':
+          description: the end date, and what would be deleted now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeExpiry'
+          headers: {}
+        '400':
+          description: not a time in the future
+          headers: {}
+        '409':
+          description: the end date is reached, and the VMs are being deleted
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Remove the end date of a range
+      deprecated: false
+      description: >-
+        Lanista does not delete the VMs of the range by itself any more.
+      operationId: deleteRangeExpiry
+      tags:
+        - Range Management
+      parameters:
+        - name: rangeID
+          in: query
+          description: The range ID. If not provided, uses the user's default range.
+          required: false
+          schema:
+            $ref: '#/components/schemas/rangeID'
+        - name: userID
+          in: query
+          description: The user to act for. Only for admins.
+          required: false
+          schema:
+            $ref: '#/components/schemas/userID'
+      responses:
+        '200':
+          description: there is no end date any more
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RangeExpiry'
+          headers: {}
+        '409':
+          description: the end date is reached, and the VMs are being deleted
+          headers: {}
+        '404':
+          description: the range does not exist, or the user has no access to it
+          headers: {}
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
   /range/poweron:
     put:
       summary: Power on range VMs
@@ -8052,6 +8336,12 @@ paths:
                       - failed
                   version:
                     type: string
+                    description: The GitLab that is installed or being installed. Without a Git server, the one that a deployment would install.
+                    example: 19.6.4
+                  newVersion:
+                    type: string
+                    description: A newer patch that can be installed. Only for admins, and only when there is one.
+                    example: 19.6.5
                   error:
                     type: string
                   url:
@@ -8099,7 +8389,7 @@ paths:
   /git/deploy:
     post:
       summary: Create, update or repair the VM of the Git server (admin only)
-      description: Runs in the background. The first time takes about 5 to 10 minutes. During an update, the Git server does not answer for some minutes. The repositories stay.
+      description: Runs in the background. The first time takes about 5 to 10 minutes. During an update, the Git server does not answer for some minutes. The repositories stay. It never installs an older GitLab than the one that is there.
       operationId: deployGit
       tags:
         - Git
@@ -8123,7 +8413,19 @@ paths:
                 url:
                   type: string
                   description: Another address for the Git server. By default it is the name of Lanista with git_port.
+                update:
+                  type: boolean
+                  description: Install the newest patch of GitLab from Docker Hub. Without it, a deployment keeps the installed version, or takes the one of this Lanista when that is newer.
       responses:
+        '200':
+          description: With update, when the newest patch is installed already. Nothing was started.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
         '202':
           description: Create, update or repair the VM of the Git server (admin only)
           content:
@@ -9496,6 +9798,63 @@ paths:
         - ApiKeyAuth: []
 components:
   schemas:
+    RangeSchedule:
+      type: object
+      properties:
+        rangeID:
+          type: string
+        start:
+          type: string
+          example: '08:00'
+        stop:
+          type: string
+          example: '18:00'
+        days:
+          type: array
+          items:
+            type: string
+            enum: [mon, tue, wed, thu, fri, sat, sun]
+        nextStart:
+          type: string
+          format: date-time
+          example: '2027-01-04T08:00:00+01:00'
+        nextStop:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          example: Europe/Berlin
+        message:
+          type: string
+          description: The schedule in one sentence.
+    RangeExpiry:
+      type: object
+      properties:
+        rangeID:
+          type: string
+        expiresAt:
+          type: string
+          description: With the server's difference to UTC. Empty without an end date.
+          example: '2027-01-08T18:00:00+01:00'
+        timeZone:
+          type: string
+          example: Europe/Berlin
+        soon:
+          type: boolean
+          description: Within 24 hours, or reached already.
+        error:
+          type: string
+          description: Why the VMs could not be deleted. Lanista tries again.
+        vms:
+          type: array
+          description: What would be deleted now. Only when an end date is set or tried.
+          items:
+            type: string
+          example:
+            - JD-web01 (104)
+        message:
+          type: string
+          description: What happens when, in one sentence.
     CreateBlueprintRequest:
       type: object
       required:
@@ -10045,6 +10404,10 @@ components:
           items:
             type: string
             example: example.com
+        schedule:
+          $ref: '#/components/schemas/RangeSchedule'
+        expiry:
+          $ref: '#/components/schemas/RangeExpiry'
         rangeState:
           type: string
           example: SUCCESS

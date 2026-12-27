@@ -273,7 +273,7 @@ max_log_history: {}
     text.push_str(
         "register_default_source: false
 sync_sources_on_startup: true
-check_for_updates: true # asks GitHub once a day for the newest version number
+check_for_updates: true # asks GitHub once a day for the newest version number, and Docker Hub when there is a Git server
 ",
     );
     text

@@ -3,11 +3,21 @@
 - name: Read the image version
   ansible.builtin.include_vars: images.yml
 
+# A newer patch is fine; our settings are only tested with this minor version
 - name: Check the version
   ansible.builtin.assert:
-    that: git_version == git_image_version
-    fail_msg: "This Lanista installs GitLab {{ git_image_version }}, not {{ git_version }}."
+    that:
+      - git_version is match('[0-9]+\.[0-9]+\.[0-9]+\Z')
+      - git_version.split('.')[:2] == git_image_version.split('.')[:2]
+      - git_version is version(git_image_version, '>=')
+      - git_digest is match('sha256:[0-9a-f]{64}\Z')
+      - git_version != git_image_version or git_image.endswith('@' ~ git_digest)
+    fail_msg: "This Lanista installs GitLab {{ git_image_version }} or a newer patch of it, not {{ git_version }} with {{ git_digest }}."
     quiet: true
+
+- name: Pick the image
+  ansible.builtin.set_fact:
+    git_image: "gitlab/gitlab-ce:{{ git_version }}-ce.0@{{ git_digest }}"
 
 # The values go into an env file and a script without quoting
 - name: Check the other variables

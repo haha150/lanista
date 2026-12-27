@@ -201,6 +201,9 @@ fn a_new_server_gets_the_users_and_ranges() {
     for (id, vmid) in [("JD", 105), ("BO", 107)] {
         let mut range = Range::find(&t.db, "rangeID", id).unwrap().unwrap();
         range.set("numberOfVMs", 1).set("rangeState", "SUCCESS");
+        // The date of JD passed since the backup, that of BO not yet
+        let end = Utc::now() + chrono::Duration::hours(if id == "JD" { -1 } else { 1 });
+        range.set_time("expiresAt", end);
         t.db.save(&mut range).unwrap();
         let mut row = RangeVm::create();
         row.set("proxmoxID", vmid)
@@ -233,15 +236,17 @@ fn a_new_server_gets_the_users_and_ranges() {
         "changed from 192.0.2.1 to 192.0.2.2",
         "not in the backup: LATER.",
         "eve is not in the backup",
+        "because of an old date: JD.",
     ] {
         assert!(notes.contains(part), "{part}: {notes}");
     }
-    assert_eq!(notes.lines().count(), 6, "{notes}");
+    assert_eq!(notes.lines().count(), 7, "{notes}");
     assert!(*linked.lock());
 
     let range = |id: &str| Range::find(&t.db, "rangeID", id).unwrap().unwrap();
     assert_eq!(range("JD").range_state(), "SUCCESS");
     assert_eq!(range("BO").range_state(), "NEVER DEPLOYED");
+    assert!(range("JD").expires_at().is_none() && range("BO").expires_at().is_some());
     assert_eq!(RangeVm::all(&t.db).unwrap().len(), 1);
     assert!(User::find(&t.db, "userID", "JD").unwrap().is_some());
 

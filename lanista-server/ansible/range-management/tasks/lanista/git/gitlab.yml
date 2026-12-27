@@ -3,6 +3,30 @@
 - name: Check the variables
   ansible.builtin.include_tasks: check-vars.yml
 
+# Lanista remembers the version too, but it or this VM may have been restored from a backup
+- name: Look which GitLab was here
+  ansible.builtin.command: sed -n 's/.*gitlab-ce:\([0-9.]*\)-ce.*/\1/p' /etc/lanista/git/compose.yml
+  register: git_before
+  changed_when: false
+  failed_when: false # there is no file yet
+
+- name: Never go back to an older version
+  ansible.builtin.assert:
+    that: git_before.stdout | length == 0 or git_version is version(git_before.stdout, '>=')
+    fail_msg: "This VM already has GitLab {{ git_before.stdout }}, and its database does not work with {{ git_version }}. Install the newest with: lanista git update"
+    quiet: true
+
+# First, because it fails most often: until here, nothing has changed
+- name: Download the image
+  ansible.builtin.shell: |
+    docker image inspect {{ git_image }} >/dev/null 2>&1 && exit 0
+    docker pull -q {{ git_image }}
+  register: git_pull
+  until: git_pull is successful
+  retries: 5
+  delay: 15
+  changed_when: git_pull.stdout | length > 0
+
 # GitLab sets the owners inside of /var/lib/gitlab itself
 - name: Create the directories
   ansible.builtin.file:
@@ -39,15 +63,14 @@
     dest: /etc/lanista/git/compose.yml
     mode: "0600"
 
-- name: Download the image
-  ansible.builtin.shell: |
-    docker image inspect {{ git_image }} >/dev/null 2>&1 && exit 0
-    docker pull -q {{ git_image }}
-  register: git_pull
-  until: git_pull is successful
-  retries: 5
-  delay: 15
-  changed_when: git_pull.stdout | length > 0
+# From here on, the database may belong to the new version, and an older one must not be installed any more
+- name: Tell Lanista that this version starts
+  ansible.builtin.copy:
+    dest: "{{ git_started_file }}"
+    content: "{{ git_version }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
 
 - name: Start GitLab
   ansible.builtin.command: docker compose up -d --remove-orphans
@@ -110,3 +133,13 @@
   ansible.builtin.file:
     path: /var/lib/gitlab/config/initial_root_password
     state: absent
+
+# Each is about 4 GB. Without --force, so Docker keeps what a container uses.
+- name: Remove old images of GitLab
+  ansible.builtin.shell: |
+    current=$(docker image inspect --format '{{ '{{' }}.Id}}' {{ git_image }}) || exit 0
+    for id in $(docker image ls --no-trunc --quiet gitlab/gitlab-ce | sort -u); do
+      [ "$id" = "$current" ] || docker image rm "$id" || true
+    done
+  register: git_old_images
+  changed_when: git_old_images.stdout is search('Deleted')

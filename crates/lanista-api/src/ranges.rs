@@ -10,14 +10,14 @@ use crate::range_access::{self, RouterPoweredOff};
 use crate::range_config_write::write_range_config;
 use crate::testing_mode::is_template;
 use crate::{
-    ansible, antisandbox, blueprints, default_range, dto, files, logs, network, processes,
-    provisioning, proxmox, quotas, range_config, records, vms,
+    ansible, antisandbox, blueprints, default_range, dto, expiry, files, logs, network, processes,
+    provisioning, proxmox, quotas, range_config, records, schedule, vms,
 };
 use anyhow::{Context, ensure};
 use chrono::Utc;
 use http::StatusCode;
 use lanista_core::record::format_time;
-use lanista_core::{DbError, DbResult};
+use lanista_core::{DbError, DbResult, Proxmox};
 use parking_lot::{Condvar, Mutex};
 use regex::Regex;
 use serde_json::json;
@@ -262,6 +262,10 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
             _ if antisandbox::is_working(&ctx.app.db, range)? => {
                 "Anti-sandbox is changing a VM of this range. Wait until `antisandbox status` says that it is finished"
             }
+            // The new VMs would be deleted right after the deploy
+            _ if range.expires_at().is_some_and(|t| t <= Utc::now()) => {
+                "The end date of this range is reached, and Lanista deletes its VMs. Remove the date first with `range expire off`, or set a new one"
+            }
             _ => return Ok(()),
         };
         Err(conflict(message))
@@ -378,7 +382,7 @@ pub fn delete_range_resources(caller: &Caller, range: &Range, force: bool) -> Re
     work().map_err(Into::into)
 }
 
-fn pool_is_gone(e: &anyhow::Error, id: &str) -> bool {
+pub(crate) fn pool_is_gone(e: &anyhow::Error, id: &str) -> bool {
     format!("{e:#}").contains(&format!("pool '{id}' does not exist"))
 }
 
@@ -439,10 +443,18 @@ pub fn delete_range_vms(ctx: &Ctx) -> Answer {
         let message = format!("User {user} does not have access to range {id}");
         return Err(fail(StatusCode::FORBIDDEN, message));
     }
+    let proxmox = proxmox::client_for_user(ctx)?;
     // A running deploy would make new VMs while the old ones are deleted
     stop_deploy(app, &range).map_err(failed("failed to stop the running deploy"))?;
     set_state(app, &range, DESTROYING)?;
-    let done = catch_unwind(AssertUnwindSafe(|| destroy_vms(ctx, &range))).unwrap_or_else(|_| {
+    destroy_vms_and_finish(app, &proxmox, &range)?;
+    ok("Range VMs Destroyed")
+}
+
+/// Deletes the VMs of a range that has the state DESTROYING already, and writes how it went into the state.
+pub fn destroy_vms_and_finish(app: &App, proxmox: &Proxmox, range: &Range) -> Result<(), ApiError> {
+    let work = AssertUnwindSafe(|| destroy_vms(proxmox, range));
+    let done = catch_unwind(work).unwrap_or_else(|_| {
         Err(fail(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Internal server error, see the log of the server",
@@ -450,10 +462,10 @@ pub fn delete_range_vms(ctx: &Ctx) -> Answer {
     });
     if let Err(e) = done {
         // Testing mode stays on for the VMs that are left
-        set_state(app, &range, ERROR)?;
+        set_state(app, range, ERROR)?;
         return Err(e);
     }
-    update(app, &range, |r| {
+    update(app, range, |r| {
         if r.testing_enabled() {
             r.set("testingEnabled", false)
                 .set("allowedDomains", json!([]))
@@ -461,16 +473,15 @@ pub fn delete_range_vms(ctx: &Ctx) -> Answer {
         }
         r.set("rangeState", "DESTROYED");
     })?;
-    ok("Range VMs Destroyed")
+    Ok(())
 }
 
-fn destroy_vms(ctx: &Ctx, range: &Range) -> Result<(), ApiError> {
-    let proxmox = proxmox::client_for_user(ctx)?;
-    let vms = proxmox::read_vms_for_pool(&proxmox, range.range_id())
+fn destroy_vms(proxmox: &Proxmox, range: &Range) -> Result<(), ApiError> {
+    let vms = proxmox::read_vms_for_pool(proxmox, range.range_id())
         .map_err(failed("failed to get VMs for range"))?;
     let mut errors = Vec::new();
     for vm in &vms {
-        if let Err(e) = vms::destroy(&proxmox, vm.vmid) {
+        if let Err(e) = vms::destroy(proxmox, vm.vmid) {
             tracing::error!("Error destroying VM {}: {e:#}", vm.vmid);
             errors.push(format!("{} ({}): {e:#}", vm.name, vm.vmid));
         }
@@ -595,6 +606,8 @@ fn describe(ctx: &Ctx, range: &mut Range) -> anyhow::Result<dto::ListRangeRespon
         number_of_vms: range.number_of_vms(),
         allowed_ips: range.get_list("allowedIPs"),
         allowed_domains: range.get_list("allowedDomains"),
+        schedule: schedule::of_range(range),
+        expiry: expiry::of_range(range),
     })
 }
 
@@ -1184,6 +1197,11 @@ mod tests {
                 .1
                 .starts_with("Testing enabled")
         );
+        let mut late = Range::find(&t.db, "rangeID", "ALI").unwrap().unwrap();
+        late.set_time("expiresAt", Utc::now());
+        t.db.save(&mut late).unwrap();
+        let (status, why) = deploy("SUCCESS", false, json!({}));
+        assert!(status == 409 && why.contains("range expire off"), "{why}");
     }
 
     #[test]

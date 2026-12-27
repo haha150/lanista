@@ -152,7 +152,9 @@ fn needs_root(ctx: &Ctx) -> bool {
     ["/user", "/ranges/create", "/diagnostics", "/cluster/setup"]
         .iter()
         .any(|p| path.starts_with(p))
-        || (path.starts_with("/range") && ctx.method == Method::DELETE)
+        || (path.starts_with("/range")
+            && ctx.method == Method::DELETE
+            && !["/range/schedule", "/range/expiry"].contains(&path))
         || (path == "/backups" && ctx.method == Method::POST)
         || crate::tailnets::needs_root(ctx)
 }

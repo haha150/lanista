@@ -1,5 +1,8 @@
 # What lanista-api passes to git.yml
-git_version: "19.6.4"
+git_images: "{{ lookup('file', git_tasks ~ '/images.yml') | from_yaml }}"
+git_version: "{{ git_images.git_image_version }}"
+git_digest: "{{ git_images.git_image.split('@') | last }}"
+git_started_file: /tmp/git-started
 git_jwt_secret: Test0123456789Test0123456789Test
 git_url: https://lab.example.com:8082/
 git_token_file: /tmp/git-token

@@ -13,4 +13,4 @@ create_default_range: true        # Create a default range for each new user, in
 # sync_sources_on_startup: true   # Optional: set false to skip re-syncing registered sources on each startup
 # default_roles: [geerlingguy.ntp] # Optional: more Ansible roles to install for everyone, see the Roles page of the docs
 # disk_warning_percent: 90        # Optional: how full a disk may be before admins get an alert; 0 turns that off
-# check_for_updates: true         # Optional: set false to not ask GitHub once a day for the newest version number
+# check_for_updates: true         # Optional: set false to not ask GitHub (and Docker Hub, with a Git server) once a day for the newest version number
