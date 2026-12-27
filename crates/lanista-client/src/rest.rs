@@ -128,6 +128,8 @@ pub static SERVER_VERSION: OnceLock<String> = OnceLock::new();
 pub struct Client {
     base: String,
     api_key: String,
+    /// Of a sign-in with a password, instead of the key.
+    token: String,
     proxy: String,
     verify: bool,
     timeout: Option<Duration>,
@@ -138,6 +140,13 @@ impl Client {
         if api_key.is_empty() {
             bail!("No API key provided to InitClient");
         }
+        let mut client = Self::without_key(url, proxy, verify);
+        client.api_key = api_key.to_owned();
+        Ok(client)
+    }
+
+    /// For the few calls that need no sign-in.
+    pub fn without_key(url: &str, proxy: &str, verify: bool) -> Self {
         debug!("Endpoint URL:  {url}");
         if !proxy.is_empty() {
             debug!("Endpoint Proxy:  {}", without_password(proxy));
@@ -145,13 +154,19 @@ impl Client {
         if !verify {
             debug!("Endpoint SSL Verify:  {verify}");
         }
-        Ok(Client {
+        Client {
             base: url.trim_end_matches('/').to_owned(),
-            api_key: api_key.to_owned(),
+            api_key: String::new(),
+            token: String::new(),
             proxy: proxy.to_owned(),
             verify,
             timeout: None,
-        })
+        }
+    }
+
+    pub fn with_token(mut self, token: &str) -> Self {
+        self.token = token.to_owned();
+        self
     }
 
     /// Requests that take longer fail.
@@ -194,8 +209,13 @@ impl Client {
             .header(
                 "User-Agent",
                 format!("lanista-client/{}", root::full_version()),
-            )
-            .header("X-API-KEY", &self.api_key);
+            );
+        if !self.api_key.is_empty() {
+            request = request.header("X-API-KEY", &self.api_key);
+        }
+        if !self.token.is_empty() {
+            request = request.header("Authorization", &self.token);
+        }
         if let Some((kind, _)) = body.parts() {
             request = request.header("Content-Type", kind);
         }
@@ -635,7 +655,7 @@ pub fn without_password(address: &str) -> String {
 
 /// Hides passwords, keys and what contains them, by the names of the fields.
 fn hide_secrets(value: &mut serde_json::Value) {
-    const SECRET: [&str; 9] = [
+    const SECRET: [&str; 11] = [
         "pass",
         "secret",
         "token",
@@ -645,6 +665,8 @@ fn hide_secrets(value: &mut serde_json::Value) {
         "wireguardconfig",
         "rdpfile",
         "command", // `tailscale up` with its key
+        "invite",  // whoever has it can get an account
+        "link",
     ];
     match value {
         serde_json::Value::Object(fields) => {
@@ -695,6 +717,8 @@ fn log_request(request: &http::request::Builder, url: &Url, body: &Body) {
         let value = String::from_utf8_lossy(value.as_bytes());
         let value = if name == "x-api-key" {
             masked(&value)
+        } else if name == "authorization" {
+            "***REDACTED***".to_owned()
         } else {
             value.into_owned()
         };

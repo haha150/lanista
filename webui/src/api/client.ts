@@ -35,18 +35,22 @@ import type {
   GuacamoleStatus,
   ISO,
   InstallResult,
+  Invite,
   Limits,
   LinkProbe,
   LinkResult,
   LinkRule,
   LogChunk,
   LogEntry,
+  NewInvite,
   QuotaStatus,
   Range,
   RangeLink,
   RangePlan,
   RangeUser,
   ResultMessage,
+  Signup,
+  SignupState,
   SnapshotCreateRequest,
   SnapshotList,
   SnapshotResult,
@@ -236,6 +240,45 @@ export class LanistaClient {
 
   activity(filter: { user?: string; range?: string; before?: number }): Promise<Activity[]> {
     return this.request('GET', '/activity', { query: { limit: 50, ...filter } });
+  }
+
+  // --- invite links ----------------------------------------------------------
+
+  async invites(): Promise<Invite[]> {
+    return (await this.request<Invite[] | null>('GET', '/invites')) ?? [];
+  }
+
+  addInvite(invite: NewInvite): Promise<Invite> {
+    return this.request('POST', '/invites', { json: invite });
+  }
+
+  deleteInvite(id: string): Promise<ResultMessage> {
+    return this.request('DELETE', `/invites/${encodeURIComponent(id)}`);
+  }
+
+  async signups(): Promise<Signup[]> {
+    return (await this.request<Signup[] | null>('GET', '/signups')) ?? [];
+  }
+
+  approveSignup(userID: string): Promise<ResultMessage> {
+    return this.request('POST', `/signups/${encodeURIComponent(userID)}/approve`);
+  }
+
+  rejectSignup(userID: string): Promise<ResultMessage> {
+    return this.request('POST', `/signups/${encodeURIComponent(userID)}/reject`);
+  }
+
+  /** These three need no session. The secrets are not in the address, which servers write into their logs. */
+  checkInvite(invite: string): Promise<{ approve: boolean }> {
+    return this.request('POST', '/signup/check', { json: { invite } });
+  }
+
+  signUp(invite: string, userID: string, name: string, password: string): Promise<{ ticket: string; state: SignupState }> {
+    return this.request('POST', '/signup', { json: { invite, userID, name, password } });
+  }
+
+  signupStatus(ticket: string): Promise<{ state: SignupState; userID: string }> {
+    return this.request('POST', '/signup/status', { json: { ticket } });
   }
 
   backups(): Promise<Backups> {

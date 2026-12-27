@@ -313,6 +313,104 @@ def test_git_server(browser, key):
     s.close()
 
 
+def test_signup(browser, key):
+    """An admin makes a link; somebody signs up with it on a phone, is rejected, tries again, and signs in."""
+    admin = Site(browser).sign_in_as_admin()
+    a = admin.page
+    admin.open("admin")
+    card = lambda title: a.locator(".card", has=a.locator("h2", has_text=re.compile(f"^{title}$")))
+    links, waiting = card("Invite links"), card("Waiting for approval")
+    assert waiting.count() == 0
+    links.locator("[aria-label='Name of the link']").fill("e2e-link")
+    links.get_by_label("People").fill("5")
+    links.get_by_label("Valid for").select_option("7d")
+    links.locator("summary").click()
+    links.get_by_label("RAM (GB)").fill("16")
+    assert links.get_by_label("An admin must approve").is_checked()
+    links.locator("button", has_text="Make link").click()
+    row = links.locator("tr", has_text="e2e-link")
+    row.locator("text=0 of 5").wait_for()
+    row.locator("text=16 GB RAM").wait_for()
+    row.scroll_into_view_if_needed()
+    admin.shot("invite-link")
+    link = row.locator("button", has_text="Copy link").get_attribute("aria-label").removeprefix("Copy link ")
+    assert link.startswith(URL + "/ui/#/signup/"), link
+
+    s = Site(browser, viewport={"width": 390, "height": 800})
+    p = s.page
+    p.goto(URL + "/ui/#/signup/nothing.atall")
+    p.locator("text=This link does not work").wait_for()
+
+    def ask():
+        p.get_by_label("Your name").fill("E2E New")
+        p.get_by_label("User ID").fill("E2ENEW")
+        p.get_by_label("Password", exact=True).fill(PASSWORD)
+        p.get_by_label("Password again").fill("something else")
+        p.locator("button[type=submit]").click()
+        p.locator("text=The passwords are not the same").wait_for()
+        p.get_by_label("Password again").fill(PASSWORD)
+        p.locator("button[type=submit]").click()
+        p.locator("text=An admin has to approve your account").wait_for()
+
+    try:
+        p.goto(link)
+        p.locator("h2", has_text="Make your account").wait_for()
+        for scheme in ("light", "dark"):
+            p.emulate_media(color_scheme=scheme)
+            p.wait_for_timeout(300)
+            assert not (low := p.evaluate(CONTRAST)), low
+            s.shot(f"signup-{scheme}")
+        wide = p.evaluate("document.documentElement.scrollWidth - innerWidth")
+        assert wide <= 0, f"the page is {wide} pixels wider than the phone"
+        ask()
+        assert PASSWORD not in p.evaluate("JSON.stringify(localStorage)")
+        p.reload()  # coming back later
+        p.locator("text=An admin has to approve your account").wait_for()
+
+        admin.open("connect")
+        admin.open("admin")
+        waiting.locator("tr", has_text="E2ENEW").locator("text=waiting").wait_for()
+        admin.shot("signup-waiting")
+        waiting.locator("button", has_text="Reject").click()
+        waiting.locator("text=Nobody is waiting").wait_for()
+        assert "Reject E2E New (E2ENEW)?" in admin.dialogs[-1], admin.dialogs
+        p.locator("h2", has_text="Not approved").wait_for()
+        p.locator("button", has_text="Try again").click()
+        ask()
+
+        # Nothing here can make a real account, so the server's answers are pretended from now on
+        state = {"state": "approved", "userID": "E2ENEW"}
+        p.route("**/api/v2/signup/status", lambda r: r.fulfill(json=state))
+        p.locator("text=Your account is being made").wait_for()
+        state.update(state="failed")
+        p.locator("text=Something went wrong").wait_for()
+        state.update(state="done", userID=USER)
+        p.locator("text=Your account is ready").wait_for()
+        s.shot("signup-ready")
+        p.locator("button", has_text="Sign in").click()
+        p.locator(".mobile-bar").wait_for()
+        assert p.evaluate("localStorage.getItem('lanista.signup')") is None
+        p.goto(link)
+        p.locator(f"text=You are signed in as {USER}").wait_for()
+    finally:
+        # Also when something failed above: no request and no link stays
+        call = "async ([m, u]) => (await fetch('/api/v2' + u, {method: m, headers: {'X-API-KEY': JSON.parse(localStorage.getItem('lanista.settings')).apiKey}})).text()"
+        for one in json.loads(a.evaluate(call, ["GET", "/signups"])):
+            if one["userID"] == "E2ENEW" and one["state"] == "waiting":
+                a.evaluate(call, ["POST", "/signups/E2ENEW/reject"])
+        admin.open("connect")
+        admin.open("admin")
+        while row.count():
+            row.first.locator("button", has_text="Delete").click()
+            links.locator("[role=alert], .alert.ok").first.wait_for()
+            a.wait_for_timeout(500)
+    p.goto(URL + "/ui/#/")
+    p.goto(link)
+    p.locator("text=This link does not work").wait_for()
+    s.close()
+    admin.close()
+
+
 def test_admin_rights(browser, key):
     """An admin makes a user an admin, takes it away again, and cannot do so for themselves."""
     s = Site(browser).sign_in_as_admin()

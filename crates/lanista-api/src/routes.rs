@@ -5,7 +5,8 @@ use crate::{
     activity, alerts, antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console,
     diagnostics, exercises, expiry, git, golden, groups, guacamole, guest, inbound_wireguard, info,
     isos, links, log_history, machine_credentials, plan, power, quotas, ranges, records, remote,
-    roles, schedule, snapshots, sources, tailnets, templates, testing_mode, users, vms, webui,
+    roles, schedule, signup, snapshots, sources, tailnets, templates, testing_mode, users, vms,
+    webui,
 };
 use http::{Method, StatusCode};
 use std::collections::HashMap;
@@ -80,6 +81,15 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
     (PUT, "/range/shutdown", power::shut_down_range),
     (PUT, "/range/restart", power::restart_range),
     (GET, "/range/connect", connect::get_connect_info),
+    (GET, "/invites", signup::list_invites),
+    (POST, "/invites", signup::create_invite),
+    (DELETE, "/invites/{id}", signup::delete_invite),
+    (GET, "/signups", signup::list_signups),
+    (POST, "/signups/{userID}/approve", signup::approve_signup),
+    (POST, "/signups/{userID}/reject", signup::reject_signup),
+    (POST, "/signup", signup::sign_up),
+    (POST, "/signup/check", signup::check_invite),
+    (POST, "/signup/status", signup::signup_status),
     (GET, "/git", git::get_git),
     (POST, "/git/deploy", git::deploy_git),
     (DELETE, "/git/deploy", git::remove_git),

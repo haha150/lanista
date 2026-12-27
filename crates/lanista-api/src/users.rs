@@ -37,7 +37,7 @@ fn because(what: &str) -> impl FnOnce(anyhow::Error) -> ApiError {
 }
 
 /// Runs one of the playbooks for users.
-type Playbook<'a> = &'a dyn Fn(&App, Map<String, Value>) -> Result<String, AnsibleError>;
+pub(crate) type Playbook<'a> = &'a dyn Fn(&App, Map<String, Value>) -> Result<String, AnsibleError>;
 
 /// Makes the account of a user everywhere: range, host, Proxmox, database. `user` has the name, IDs, e-mail address
 /// and `isAdmin` already. Returns the API key. After an error, nothing is left. Hold `provisioning::lock()`, and check
@@ -142,10 +142,10 @@ fn clean_up(app: &App, user: &User) {
     }
 }
 
-fn exists(ctx: &Ctx, field: &str, id: &str, what: &str) -> Result<bool, ApiError> {
+pub(crate) fn exists(app: &App, field: &str, id: &str, what: &str) -> Result<bool, ApiError> {
     // Tailnets, and files on some computers, do not know "Bob" from "bob"
     let condition = format!("`{field}` = ? COLLATE NOCASE");
-    let count = ctx.app.db.count("users", &condition, &[&id]);
+    let count = app.db.count("users", &condition, &[&id]);
     let what = format!("Error checking if {what} already exists");
     Ok(count.map_err(failed(&what))? > 0)
 }
@@ -197,11 +197,11 @@ fn add_user_with(ctx: &Ctx, playbook: Playbook) -> Answer {
     signin::check_new_password(&body.password).map_err(|e| bad(e.to_string()))?;
 
     let _guard = provisioning::lock();
-    if exists(ctx, "userID", &body.user_id, "user")? {
+    if exists(app, "userID", &body.user_id, "user")? {
         return Err(bad("User with that ID already exists"));
     }
     let username = body.name.to_lowercase().replace(' ', "-");
-    if exists(ctx, "proxmoxUsername", &username, "username")? {
+    if exists(app, "proxmoxUsername", &username, "username")? {
         return Err(bad("User with that name already exists"));
     }
     if host_users::exists(app, &username) {
@@ -230,6 +230,56 @@ fn check_pool(app: &App, id: &str) -> Result<(), ApiError> {
         return Err(bad(format!("Pool with the name {id} already exists")));
     }
     Ok(())
+}
+
+/// An account that nobody has typed in for somebody else.
+pub(crate) struct NewAccount {
+    pub name: String,
+    pub user_id: String,
+    pub email: String,
+    /// Names for Linux and Proxmox. The first free one is taken.
+    pub logins: Vec<String>,
+    pub password: String,
+}
+
+/// Makes the account, never of an admin. `begin` gets the login just before anything is made.
+pub(crate) fn add(
+    app: &App,
+    new: NewAccount,
+    playbook: Playbook,
+    begin: &dyn Fn(&str) -> anyhow::Result<()>,
+) -> anyhow::Result<User> {
+    let _guard = provisioning::lock();
+    let text = |e: ApiError| anyhow::anyhow!("{}", e.message);
+    let id = &new.user_id;
+    let range = Range::select(&app.db, "rangeID = ? COLLATE NOCASE", &[id])?;
+    ensure!(
+        !exists(app, "userID", id, "user").map_err(text)? && range.is_empty(),
+        "a user or range with the ID {id} exists already"
+    );
+    check_pool(app, id).map_err(text)?;
+    let mut free = None;
+    for login in new.logins {
+        if !exists(app, "proxmoxUsername", &login, "username").map_err(text)?
+            && !host_users::exists(app, &login)
+        {
+            free = Some(login);
+            break;
+        }
+    }
+    let login = free.context("a user with that name exists already")?;
+    begin(&login)?;
+    let mut user = new_user(new.name, new.user_id, new.email, false, login);
+    create_with(app, &mut user, &new.password, playbook)?;
+    Ok(user)
+}
+
+/// Removes what `add` left when Lanista was stopped in the middle of it. Nothing with these names was there before.
+pub(crate) fn clean_up_after_stop(app: &App, id: &str, login: &str) {
+    let _guard = provisioning::lock();
+    let mut user = new_user(String::new(), id.into(), String::new(), false, login.into());
+    user.set("defaultRangeID", id);
+    clean_up(app, &user);
 }
 
 /// The main service made `token` from the request, less than 30 seconds ago: `userID|isAdmin|time`, encrypted.
@@ -298,10 +348,10 @@ fn provision_oauth2_user_with(ctx: &Ctx, playbook: Playbook) -> Answer {
         ));
     }
     let _guard = provisioning::lock();
-    if exists(ctx, "userID", &body.user_id, "user")? {
+    if exists(app, "userID", &body.user_id, "user")? {
         return Err(bad("User with that ID already exists"));
     }
-    if exists(ctx, "proxmoxUsername", &body.proxmox_username, "username")? {
+    if exists(app, "proxmoxUsername", &body.proxmox_username, "username")? {
         return Err(bad("User with that proxmox username already exists"));
     }
     if host_users::exists(app, &body.proxmox_username) {
@@ -622,7 +672,7 @@ pub fn post_credentials(ctx: &Ctx) -> Answer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app::testing::TestApp;
     use crate::proxmox::pretend::{self, Pretend};
@@ -630,7 +680,7 @@ mod tests {
     use std::sync::Arc;
 
     /// A Proxmox that remembers its pools, users and tokens. `broken` is the request that fails.
-    fn proxmox(broken: &'static str) -> (Pretend, Arc<Mutex<Vec<String>>>) {
+    pub(crate) fn proxmox(broken: &'static str) -> (Pretend, Arc<Mutex<Vec<String>>>) {
         let things = Arc::new(Mutex::new(Vec::<String>::new()));
         let inside = things.clone();
         let pve = pretend::start(move |what, body| {
@@ -666,7 +716,7 @@ mod tests {
     }
 
     /// The service with the programs of a host that has the users in `<dir>/hosts/`.
-    fn host(pve: &Pretend) -> (TestApp, String) {
+    pub(crate) fn host(pve: &Pretend) -> (TestApp, String) {
         let t = pve.root_app("sso_require_existing_user: false\n");
         network::pretend_host(&t);
         let users = t.dir.path().join("hosts");
@@ -699,7 +749,7 @@ mod tests {
     }
 
     /// Is nothing of JD left?
-    fn assert_clean(t: &TestApp, things: &Mutex<Vec<String>>, step: &str) {
+    pub(crate) fn assert_clean(t: &TestApp, things: &Mutex<Vec<String>>, step: &str) {
         assert!(things.lock().is_empty(), "{step}: {:?}", things.lock());
         assert!(!host_users::exists(t, "jd"), "{step}");
         assert!(
@@ -717,7 +767,7 @@ mod tests {
     }
 
     /// What add-user.yml does.
-    fn add(t: &TestApp, things: &Mutex<Vec<String>>) {
+    pub(crate) fn add(t: &TestApp, things: &Mutex<Vec<String>>) {
         std::fs::create_dir(t.dir.path().join("hosts/jd")).unwrap();
         things.lock().push("user jd".into());
     }

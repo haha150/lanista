@@ -45,3 +45,35 @@ admin PUT /api/v2/user/NR/admin {}
 admin PUT /api/v2/user/PA/admin {"isAdmin": false}
 admin PUT /api/v2/user/NR/admin {"isAdmin": true}
 admin PUT /api/v2/user/NR/admin {"isAdmin": false}
+
+# Invite links
+alice GET /api/v2/invites
+nobody GET /api/v2/invites
+alice POST /api/v2/invites {"name": "team"}
+admin POST /api/v2/invites {"name": "team", "expiresIn": "soon"}
+admin POST /api/v2/invites {"name": "team", "group": "no-such-group"}
+admin POST /api/v2/invites {"name": "team", "maxUses": 2, "expiresIn": "7d"}
+  save invite.token = token
+  save invite.id = id
+admin GET /api/v2/invites
+nobody POST /api/v2/signup/check {"invite": "wrong"}
+nobody POST /api/v2/signup/check {"invite": "${invite.token}"}
+nobody POST /api/v2/signup {"invite": "wrong", "userID": "IV", "name": "Ivy", "password": "ivy-password"}
+nobody POST /api/v2/signup {"invite": "${invite.token}", "userID": "../x", "name": "Ivy", "password": "ivy-password"}
+nobody POST /api/v2/signup {"invite": "${invite.token}", "userID": "AL", "name": "Ivy", "password": "ivy-password"}
+nobody POST /api/v2/signup {"invite": "${invite.token}", "userID": "IV", "name": "Ivy", "password": "short"}
+nobody POST /api/v2/signup {"invite": "${invite.token}", "userID": "IV", "name": "Ivy", "password": "ivy-password"}
+  save invite.ticket = ticket
+nobody POST /api/v2/signup/status {"ticket": "wrong"}
+nobody POST /api/v2/signup/status {"ticket": "${invite.ticket}"}
+alice GET /api/v2/signups
+alice POST /api/v2/signups/IV/approve
+alice POST /api/v2/signups/IV/reject
+admin GET /api/v2/signups
+admin POST /api/v2/signups/XX/approve
+admin POST /api/v2/signups/IV/reject
+nobody POST /api/v2/signup {"invite": "${invite.token}", "userID": "IW", "name": "Iwan", "password": "iwan-password"}
+admin POST /api/v2/signups/IW/approve
+alice DELETE /api/v2/invites/${invite.id}
+admin DELETE /api/v2/invites/${invite.id}
+admin DELETE /api/v2/invites/${invite.id}

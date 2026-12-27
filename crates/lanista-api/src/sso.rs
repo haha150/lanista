@@ -623,7 +623,7 @@ fn provision(app: &App, account: &Account) -> anyhow::Result<User> {
 }
 
 /// A user name for Linux and Proxmox: `Jane Doe` is `jane-doe`.
-fn login_name(name: &str) -> Option<String> {
+pub(crate) fn login_name(name: &str) -> Option<String> {
     let name: String = name
         .to_lowercase()
         .replace(' ', "-")

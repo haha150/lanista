@@ -20,6 +20,7 @@ mod git;
 mod golden;
 mod group;
 mod guacamole;
+mod invite;
 mod iso;
 mod link;
 mod mcp;
@@ -30,6 +31,7 @@ mod range;
 mod range_auto_shutdown;
 mod range_expire;
 mod range_schedule;
+mod signup;
 mod snapshots;
 mod source;
 mod tailnet;
@@ -53,6 +55,7 @@ pub fn register(root: &mut Command) {
     client_config::register(root);
     diagnostics::register(root);
     group::register(root);
+    invite::register(root);
     connect::register(root);
     git::register(root);
     guacamole::register(root);
@@ -73,6 +76,7 @@ pub fn register(root: &mut Command) {
     testing::register(root);
     update::register(root);
     user::register(root);
+    signup::register(root);
     version::register(root);
     vm::register(root);
 

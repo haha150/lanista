@@ -582,3 +582,55 @@ export interface ClusterCheck {
   ok: boolean;
   items: { name: string; ok: boolean; message: string; fix: string }[];
 }
+
+/** A link with which people make their own account. */
+export interface Invite {
+  id: string;
+  name: string;
+  group: string;
+  /** 0: no limit. */
+  maxUses: number;
+  used: number;
+  /** Empty: never. */
+  expiresAt: string;
+  /** Neither expired nor used up. */
+  valid: boolean;
+  /** An admin has to approve each account. */
+  approve: boolean;
+  quotaRAM: number;
+  quotaCPU: number;
+  quotaVMs: number;
+  quotaRanges: number;
+  createdBy: string;
+  created: string;
+  token: string;
+  /** With the address of the server in its network. */
+  link: string;
+}
+
+export interface NewInvite {
+  name: string;
+  group: string;
+  maxUses: number;
+  /** Like 7d. Empty: it stays valid. */
+  expiresIn: string;
+  approve: boolean;
+  quotaRAM: number;
+  quotaCPU: number;
+  quotaVMs: number;
+  quotaRanges: number;
+}
+
+/** approved: Lanista is making the account. */
+export type SignupState = 'waiting' | 'approved' | 'done' | 'failed' | 'rejected';
+
+/** Somebody who used an invite link. */
+export interface Signup {
+  userID: string;
+  name: string;
+  state: SignupState;
+  error: string;
+  invite: string;
+  group: string;
+  created: string;
+}

@@ -9,6 +9,7 @@ import { BackupsCard } from './Backups';
 import { ClusterCard } from './Cluster';
 import { GitCard } from './Git';
 import { GuacamoleCard } from './Guacamole';
+import { InvitesCard, SignupsCard } from './Invites';
 
 const EMPTY: AddUserRequest = { userID: '', name: '', email: '', password: '', isAdmin: false };
 
@@ -54,6 +55,7 @@ export function AdminPage() {
 
   return (
     <>
+      <SignupsCard onCreated={users.reload} />
       <Card title="Add user">
         <form className="row wrap" onSubmit={add}>
           <input placeholder="userID (e.g. JD)" value={form.userID} onChange={set('userID')} required pattern="[A-Za-z0-9]{1,20}" title="Letters and digits, max 20" />
@@ -119,6 +121,7 @@ export function AdminPage() {
           </table>
         ) : null}
       </Card>
+      <InvitesCard />
       <UserLimits />
       <AlertsCard />
       <ActivityCard />

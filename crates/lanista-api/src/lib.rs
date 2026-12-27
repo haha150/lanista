@@ -69,6 +69,7 @@ pub mod schedule;
 pub mod sdn;
 pub mod server;
 pub mod signin;
+pub mod signup;
 pub mod snapshots;
 pub mod sources;
 pub mod sso;

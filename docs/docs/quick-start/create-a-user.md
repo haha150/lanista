@@ -4,6 +4,12 @@ sidebar_position: 5
 
 # Create Additional Users
 
+:::tip
+
+To not do this for every new person, share an [invite link](../administration/invite-links.md): people make their own accounts, and you approve them.
+
+:::
+
 ## Using the Lanista client to create a Lanista user
 
 :::warning

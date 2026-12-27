@@ -38,7 +38,7 @@ The three buttons at the bottom left set the theme: same as your computer, light
 | Anti-sandbox | Make Windows VMs [look like real PCs](./antisandbox.md) for malware analysis, and go back |
 | Golden, Exercises | [Golden ranges](./golden-ranges.md) and [exercises](./exercises.md) |
 | User | Your quota, WireGuard config, password and API key |
-| Groups, Admin | Users, groups and their [limits](#limit-what-people-use-admins), [Guacamole](../infrastructure-operations/guacamole.md) (admins only) |
+| Groups, Admin | Users, [invite links](#let-people-make-their-own-account-admins), groups and their [limits](#limit-what-people-use-admins), [Guacamole](../infrastructure-operations/guacamole.md) (admins only) |
 
 ## Build a template
 
@@ -147,6 +147,19 @@ On **Admin**, fill in the form and press **Add user**. The new user's API key is
 password over a safe channel.
 
 With the command: `lanista user add --name "John Smith" --userid JS --email john.smith@example.com`
+
+## Let people make their own account (admins)
+
+With an invite link you don't have to add each user yourself:
+
+1. On **Admin**, under **Invite links**, press **Make link**. You can choose a group, limits, how long the link is valid and for how many people.
+2. Press **Copy link** in the list and send it to your people. They must be able to reach the server.
+3. They open it and choose their name, user ID and password.
+4. They appear at the top of the Admin page, under **Waiting for approval**. Press **Approve**: Lanista makes the account and a range, which takes about a minute.
+
+Without **An admin must approve**, everybody who has the link gets an account at once. Links get passed on, so keep the approval on for a link that is always valid.
+
+**Delete** makes a link useless. Accounts that were made with it stay.
 
 ## Limit what people use (admins)
 

@@ -27,7 +27,7 @@ const SOON: TimeDelta = TimeDelta::hours(24);
 const MAX_DAYS: i64 = 3660;
 
 /// `5d`, `12h`, `1w2d` or `1d12h30m`.
-fn parse_in(text: &str) -> Option<TimeDelta> {
+pub(crate) fn parse_in(text: &str) -> Option<TimeDelta> {
     let mut minutes: i64 = 0;
     let mut rest = text;
     while !rest.is_empty() {

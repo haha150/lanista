@@ -5,6 +5,10 @@ title: "📝 Admin Notes"
 
 # 📝 Admin Notes
 
+## New users
+
+Add one with `lanista users add`, or share an [invite link](./invite-links.md), with which people make their own accounts and you only approve them.
+
 ## Promoting/Demoting a user to/from admin
 
 ```shell-session

@@ -202,9 +202,17 @@ pub fn admin_endpoint_error(app: &App, command: &str) -> ApiError {
     )
 }
 
-/// The addresses that do not need a sign-in: the console has a ticket, and the main service adds SSO users.
+/// People with an invite link do not have an account yet.
+fn is_signup(ctx: &Ctx) -> bool {
+    let path = ctx.path.strip_prefix(API).unwrap_or_default();
+    ["/signup", "/signup/check", "/signup/status"].contains(&path)
+}
+
+/// The addresses that do not need a sign-in: the console has a ticket, a sign-up an invite, and the main service adds
+/// SSO users.
 fn is_open(ctx: &Ctx) -> bool {
     ctx.path.starts_with(&format!("{API}/vm/console/view"))
+        || (ctx.method == Method::POST && is_signup(ctx))
         || (ctx.app.is_root
             && ctx.path == format!("{API}/user/provision-oauth2")
             && ctx.remote.ip().is_loopback())

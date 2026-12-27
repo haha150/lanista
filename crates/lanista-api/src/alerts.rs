@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::dto::{Alert, AlertAddress, AlertsResponse, DiskUse};
 use crate::http::{Answer, ApiError, Ctx, fail, json, ok};
 use crate::updates::Updates;
-use crate::{backup, expiry, git, notifications};
+use crate::{backup, expiry, git, notifications, signup};
 use anyhow::Context;
 use http::StatusCode;
 use lanista_core::release::newer;
@@ -207,6 +207,14 @@ fn look(app: &App, known: &Sent) -> (Vec<Alert>, Vec<DiskUse>) {
         })),
         Err(e) => tracing::error!("cannot read the end dates of the ranges: {e}"),
     }
+    match signup::waiting(app) {
+        Ok(all) => alerts.extend(all.into_iter().map(|(id, text)| Alert {
+            id,
+            text,
+            problem: false,
+        })),
+        Err(e) => tracing::error!("cannot read who waits for approval: {e}"),
+    }
     if let Some(version) = app.state::<Updates>().newer_than(&app.version) {
         alerts.push(Alert {
             id: format!("version:{version}"),
@@ -244,7 +252,7 @@ fn news(app_version: &str, known: &Sent, now: &[Alert]) -> (Vec<(String, bool)>,
             Some(("version", version)) if newer(version, app_version) => {
                 drop(after.insert(id.clone(), text.clone()))
             }
-            Some(("version" | "gitlab", _)) => {}
+            Some(("version" | "gitlab" | "signup-waiting" | "signup-failed", _)) => {}
             _ => messages.push((format!("Solved. The problem was: {text}"), true)),
         }
     }

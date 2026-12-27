@@ -2,11 +2,13 @@
 
 use crate::app::App;
 use crate::dto;
-use crate::http::{Answer, ApiError, Ctx, fail, failed, json, ok, result};
+use crate::http::{Answer, ApiError, Caller, Ctx, fail, failed, json, ok, result};
 use crate::models::{Group, Range, Table, User};
 use crate::range_access::{RouterPoweredOff, is_deployed, run_access_control_playbook};
 use crate::{access, proxmox, records};
 use http::StatusCode;
+use std::cell::RefCell;
+use std::sync::Arc;
 
 /// Brings the access on the router of a range up to date. The error is for the user, who does not get to know of
 /// ranges that are not deployed: they get the access with their deployment.
@@ -308,6 +310,33 @@ pub fn add_users_to_group(ctx: &Ctx) -> Answer {
         })
     });
     json(StatusCode::OK, &response)
+}
+
+/// For an account that was just made. Returns the ranges that do not let the user in yet: that must not keep them out of
+/// the group.
+pub fn add_new_member(app: &Arc<App>, name: &str, user: &User) -> Result<Vec<String>, String> {
+    let group = Group::find(&app.db, "name", name)
+        .map_err(|e| format!("Error finding group: {e}"))?
+        .ok_or("it does not exist any more")?;
+    // Somebody who may change every range
+    let admins = User::select(&app.db, "isAdmin = 1 AND userID != 'ROOT'", &[]);
+    let admins = admins.map_err(|e| format!("Error finding an admin: {e}"))?;
+    let caller = Caller {
+        app: app.clone(),
+        user: admins.into_iter().next().ok_or("there is no admin")?,
+        is_admin: true,
+        range: None,
+    };
+    let closed = RefCell::new(Vec::new());
+    change_role(app, &group, user, Some("members"), &|range| {
+        if let Err(e) = run_access_control_playbook(&caller, range) {
+            let id = range.range_id();
+            tracing::error!("range {id} does not let {} in yet: {e:#}", user.user_id());
+            closed.borrow_mut().push(id.to_owned());
+        }
+        Ok(())
+    })?;
+    Ok(closed.into_inner())
 }
 
 pub fn remove_users_from_group(ctx: &Ctx) -> Answer {

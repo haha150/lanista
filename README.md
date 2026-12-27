@@ -47,6 +47,7 @@ your first range. To update later, see [Updating](docs/docs/infrastructure-opera
 - **[Proxmox clusters](docs/docs/infrastructure-operations/cluster.md):** spread the VMs of your ranges over several servers.
 - **[Backups](docs/docs/infrastructure-operations/backups.md):** daily, encrypted backups of Lanista itself, to restore on the same or a new server.
 - **[Alerts and activity](docs/docs/administration/alerts.md):** messages about full disks, failed backups and new versions, and a log of who did what.
+- **[Invite links](docs/docs/administration/invite-links.md):** share a link once; people make their own accounts, and an admin approves them.
 - **[Web proxy](docs/docs/infrastructure-operations/web-proxy.md):** install and use Lanista in networks without direct internet access.
 - **[Telemetry lab](source/blueprints/lanista-telemetry/README.md):** an AD blueprint with Wazuh and Sysmon.
 - **Also included:** [web UI](docs/docs/using-lanista/web-ui.md), roles on the router, outbound and inbound WireGuard per range,

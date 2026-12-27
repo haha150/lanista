@@ -108,6 +108,8 @@ If you don't want to use the powershell script you can copy the correct Lanista 
 
 ## Set the API Key
 
+With an [invite link](../administration/invite-links.md) you need neither this nor the address of the server: `lanista signup '<link>'` makes your account and saves both.
+
 Using the key from the previous step, run `lanista apikey` and provide the user API key.
 
 <Tabs groupId="operating-systems">

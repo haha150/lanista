@@ -409,6 +409,7 @@ fn read_config(matches: &Matches, asked: &str) -> Result<Ctx> {
                     " completion",
                     " __complete",
                     " update client",
+                    " signup", // the link says which server, and there is no key yet
                 ]
                 .iter()
                 .any(|c| line.contains(c))

@@ -93,8 +93,8 @@ pub fn register(root: &mut Command) {
 /// Some answers have what matters one level down.
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Wrapped<T> {
-    result: T,
+pub(super) struct Wrapped<T> {
+    pub result: T,
 }
 
 #[derive(Default, Deserialize)]
@@ -278,7 +278,7 @@ fn set_admin(ctx: &mut Ctx, m: &Matches, is_admin: bool) -> Result<()> {
     print_result(&ctx.put(&path, &json!({"isAdmin": is_admin}))?)
 }
 
-fn ask_password(question: &str) -> Result<String> {
+pub(super) fn ask_password(question: &str) -> Result<String> {
     progress!("{question}");
     read_password().map_err(|e| anyhow!("Failed to read password: {e}"))
 }

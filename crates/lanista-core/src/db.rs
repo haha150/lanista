@@ -122,6 +122,11 @@ impl Db {
              ALTER TABLE `ranges` ADD COLUMN `expiresAt` TEXT DEFAULT '' NOT NULL;
              ALTER TABLE `ranges` ADD COLUMN `expiryError` TEXT DEFAULT '' NOT NULL;",
         ),
+        (
+            "rust_0006_invites",
+            "CREATE TABLE lanista_invites (id TEXT PRIMARY KEY NOT NULL, secret TEXT NOT NULL, name TEXT NOT NULL, grp TEXT NOT NULL, max_uses INTEGER NOT NULL, used INTEGER NOT NULL, expires TEXT NOT NULL, approve INTEGER NOT NULL, limits TEXT NOT NULL, created_by TEXT NOT NULL, created TEXT NOT NULL);
+             CREATE TABLE lanista_signups (id TEXT PRIMARY KEY NOT NULL, secret TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL, state TEXT NOT NULL, error TEXT NOT NULL, invite TEXT NOT NULL, invite_name TEXT NOT NULL, grp TEXT NOT NULL, limits TEXT NOT NULL, created TEXT NOT NULL, changed TEXT NOT NULL);",
+        ),
     ];
 
     fn migrate(&self) -> DbResult<()> {

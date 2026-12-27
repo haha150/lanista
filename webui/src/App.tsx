@@ -27,6 +27,7 @@ import { RangesPage } from './pages/Ranges';
 import { RolesPage } from './pages/Roles';
 import { RemotePage } from './pages/Remote';
 import { ScreensPage } from './pages/Screens';
+import { SignUpPage } from './pages/SignUp';
 import { SnapshotsPage } from './pages/Snapshots';
 import { TailnetsPage } from './pages/Tailnets';
 import { TemplatesPage } from './pages/Templates';
@@ -97,6 +98,8 @@ export function App() {
   const [settings, setSettings] = useState<ClientSettings | null>(() => loadSettings());
   const [user, setUser] = useState<User | null>(null);
   const [loginError, setLoginError] = useState<unknown>();
+  const [newUser, setNewUser] = useState('');
+  const invite = /^signup\/([^/?]+)$/.exec(useHashRoute(''))?.[1];
 
   const client = useMemo(() => (settings ? new LanistaClient(settings) : null), [settings]);
 
@@ -140,9 +143,25 @@ export function App() {
     [settings],
   );
 
+  if (invite) {
+    const ready = async (userID: string, password: string) => {
+      setNewUser(userID);
+      logout();
+      if (password) {
+        try {
+          await login({ baseUrl: '', apiKey: '', token: await signInWithPassword('', userID, password) });
+        } catch (e) {
+          setLoginError(e);
+        }
+      }
+      window.location.hash = '#/';
+    };
+    return <SignUpPage key={invite} invite={invite} signedInAs={user?.userID} onReady={ready} />;
+  }
+
   if (!settings || !client || !user) {
     if (settings && !user && !loginError) return <p className="center muted">Connecting…</p>;
-    return <Login onLogin={login} error={loginError} initial={settings ?? loadSettings()} />;
+    return <Login onLogin={login} error={loginError} initial={settings ?? loadSettings()} userID={newUser} />;
   }
 
   const session: Session = { client, settings, user, updateSettings, logout };
@@ -157,14 +176,17 @@ function Login({
   onLogin,
   error,
   initial,
+  userID: known,
 }: {
   onLogin: (s: ClientSettings) => Promise<void>;
   error: unknown;
   initial: ClientSettings | null;
+  /** Somebody who has just made an account. */
+  userID: string;
 }) {
   const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? '');
   const [withKey, setWithKey] = useState(false);
-  const [userID, setUserID] = useState('');
+  const [userID, setUserID] = useState(known);
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<unknown>();

@@ -61,7 +61,7 @@ pub fn register(root: &mut Command) {
     );
 }
 
-fn file(m: &Matches) -> Result<PathBuf> {
+pub(super) fn file(m: &Matches) -> Result<PathBuf> {
     let home = std::env::home_dir().context("$HOME is not defined")?;
     Ok(root::config_file(m.str("config"), &home)
         .unwrap_or_else(|| home.join(".config/lanista/config.yml")))
@@ -149,7 +149,7 @@ fn api_key(typed: &str) -> Result<String> {
 }
 
 /// The address of a server as the client needs it: people type `203.0.113.5`.
-fn address(name: &str, text: &str) -> Result<String> {
+pub(super) fn address(name: &str, text: &str) -> Result<String> {
     let text = text.trim();
     let text = text
         .strip_suffix('/')
@@ -227,7 +227,7 @@ fn unset(_: &mut Ctx, m: &Matches) -> Result<()> {
     Ok(())
 }
 
-fn change(path: &Path, name: &str, value: Option<&Value>) -> Result<()> {
+pub(super) fn change(path: &Path, name: &str, value: Option<&Value>) -> Result<()> {
     let old = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),

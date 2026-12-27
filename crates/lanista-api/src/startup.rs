@@ -6,7 +6,7 @@ use crate::sources::sync;
 use crate::{
     activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, expiry,
     files, git, guacamole, host_users, inbound_wireguard, log_history, processes, provisioning,
-    proxmox, ranges, schedule, sdn, tailnets, templates, updates, users,
+    proxmox, ranges, schedule, sdn, signup, tailnets, templates, updates, users,
 };
 use anyhow::{Context, bail, ensure};
 use lanista_core::crypto;
@@ -25,6 +25,7 @@ pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     auto_shutdown::register_job(app);
     schedule::register_job(app);
     expiry::register_job(app);
+    signup::register_job(app);
     updates::register_job(app);
     alerts::register_job(app);
     activity::register_job(app);

@@ -5082,6 +5082,410 @@ paths:
       security:
         - JWT: []
         - ApiKeyAuth: []
+  /invites:
+    get:
+      operationId: listInvites
+      summary: Show the links with which people make their own accounts (admin only)
+      tags:
+        - User Management
+      parameters: []
+      responses:
+        '200':
+          description: The links
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                      description: What the link is for
+                    group:
+                      type: string
+                      description: New users become members of this group
+                    maxUses:
+                      type: integer
+                      description: How many people can use it; 0 is any number
+                    used:
+                      type: integer
+                      description: How many people used it
+                    expiresAt:
+                      type: string
+                      description: Empty when it never expires
+                    valid:
+                      type: boolean
+                      description: Neither expired nor used up
+                    approve:
+                      type: boolean
+                      description: An admin must approve each account
+                    quotaRAM:
+                      type: integer
+                      description: Limit of each new user for RAM in GB; 0 is the usual one
+                    quotaCPU:
+                      type: integer
+                      description: Limit of each new user for CPU cores; 0 is the usual one
+                    quotaVMs:
+                      type: integer
+                      description: Limit of each new user for VMs; 0 is the usual one
+                    quotaRanges:
+                      type: integer
+                      description: Limit of each new user for ranges; 0 is the usual one
+                    createdBy:
+                      type: string
+                    created:
+                      type: string
+                    token:
+                      type: string
+                      description: The secret in the link
+                    link:
+                      type: string
+                      description: The link, with the address of the server that the server knows
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    post:
+      operationId: createInvite
+      summary: Make a link with which people make their own accounts (admin only)
+      tags:
+        - User Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: What the link is for
+                group:
+                  type: string
+                  description: New users become members of this group
+                maxUses:
+                  type: integer
+                  description: How many people can use it; 0 is any number
+                expiresIn:
+                  type: string
+                  description: How long it works, like 7d or 12h; empty is until it is deleted
+                approve:
+                  type: boolean
+                  description: An admin must approve each account; true if missing
+                quotaRAM:
+                  type: integer
+                  description: Limit of each new user for RAM in GB; 0 is the usual one
+                quotaCPU:
+                  type: integer
+                  description: Limit of each new user for CPU cores; 0 is the usual one
+                quotaVMs:
+                  type: integer
+                  description: Limit of each new user for VMs; 0 is the usual one
+                quotaRanges:
+                  type: integer
+                  description: Limit of each new user for ranges; 0 is the usual one
+      responses:
+        '201':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                    description: What the link is for
+                  group:
+                    type: string
+                    description: New users become members of this group
+                  maxUses:
+                    type: integer
+                    description: How many people can use it; 0 is any number
+                  used:
+                    type: integer
+                    description: How many people used it
+                  expiresAt:
+                    type: string
+                    description: Empty when it never expires
+                  valid:
+                    type: boolean
+                    description: Neither expired nor used up
+                  approve:
+                    type: boolean
+                    description: An admin must approve each account
+                  quotaRAM:
+                    type: integer
+                    description: Limit of each new user for RAM in GB; 0 is the usual one
+                  quotaCPU:
+                    type: integer
+                    description: Limit of each new user for CPU cores; 0 is the usual one
+                  quotaVMs:
+                    type: integer
+                    description: Limit of each new user for VMs; 0 is the usual one
+                  quotaRanges:
+                    type: integer
+                    description: Limit of each new user for ranges; 0 is the usual one
+                  createdBy:
+                    type: string
+                  created:
+                    type: string
+                  token:
+                    type: string
+                    description: The secret in the link
+                  link:
+                    type: string
+                    description: The link, with the address of the server that the server knows
+        '400':
+          description: A wrong value, or there is no such group
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /invites/{id}:
+    delete:
+      operationId: deleteInvite
+      summary: Delete a link; accounts and requests that were made with it stay (admin only)
+      tags:
+        - User Management
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID from listInvites
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '404':
+          description: There is no such link
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /signups:
+    get:
+      operationId: listSignups
+      summary: Show who asked for an account with a link (admin only)
+      tags:
+        - User Management
+      parameters: []
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userID:
+                      type: string
+                    name:
+                      type: string
+                    state:
+                      type: string
+                      description: waiting, approved (the account is being created), done, failed or rejected
+                    error:
+                      type: string
+                      description: Why it failed, or what is missing in a finished account
+                    invite:
+                      type: string
+                      description: The name of the link
+                    group:
+                      type: string
+                    created:
+                      type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /signups/{userID}/approve:
+    post:
+      operationId: approveSignup
+      summary: Make the account of somebody who asked for one (admin only)
+      description: >-
+        Returns at once; listSignups says when the account is ready, or why it failed. One that
+        failed can be approved again.
+      tags:
+        - User Management
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: The user ID from listSignups
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The account is being created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '404':
+          description: Nobody with this user ID waits
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /signups/{userID}/reject:
+    post:
+      operationId: rejectSignup
+      summary: Refuse somebody who asked for an account (admin only)
+      tags:
+        - User Management
+      parameters:
+        - name: userID
+          in: path
+          required: true
+          description: The user ID from listSignups
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Refused
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+        '404':
+          description: Nobody with this user ID waits
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /signup/check:
+    post:
+      operationId: checkInvite
+      summary: Say whether a link works, without a sign-in
+      tags:
+        - User Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - invite
+              properties:
+                invite:
+                  type: string
+                  description: The secret in the link
+      responses:
+        '200':
+          description: It works
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approve:
+                    type: boolean
+                    description: An admin must approve the account
+        '404':
+          description: The link does not work (any more)
+      security: []
+  /signup:
+    post:
+      operationId: signUp
+      summary: Ask for an account with a link, without a sign-in
+      tags:
+        - User Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - invite
+                - userID
+                - name
+                - password
+              properties:
+                invite:
+                  type: string
+                  description: The secret in the link
+                userID:
+                  type: string
+                  description: Letters and digits, beginning with a letter, 20 at most
+                name:
+                  type: string
+                password:
+                  type: string
+                  description: 8 to 71 characters
+      responses:
+        '201':
+          description: The request is stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket:
+                    type: string
+                    description: A secret, to ask for the state
+                  state:
+                    type: string
+                    description: waiting, or approved when no admin is needed
+        '400':
+          description: A wrong value, or the user ID or name is taken
+        '404':
+          description: The link does not work (any more)
+      security: []
+  /signup/status:
+    post:
+      operationId: getSignupStatus
+      summary: Say how far a request for an account is, without a sign-in
+      tags:
+        - User Management
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ticket
+              properties:
+                ticket:
+                  type: string
+                  description: From signUp
+      responses:
+        '200':
+          description: The state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    description: waiting, approved, done, failed or rejected
+                  userID:
+                    type: string
+        '404':
+          description: There is no such request (any more)
+      security: []
   /activity:
     get:
       operationId: getActivity

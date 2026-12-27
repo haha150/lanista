@@ -129,3 +129,101 @@ fn uploads_print_only_json() {
     assert_eq!(run.stdout, "{\"result\":\"done\"}\n", "{}", run.stderr);
     assert!(run.stderr.contains("4 B / 4 B"), "{}", run.stderr);
 }
+
+#[test]
+fn signs_up_and_sets_the_client_up() {
+    let home = tempfile::tempdir().unwrap();
+    let asked = Arc::new(Mutex::new(vec![]));
+    let log = asked.clone();
+    let url = serve(move |r| {
+        let body = String::from_utf8(r.body).unwrap();
+        let has = |name: &str| {
+            let mut all = r.headers.iter();
+            all.any(|h| h.to_lowercase().starts_with(name))
+        };
+        assert!(!has("x-api-key"), "{:?}", r.headers);
+        let answer: &[u8] = match (r.method.as_str(), r.path.as_str()) {
+            ("POST", "/api/v2/signup/check") => br#"{"approve":true}"#,
+            ("POST", "/api/v2/signup") => br#"{"ticket":"t.1","state":"waiting"}"#,
+            ("POST", "/api/v2/signup/status") => br#"{"state":"done","userID":"JD"}"#,
+            ("POST", "/api/collections/users/auth-with-password") => br#"{"token":"jwt"}"#,
+            ("GET", "/api/v2/user/apikey") if has("authorization: jwt") => {
+                br#"{"result":{"userID":"JD","apiKey":"JD.fresh"}}"#
+            }
+            _ => return (404, br#"{"error":"no"}"#.to_vec()),
+        };
+        log.lock().unwrap().push(body);
+        (200, answer.to_vec())
+    });
+    let link = format!("{url}/ui/#/signup/ab.cd");
+    let args = ["signup", &link, "--name", "Jane Doe", "--userid", "JD"];
+    let args = [&args[..], &["--password", "correct horse", "--verbose"]].concat();
+    let run = lanista(home.path(), &[], &args);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(
+        asked.lock().unwrap()[1],
+        r#"{"invite":"ab.cd","name":"Jane Doe","password":"correct horse","userID":"JD"}"#
+    );
+    for secret in ["correct horse", "JD.fresh", "jwt", "t.1"] {
+        let all = format!("{}{}", run.stdout, run.stderr);
+        assert!(!all.contains(secret), "{secret} is in {all}");
+    }
+    // There is no keyring here
+    #[cfg(target_os = "linux")]
+    {
+        let file = home.path().join(".config/lanista/config.yml");
+        let text = std::fs::read_to_string(file).unwrap();
+        assert_eq!(text, format!("url: {url}\napi_key: JD.fresh\n"));
+
+        // Another account does not replace this one
+        let args: Vec<&str> = args[..args.len() - 1].to_vec();
+        let run = lanista(home.path(), &[], &args);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(run.stdout.contains("not shown again: JD.fresh"));
+    }
+}
+
+#[test]
+fn a_dead_link_stops_before_the_questions() {
+    let home = tempfile::tempdir().unwrap();
+    let url = serve(|_| {
+        (
+            404,
+            br#"{"error":"This link does not work any more"}"#.to_vec(),
+        )
+    });
+    let link = format!("{url}/ui/#/signup/ab.cd");
+    let run = lanista(home.path(), &[], &["signup", &link]);
+    assert_eq!(run.code, Some(1));
+    assert!(run.stderr.contains("does not work any more"));
+    assert!(!run.stderr.contains("Your name"), "{}", run.stderr);
+}
+
+#[test]
+fn approves_people() {
+    let home = tempfile::tempdir().unwrap();
+    let url = serve(|r| {
+        match (r.method.as_str(), r.path.as_str()) {
+        ("POST", "/api/v2/signups/NO/approve") => (404, br#"{"error":"nobody waits"}"#.to_vec()),
+        ("POST", _) => (200, br#"{"result":"ok"}"#.to_vec()),
+        _ => (
+            200,
+            br#"[{"userID":"JD","name":"Jane","state":"done","created":"2026-12-27T10:00:00Z"},
+                {"userID":"XY","name":"X","state":"failed","error":"no room","created":"2026-12-27T10:00:00Z"}]"#
+                .to_vec(),
+        ),
+    }
+    });
+    let args = ["users", "approve", "JD", "XY", "NO", "--url", &url];
+    let run = lanista(home.path(), &[KEY], &args);
+    assert_eq!(run.code, Some(1));
+    for text in [
+        "JD (Jane) has an account",
+        "XY: failed. no room",
+        "nobody waits",
+    ] {
+        assert!(run.stderr.contains(text), "{text}: {}", run.stderr);
+    }
+    let run = lanista(home.path(), &[KEY], &["users", "waiting", "--url", &url]);
+    assert!(run.stdout.contains("XY") && !run.stdout.contains("JD"));
+}

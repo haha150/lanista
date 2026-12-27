@@ -123,7 +123,7 @@ footer { margin-top: 2rem; text-align: center; }
 .pre { white-space: pre-wrap; }
 .nowrap { white-space: nowrap; }
 
-.login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; background: radial-gradient(60rem 30rem at 50% -10%, var(--accent-soft), transparent) var(--bg); }
+.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 1rem; background: radial-gradient(60rem 30rem at 50% -10%, var(--accent-soft), transparent) var(--bg); }
 .login .card { width: 400px; max-width: 100%; padding: 2rem; box-shadow: var(--shadow-high); }
 .login .brand { justify-content: center; font-size: 1.4rem; margin-bottom: 1.5rem; }
 .login .logo { width: 2.25rem; height: 2.25rem; }
@@ -156,8 +156,8 @@ dl.stats .badge { margin-left: 0; }
 }
 td > .badge:first-child, dd > .badge:first-child, li > .badge:first-child { margin-left: 0; }
 .badge.ok, .badge.state-success { --tone: var(--ok); }
-.badge.warn, .badge.state-running, .badge.state-deploying, .badge.state-destroying { --tone: var(--warn); }
-.badge.state-error, .badge.state-aborted, .badge.state-failure { --tone: var(--err); }
+.badge.warn, .badge.state-waiting, .badge.state-creating, .badge.state-running, .badge.state-deploying, .badge.state-destroying { --tone: var(--warn); }
+.badge.state-error, .badge.state-failed, .badge.state-aborted, .badge.state-failure { --tone: var(--err); }
 .dot { margin-right: 0.3rem; display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--border-strong); }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
 

@@ -50,7 +50,7 @@ pub struct Spec {
     pub operations: Vec<Operation>,
 }
 
-const SECRETS: [&str; 7] = [
+const SECRETS: [&str; 9] = [
     "GET /user/apikey",
     "GET /user/credentials",
     "POST /user/credentials",
@@ -58,6 +58,8 @@ const SECRETS: [&str; 7] = [
     "POST /range/wireguard",
     "POST /user", // the answer has the API key of the new user
     "POST /tailnets/{name}/join",
+    "GET /invites", // the links give accounts to whoever has them
+    "POST /invites",
 ];
 /// Calls that change nothing, although their method says so.
 const READING: [&str; 2] = ["POST /range/plan", "POST /ansible/role/vars"];
@@ -70,7 +72,7 @@ const LOSING: [&str; 6] = [
     "PUT /range/expiry",   // deletes the VMs, only later
     "POST /cluster/setup", // may restart Lanista
 ];
-const UNUSABLE: [&str; 11] = [
+const UNUSABLE: [&str; 15] = [
     "GET /openapi", // these tools are made from it
     "GET /vm/console/ticket",
     "GET /vm/console/view",
@@ -81,6 +83,10 @@ const UNUSABLE: [&str; 11] = [
     "PUT /ansible/role/fromtar",
     "POST /blueprints/import",
     "POST /user/provision-oauth2",
+    "POST /signups/{userID}/approve", // a person decides who gets in; strangers choose the names in the list
+    "POST /signup/check",             // for people who have no account yet
+    "POST /signup",
+    "POST /signup/status",
     "POST /ansible/subscription-roles",
 ];
 

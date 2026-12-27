@@ -38,10 +38,12 @@ Available Commands:
   golden      Save a deployed range and deploy copies of it in minutes
   groups      Perform actions related to groups
   guacamole   All your machines in the browser, with one optional VM for the whole server
+  invite      Links with which people make their own accounts (admin only)
   mcp         Let an AI assistant use Lanista (MCP server)
   power       Control the power state of range VMs
   quotas      Perform actions related to quotas
   range       Perform actions on your range
+  signup      Make your own account with a link from an admin
   snapshots   Manage snapshots for VMs
   source      Manage sources
   tailnet     Private networks that connect your devices, ranges and shared services
@@ -1680,6 +1682,85 @@ Flags:
   -h, --help   help for sync
 ```
 
+### `lanista invite`
+
+```text
+Links with which people make their own accounts (admin only)
+
+Usage:
+  lanista invite [command]
+
+Aliases:
+  invite, invites
+
+Available Commands:
+  create      Make a link to share
+  list        Show the links
+  rm          Delete a link. Accounts and requests that were made with it stay
+
+Flags:
+  -h, --help   help for invite
+```
+
+#### `lanista invite create`
+
+```text
+Make a link to share. Whoever has it can ask for an account of their own, in the browser or with
+`lanista signup`. The account is made when an admin approves it: lanista users approve <userID>
+
+Without --uses and --expires the link works until somebody deletes it.
+
+Usage:
+  lanista invite create [flags]
+
+Examples:
+  lanista invite create --name team
+  lanista invite create --name class --group class-a --uses 20 --expires 7d --no-approval --vms 5
+
+Flags:
+      --cpu int          how many CPU cores each new user may use (0: the usual limit)
+      --expires string   how long the link works, like 7d or 12h (default: until it is deleted)
+  -g, --group string     new users become members of this group
+  -h, --help             help for create
+  -n, --name string      what the link is for, to recognize it
+      --no-approval      make the accounts at once, without asking an admin
+      --ram int          how much RAM in GB each new user may use (0: the usual limit)
+      --ranges int       how many ranges each new user may have (0: the usual limit)
+      --uses int         how many people can use the link (0: any number)
+      --vms int          how many VMs each new user may have (0: the usual limit)
+```
+
+#### `lanista invite list`
+
+```text
+Show the links
+
+Usage:
+  lanista invite list [flags]
+
+Aliases:
+  list, status
+
+Flags:
+  -h, --help   help for list
+```
+
+#### `lanista invite rm`
+
+```text
+Delete a link. Accounts and requests that were made with it stay
+
+Usage:
+  lanista invite rm <id> [flags]
+
+Aliases:
+  rm, remove, delete
+
+Flags:
+  -h, --help        help for rm
+      --no-prompt   skip the confirmation prompt
+```
+
 ### `lanista mcp`
 
 ```text
@@ -2823,6 +2904,25 @@ Flags:
   -h, --help   help for list
 ```
 
+### `lanista signup`
+
+```text
+Make your own account with a link that you got from an admin. Asks for your name, a user ID and a password, waits
+until the account is ready, and saves the address of the server and your API key on this computer.
+
+Usage:
+  lanista signup <link> [flags]
+
+Examples:
+  lanista signup 'https://203.0.113.5:8080/ui/#/signup/xxxxxxxx'
+
+Flags:
+  -h, --help              help for signup
+  -n, --name string       your name (omit to be asked for it)
+  -p, --password string   your password, 8 to 71 characters (omit to be asked for it)
+  -i, --userid string     the user ID that you want, typically your initials (omit to be asked for it)
+```
+
 ### `lanista snapshots`
 
 ```text
@@ -3588,11 +3688,14 @@ Aliases:
 Available Commands:
   add         Add a user to Lanista
   apikey      Get a new Lanista apikey for a user
+  approve     Make the accounts of people who asked for one (admin only)
   creds       Perform actions related to Proxmox credentials
   demote      Make an admin a normal user
   list        List information about a user (alias: status)
   promote     Make a user an admin of Lanista
+  reject      Refuse people who asked for an account (admin only)
   rm          Remove a user from Lanista
+  waiting     Show who asked for an account with an invite link (admin only)
   wireguard   Get the Lanista wireguard configuration for a user
 
 Flags:
@@ -3628,6 +3731,19 @@ Flags:
   -h, --help        help for apikey
       --no-prompt   skip the confirmation prompt
       --value       output only the API key value without table formatting
+```
+
+#### `lanista users approve`
+
+```text
+Make the accounts of people who asked for one (admin only)
+
+Usage:
+  lanista users approve <userID>... [flags]
+
+Flags:
+  -h, --help      help for approve
+      --no-wait   return at once instead of waiting for the accounts
 ```
 
 #### `lanista users creds`
@@ -3714,6 +3830,18 @@ Flags:
   -i, --userid string   the UserID of the user
 ```
 
+#### `lanista users reject`
+
+```text
+Refuse people who asked for an account (admin only)
+
+Usage:
+  lanista users reject <userID>... [flags]
+
+Flags:
+  -h, --help   help for reject
+```
+
 #### `lanista users rm`
 
 ```text
@@ -3730,6 +3858,18 @@ Flags:
   -h, --help            help for rm
       --no-prompt       skip the confirmation prompt
   -i, --userid string   the UserID of the user to remove
+```
+
+#### `lanista users waiting`
+
+```text
+Show who asked for an account with an invite link (admin only)
+
+Usage:
+  lanista users waiting [flags]
+
+Flags:
+  -h, --help   help for waiting
 ```
 
 #### `lanista users wireguard`
