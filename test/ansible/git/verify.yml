@@ -75,7 +75,7 @@
         ip -n peer link set peer0 up
         try() { ip netns exec peer curl -s -m 5 -o /dev/null -w '%{http_code}' --interface "$1" -H 'X-Forwarded-For: 198.51.100.7' http://192.0.2.5/robots.txt || true; }
         echo "lanista=$(try 192.0.2.254) router=$(try 192.0.2.101)"
-        tail -1 /var/lib/gitlab/logs/nginx/gitlab_access.log | cut -d ' ' -f 1
+        grep ' /robots.txt ' /var/lib/gitlab/logs/nginx/gitlab_access.log | tail -1 | cut -d ' ' -f 1
       register: reach
       changed_when: false
       failed_when: reach.stdout_lines != ['lanista=200 router=000', '198.51.100.7']
