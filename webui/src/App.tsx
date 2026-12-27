@@ -19,6 +19,7 @@ import { ConsolePage } from './pages/Console';
 import { ExercisesPage } from './pages/Exercises';
 import { GoldenPage } from './pages/Golden';
 import { GroupsPage } from './pages/Groups';
+import { GitPage } from './pages/Git';
 import { GuacamolePage } from './pages/Guacamole';
 import { NetworkPage } from './pages/Network';
 import { RangePage } from './pages/Range';
@@ -71,11 +72,13 @@ const GROUPS: { label: string; pages: PageDef[] }[] = [
       { id: 'ranges', label: 'Ranges', about: 'Every range you can use, and who has access.', render: () => <RangesPage /> },
       { id: 'tailnets', label: 'Tailnets', about: 'Private networks that join devices and ranges.', render: () => <TailnetsPage /> },
       { id: 'groups', label: 'Groups', about: 'Share ranges and blueprints with several people at once.', admin: true, render: () => <GroupsPage /> },
-      { id: 'admin', label: 'Admin', about: 'The people who can use this server, and remote desktops with Guacamole.', admin: true, render: () => <AdminPage /> },
+      { id: 'admin', label: 'Admin', about: 'The people who can use this server, and the optional Guacamole and Git server.', admin: true, render: () => <AdminPage /> },
     ],
   },
 ];
-/** Not in the menu: Guacamole sends people here who have no session yet. */
+/** Not in the menu, like the next one: the Git server sends people here who have no session yet. */
+const GIT_PAGE: PageDef = { id: 'connect', label: 'Git server', about: 'Repositories for you and your groups.', render: () => <GitPage /> };
+/** Guacamole sends people here who have no session yet. */
 const GUACAMOLE_PAGE: PageDef = { id: 'connect', label: 'Guacamole', about: 'Remote desktops and terminals in the browser.', render: () => <GuacamolePage /> };
 const USER_PAGE: PageDef = { id: 'user', label: 'User', about: 'Your limits, WireGuard file, password and API key.', render: () => <UserPage /> };
 
@@ -335,7 +338,7 @@ function Shell() {
   const groups = GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => !p.admin || user.isAdmin) }));
   const consoleVM = /^(console|remote)\/(\d+)$/.exec(route);
   const pages = [...groups.flatMap((g) => g.pages), USER_PAGE];
-  const page = route === 'guacamole' ? GUACAMOLE_PAGE : (pages.find((p) => p.id === route) ?? pages[0]);
+  const page = route === 'guacamole' ? GUACAMOLE_PAGE : route.split('?')[0] === 'git' ? GIT_PAGE : (pages.find((p) => p.id === route) ?? pages[0]);
   const version = useAsync(() => client.version(), [client]);
   useEffect(() => {
     setMenu(false);

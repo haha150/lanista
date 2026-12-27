@@ -1,0 +1,57 @@
+---
+# lanista-ext: packages, firewall and Docker of the Git server's VM.
+# lanista_git_services: false leaves systemd alone (for tests in a container).
+- name: Create the Docker configuration directory
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+# All containers use the host's network. Written before Docker is installed, so Docker never adds its bridge or firewall rules.
+- name: Configure Docker without its own network
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "bridge": "none",
+        "iptables": false,
+        "ip6tables": false,
+        "ip-forward": false,
+        "log-driver": "json-file",
+        "log-opts": {"max-size": "10m", "max-file": "3"}
+      }
+    mode: "0644"
+  register: git_docker_config
+
+- name: Install Docker and nftables
+  ansible.builtin.apt:
+    name: [docker.io, docker-cli, docker-compose, apparmor, ca-certificates, nftables]
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+  register: git_packages
+  until: git_packages is successful
+  retries: 3
+  delay: 10
+
+- name: Write the firewall
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0644"
+    validate: nft -c -f %s
+  register: git_firewall
+
+- name: Load the firewall now and at every start
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: "{{ 'restarted' if git_firewall is changed else 'started' }}"
+  when: lanista_git_services | default(true)
+
+- name: Start Docker now and at every start
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: "{{ 'restarted' if git_docker_config is changed else 'started' }}"
+  when: lanista_git_services | default(true)

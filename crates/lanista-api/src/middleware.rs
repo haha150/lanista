@@ -38,21 +38,26 @@ pub fn before(ctx: &mut Ctx) -> Result<Option<Response>, ApiError> {
 }
 
 fn authenticate(ctx: &Ctx) -> Result<Option<User>, ApiError> {
-    let refuse = |message: String| Err(fail(StatusCode::UNAUTHORIZED, message));
     let key = ctx.header("X-API-KEY");
     if key.is_empty() {
         return crate::signin::user_from_token(ctx);
     }
+    user_of_key(&ctx.app, key).map(Some)
+}
+
+/// Whose API key it is.
+pub fn user_of_key(app: &App, key: &str) -> Result<User, ApiError> {
+    let refuse = |message: String| Err(fail(StatusCode::UNAUTHORIZED, message));
     let [user_id, _] = key.split('.').collect::<Vec<_>>()[..] else {
         return refuse("Malformed API Key provided".into());
     };
-    let Some(user) = User::find(&ctx.app.db, "userID", user_id)? else {
+    let Some(user) = User::find(&app.db, "userID", user_id)? else {
         return refuse("Invalid API key".into());
     };
     if !crypto::check_hash(key, user.hashed_api_key()) {
         return refuse("Invalid API key".into());
     }
-    Ok(Some(user))
+    Ok(user)
 }
 
 /// `?userID=` lets an admin act for somebody else, `?rangeID=` names a range other than the default one.

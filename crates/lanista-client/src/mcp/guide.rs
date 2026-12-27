@@ -104,6 +104,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "docs/infrastructure-operations/DNS.md"
     ),
     page!(
+        "git",
+        "the optional Git server",
+        "docs/infrastructure-operations/git.md"
+    ),
+    page!(
         "guacamole",
         "all machines in the browser",
         "docs/infrastructure-operations/guacamole.md"

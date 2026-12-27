@@ -1,0 +1,4 @@
+# The only place with versions. For an update, change git_image_version and the digest here, and VERSION in the API.
+# Stay on a version with long-term support: https://forgejo.org/releases/
+git_image_version: "15.0.15"
+git_image: codeberg.org/forgejo/forgejo:15.0.15-rootless@sha256:976f532ed1953db0464b45f7efacaf5a28da77b57cd2ce56fb5c00a4bc2d8507

@@ -235,6 +235,10 @@ const ACTIONS: &[(&str, &str, bool)] = &[
     ("POST /user/credentials", "changed a password", false),
     ("POST /user/default-range", "", false),
     ("POST /user/provision-oauth2", "", false), // nobody is signed in
+    ("POST /git/deploy", "installed the Git server", false),
+    ("DELETE /git/deploy", "removed the Git server", false),
+    ("POST /git/sync", "", false),
+    ("POST /git/open", "", false),
     ("POST /guacamole/deploy", "installed Guacamole", false),
     ("DELETE /guacamole/deploy", "removed Guacamole", false),
     (

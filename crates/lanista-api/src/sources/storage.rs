@@ -80,7 +80,7 @@ pub fn check_git_ref(name: &str) -> anyhow::Result<()> {
 
 /// git with the settings of the user of the service: keys and credentials of an operator work. It never asks
 /// anything, and nothing in a repository can make it run a program.
-fn git(app: &App, directory: Option<&Path>) -> Command {
+fn git(app: &App, directory: Option<&Path>, more: &[(String, String)]) -> Command {
     const SETTINGS: &[(&str, &str)] = &[
         // The other service may own the files
         ("safe.directory", "*"),
@@ -92,8 +92,10 @@ fn git(app: &App, directory: Option<&Path>) -> Command {
         command.arg("-C").arg(directory);
     }
     // By the environment, because `-c` does not reach the programs that git starts itself
-    command.env("GIT_CONFIG_COUNT", SETTINGS.len().to_string());
-    for (i, (key, value)) in SETTINGS.iter().enumerate() {
+    let more = more.iter().map(|(key, value)| (&**key, &**value));
+    let settings: Vec<(&str, &str)> = SETTINGS.iter().copied().chain(more).collect();
+    command.env("GIT_CONFIG_COUNT", settings.len().to_string());
+    for (i, (key, value)) in settings.iter().enumerate() {
         command.env(format!("GIT_CONFIG_KEY_{i}"), key);
         command.env(format!("GIT_CONFIG_VALUE_{i}"), value);
     }
@@ -117,14 +119,23 @@ fn run_git(mut command: Command, arguments: &[&str]) -> anyhow::Result<()> {
 
 /// The output of a git command in a directory; `None` when it fails.
 pub fn git_output(app: &App, directory: &Path, arguments: &[&str]) -> Option<String> {
-    let output = git(app, Some(directory)).args(arguments).output().ok()?;
+    let output = git(app, Some(directory), &[])
+        .args(arguments)
+        .output()
+        .ok()?;
     let text = String::from_utf8(output.stdout).ok()?;
     output.status.success().then(|| text.trim().to_owned())
 }
 
 /// Clones a repository, or brings the clone to the newest state of `name`: a branch, tag or commit, empty for the
-/// default branch.
-pub fn clone_or_update(app: &App, to: &Path, url: &str, name: &str) -> anyhow::Result<()> {
+/// default branch. `settings` are more settings for git.
+pub fn clone_or_update(
+    app: &App,
+    to: &Path,
+    url: &str,
+    name: &str,
+    settings: &[(String, String)],
+) -> anyhow::Result<()> {
     check_git_url(url)?;
     check_git_ref(name)?;
     let name = if name.is_empty() { "HEAD" } else { name };
@@ -138,20 +149,28 @@ pub fn clone_or_update(app: &App, to: &Path, url: &str, name: &str) -> anyhow::R
                 arguments.extend(["--branch", name]);
             }
             arguments.extend(["--", url, target]);
-            return run_git(git(app, None), &arguments);
+            return run_git(git(app, None, settings), &arguments);
         }
         // `clone` does not take a commit
         let first = || {
-            run_git(git(app, None), &["init", "--quiet", "--", target])?;
-            run_git(git(app, Some(to)), &["remote", "add", "--", "origin", url])?;
-            update(app, to, name)
+            run_git(git(app, None, settings), &["init", "--quiet", "--", target])?;
+            run_git(
+                git(app, Some(to), settings),
+                &["remote", "add", "--", "origin", url],
+            )?;
+            update(app, to, name, settings)
         };
         return first().inspect_err(|_| drop(fs::remove_dir_all(to)));
     }
-    update(app, to, name)
+    update(app, to, name, settings)
 }
 
-fn update(app: &App, directory: &Path, name: &str) -> anyhow::Result<()> {
+fn update(
+    app: &App,
+    directory: &Path,
+    name: &str,
+    settings: &[(String, String)],
+) -> anyhow::Result<()> {
     for arguments in [
         ["fetch", "--depth", "1", "origin", name].as_slice(),
         // Not by name: a shallow clone knows no other branches than its first one
@@ -159,7 +178,7 @@ fn update(app: &App, directory: &Path, name: &str) -> anyhow::Result<()> {
         &["submodule", "sync", "--recursive"],
         &["submodule", "update", "--init", "--recursive"],
     ] {
-        run_git(git(app, Some(directory)), arguments)?;
+        run_git(git(app, Some(directory), settings), arguments)?;
     }
     Ok(())
 }
@@ -356,7 +375,7 @@ mod tests {
         let to = t.path("sources/x");
         let url = "https://git.test/r";
         let read = |name: &str| fs::read_to_string(to.join(name)).unwrap();
-        clone_or_update(&t, &to, url, "").unwrap();
+        clone_or_update(&t, &to, url, "", &[]).unwrap();
         assert_eq!((read("f"), read("sub/s")), ("2\n".into(), "sub\n".into()));
         // Changes on both sides: the new state wins
         fs::write(to.join("f"), "local").unwrap();
@@ -365,26 +384,26 @@ mod tests {
             &repositories.join("r"),
             &format!("echo 3 > f && {commit}"),
         );
-        clone_or_update(&t, &to, url, "HEAD").unwrap();
+        clone_or_update(&t, &to, url, "HEAD", &[]).unwrap();
         assert_eq!(read("f"), "3\n");
-        clone_or_update(&t, &to, url, "other").unwrap();
+        clone_or_update(&t, &to, url, "other", &[]).unwrap();
         assert_eq!(read("f"), "other\n");
-        clone_or_update(&t, &to, url, &first).unwrap();
+        clone_or_update(&t, &to, url, &first, &[]).unwrap();
         assert_eq!(read("f"), "1\n");
-        let error = clone_or_update(&t, &to, url, "missing").unwrap_err();
+        let error = clone_or_update(&t, &to, url, "missing", &[]).unwrap_err();
         assert!(
             error.to_string().starts_with("git fetch failed: "),
             "{error}"
         );
         // From the beginning with a commit, and with one that does not exist
         let to = t.path("sources/y");
-        clone_or_update(&t, &to, url, &first).unwrap();
+        clone_or_update(&t, &to, url, &first, &[]).unwrap();
         assert_eq!(fs::read_to_string(to.join("f")).unwrap(), "1\n");
         assert_eq!(fs::read_to_string(to.join("sub/s")).unwrap(), "sub\n");
         let to = t.path("sources/z");
-        assert!(clone_or_update(&t, &to, url, &"0".repeat(40)).is_err());
+        assert!(clone_or_update(&t, &to, url, &"0".repeat(40), &[]).is_err());
         assert!(!to.exists());
-        assert!(clone_or_update(&t, &to, "/srv/x", "").is_err());
+        assert!(clone_or_update(&t, &to, "/srv/x", "", &[]).is_err());
     }
 
     #[test]

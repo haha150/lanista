@@ -1,0 +1,485 @@
+//! One Git server for the whole server: Forgejo in the VM ADMIN-git. It is optional.
+//!
+//! `sync` gives it Lanista's users and groups, `proxy` lets browsers and Git in, on a port of its own: pages that
+//! users make must not have the same origin as the web UI.
+
+mod proxy;
+mod sync;
+
+pub use proxy::listen;
+
+use crate::ansible::{Playbook, run_playbook};
+use crate::app::App;
+use crate::http::{Answer, ApiError, Caller, Ctx, fail, json, ok, result};
+use crate::models::User;
+use crate::web_proxy::{Sessions, secret};
+use anyhow::{Context, anyhow, ensure};
+use chrono::{DateTime, SecondsFormat, Utc};
+use http::StatusCode;
+use http::header::CACHE_CONTROL;
+use parking_lot::Mutex;
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+const VERSION: &str = "15.0.15";
+const ADDRESS: &str = "192.0.2.5:3000";
+/// Lanista's account in Forgejo. User IDs have no dash, so nobody can have this name.
+const ADMIN: &str = "lanista-sync";
+const SYNC_EVERY: Duration = Duration::from_secs(60);
+const FILE: &str = "install/git.json";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum State {
+    #[default]
+    Absent,
+    Deploying,
+    Running,
+    /// Only in answers: it should run, but the last sync failed.
+    Unreachable,
+    Failed,
+}
+
+/// What survives a restart of Lanista. No `Debug`: it contains secrets.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Saved {
+    state: State,
+    error: String,
+    /// Where people find it, with a slash at the end.
+    url: String,
+    /// Where people find Lanista, without one.
+    home: String,
+    /// The name of the header that tells Forgejo who the user is.
+    auth_header: String,
+    /// Of Lanista's account.
+    token: String,
+    /// The names in Forgejo by record ID. A new user with an old name must not get the repositories of the old one.
+    accounts: BTreeMap<String, String>,
+    organizations: BTreeMap<String, String>,
+}
+
+/// The answer of `GET /git`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Status {
+    state: State,
+    version: &'static str,
+    error: String,
+    url: String,
+    /// Of the user who asks. Empty before the first sync.
+    account: String,
+    last_sync: String,
+    accounts: usize,
+    organizations: usize,
+}
+
+#[derive(Default)]
+struct Service {
+    now: Mutex<Now>,
+    /// Locked during a sync, so that there is one at a time.
+    syncing: Mutex<()>,
+    sessions: Sessions,
+    /// Where Forgejo is, for tests.
+    address: OnceLock<String>,
+}
+
+#[derive(Default)]
+struct Now {
+    saved: Saved,
+    loaded: bool,
+    /// A playbook runs.
+    busy: bool,
+    last_sync: Option<DateTime<Utc>>,
+    sync_error: String,
+}
+
+impl Now {
+    fn load(&mut self, app: &App) -> anyhow::Result<()> {
+        if self.loaded {
+            return Ok(());
+        }
+        let mut saved: Saved = match std::fs::read(app.path(FILE)) {
+            Ok(data) => {
+                serde_json::from_slice(&data).context("cannot read the Git server's settings")?
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Saved::default(),
+            Err(e) => return Err(e).context("cannot read the Git server's settings"),
+        };
+        if saved.state == State::Deploying {
+            saved.state = State::Failed;
+            saved.error = "Lanista was restarted during the deployment. Deploy again.".into();
+        }
+        (self.saved, self.loaded) = (saved, true);
+        Ok(())
+    }
+
+    /// Replaces the file in one step: a half-written one would lose who has which account.
+    fn save(&self, app: &App) -> anyhow::Result<()> {
+        let new = app.path(format!("{FILE}.new"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true).mode(0o600);
+        options
+            .open(&new)?
+            .write_all(&serde_json::to_vec_pretty(&self.saved)?)?;
+        Ok(std::fs::rename(new, app.path(FILE))?)
+    }
+}
+
+/// Settings for git, so that a source can be a repository on our own Git server. Lanista then reads it directly and as the
+/// owner of the source. Empty for other addresses.
+pub fn settings_for(app: &App, owner: &str, url: &str) -> Vec<(String, String)> {
+    let mut now = Now::default(); // from the file: this can be the other service
+    if let Err(e) = now.load(app) {
+        tracing::error!("Git server: {e:#}");
+    }
+    let saved = now.saved;
+    let ours = !saved.url.is_empty() && url.starts_with(&saved.url);
+    let (true, Some(account)) = (ours, saved.accounts.get(owner)) else {
+        return Vec::new();
+    };
+    let direct = format!("http://{}/", service(app).address());
+    vec![
+        (format!("url.{direct}.insteadOf"), saved.url),
+        (
+            format!("http.{direct}.extraHeader"),
+            format!("{}: {account}", saved.auth_header),
+        ),
+        // The header is only for the Git server
+        (format!("http.{direct}.followRedirects"), "false".into()),
+        (format!("http.{direct}.proxy"), String::new()),
+    ]
+}
+
+fn service(app: &App) -> Arc<Service> {
+    app.state()
+}
+
+impl Service {
+    fn address(&self) -> String {
+        self.address
+            .get()
+            .map_or_else(|| ADDRESS.into(), Clone::clone)
+    }
+
+    fn saved(&self, app: &App) -> anyhow::Result<Saved> {
+        let mut now = self.now.lock();
+        now.load(app)?;
+        Ok(now.saved.clone())
+    }
+
+    /// Changes what is saved, or nothing when that fails.
+    fn change(&self, app: &App, change: impl FnOnce(&mut Saved)) -> anyhow::Result<()> {
+        let mut now = self.now.lock();
+        now.load(app)?;
+        let before = now.saved.clone();
+        change(&mut now.saved);
+        now.save(app).inspect_err(|_| now.saved = before)
+    }
+
+    fn status(&self, app: &App, user: &User) -> anyhow::Result<Status> {
+        let mut now = self.now.lock();
+        now.load(app)?;
+        let saved = &now.saved;
+        let (state, error) = match saved.state {
+            State::Running if !now.sync_error.is_empty() => (State::Unreachable, &now.sync_error),
+            state => (state, &saved.error),
+        };
+        Ok(Status {
+            state,
+            version: VERSION,
+            error: error.clone(),
+            url: saved.url.clone(),
+            account: saved.accounts.get(user.id()).cloned().unwrap_or_default(),
+            last_sync: now.last_sync.map_or(String::new(), |t| {
+                t.to_rfc3339_opts(SecondsFormat::Secs, true)
+            }),
+            accounts: saved.accounts.len(),
+            organizations: saved.organizations.len(),
+        })
+    }
+
+    /// Marks a playbook as running, until `end`.
+    fn begin(&self, app: &App, change: impl FnOnce(&mut Saved)) -> Result<Saved, ApiError> {
+        {
+            let mut now = self.now.lock();
+            now.load(app)?;
+            if now.busy {
+                let message = "The Git server is being deployed, updated or removed right now";
+                return Err(fail(StatusCode::CONFLICT, message));
+            }
+            now.busy = true;
+        }
+        let changed = self.change(app, change).and_then(|()| self.saved(app));
+        changed.map_err(|e| {
+            self.now.lock().busy = false;
+            e.into()
+        })
+    }
+
+    /// `error` is empty when all went well.
+    fn end(&self, app: &App, state: State, error: String) {
+        let done = self.change(app, |saved| {
+            if state == State::Absent {
+                *saved = Saved::default(); // the accounts went with the VM
+            }
+            (saved.state, saved.error) = (state, error);
+        });
+        if let Err(e) = done {
+            tracing::error!("Git server: {e:#}");
+        }
+        let mut now = self.now.lock();
+        now.busy = false;
+        now.sync_error.clear();
+        if state == State::Absent {
+            now.last_sync = None;
+        }
+    }
+}
+
+fn admins_only(ctx: &Ctx) -> Result<(), ApiError> {
+    if ctx.user()?.is_admin() {
+        return Ok(());
+    }
+    let message = "only admins can manage the Git server";
+    Err(fail(StatusCode::FORBIDDEN, message))
+}
+
+fn running(ctx: &Ctx) -> Result<Arc<Service>, ApiError> {
+    let service = service(&ctx.app);
+    if service.saved(&ctx.app)?.state == State::Running {
+        return Ok(service);
+    }
+    Err(fail(StatusCode::CONFLICT, "The Git server is not running"))
+}
+
+fn bad_gateway(e: anyhow::Error) -> ApiError {
+    fail(StatusCode::BAD_GATEWAY, format!("{e:#}"))
+}
+
+/// Returns the new token of Lanista's account, or nothing when the old one still works. The playbook gets secrets, so
+/// what is logged here must not contain them. A panic is an error too: otherwise the service would be busy until the next restart.
+fn play(caller: &Caller, saved: &Saved, tags: &str) -> anyhow::Result<String> {
+    let app = &caller.app;
+    let mut token = tempfile::NamedTempFile::new()?;
+    let extra_vars: Map<String, Value> = Map::from_iter(
+        [
+            ("git_version", VERSION),
+            ("git_auth_header", &saved.auth_header),
+            ("git_admin", ADMIN),
+            ("git_url", &saved.url),
+            ("git_token", &saved.token),
+            (
+                "git_token_file",
+                token.path().to_str().context("temporary directory")?,
+            ),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.into())),
+    );
+    // Everybody can see the arguments of a process, so the variables go through a file that only we can read
+    let mut private = tempfile::NamedTempFile::new()?;
+    serde_json::to_writer(&mut private, &extra_vars)?;
+    private.flush()?;
+    let playbook = Playbook {
+        playbooks: vec![app.path("ansible/range-management/git.yml")],
+        extra_vars_files: vec![private.path().to_owned()],
+        tags: tags.into(),
+        log_file: Some(app.path("install/git.log")),
+        ..Playbook::default()
+    };
+    let mut error = match catch_unwind(AssertUnwindSafe(|| run_playbook(caller, playbook))) {
+        Ok(Ok(_)) => {
+            // By its name: Ansible replaces the file
+            let text = std::fs::read_to_string(token.path())?;
+            token.as_file_mut().set_len(0)?;
+            return Ok(text.trim().to_owned());
+        }
+        Ok(Err(e)) => e.message,
+        Err(_) => "panic".into(),
+    };
+    for secret in [&saved.auth_header, &saved.token] {
+        if !secret.is_empty() {
+            error = error.replace(secret.as_str(), "***");
+        }
+    }
+    tracing::error!("Git server playbook: {error}");
+    Err(anyhow!("Ansible failed. The log says why."))
+}
+
+/// `GET /git`: does it run, and where
+pub fn get_git(ctx: &Ctx) -> Answer {
+    let status = service(&ctx.app).status(&ctx.app, ctx.user()?)?;
+    json(StatusCode::OK, &status)
+}
+
+/// `GET /git/logs`: the log of the last deployment
+pub fn get_git_logs(ctx: &Ctx) -> Answer {
+    admins_only(ctx)?;
+    match std::fs::read(ctx.app.path("install/git.log")) {
+        Ok(log) => ok(String::from_utf8_lossy(&log)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ok(""),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Deploy {
+    /// How the admin reaches Lanista: the Git server gets the same name.
+    home: String,
+    /// Another address for the Git server, behind a proxy for example.
+    url: String,
+}
+
+/// `https://name` or `https://name:port`, without anything else.
+fn origin(address: &str) -> anyhow::Result<url::Url> {
+    let url = url::Url::parse(address.trim_end_matches('/'))
+        .with_context(|| format!("{address:?} is not an address"))?;
+    let plain = url.scheme() == "https"
+        && url.has_host()
+        && url.path() == "/"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none();
+    ensure!(
+        plain,
+        "{address:?} must be like https://lanista.example.com"
+    );
+    Ok(url)
+}
+
+/// Returns `url` and `home` as they are saved. What is missing stays as it was.
+fn addresses(body: &Deploy, saved: &Saved, port: i64) -> anyhow::Result<(String, String)> {
+    let home = match (body.home.as_str(), saved.home.as_str()) {
+        ("", "") => anyhow::bail!("home is missing: the address of Lanista"),
+        ("", old) => origin(old)?,
+        (new, _) => origin(new)?,
+    };
+    let url = if !body.url.is_empty() {
+        origin(&body.url)?
+    } else if !saved.url.is_empty() {
+        origin(&saved.url)?
+    } else {
+        let mut url = home.clone();
+        let port = u16::try_from(port).context("git_port")?;
+        let done = url.set_port(Some(port));
+        done.map_err(|()| anyhow!("the address has no port"))?;
+        url
+    };
+    let home = home.as_str().trim_end_matches('/').to_owned();
+    Ok((url.into(), home))
+}
+
+/// `POST /git/deploy`: creates, updates or repairs the VM
+pub fn deploy_git(ctx: &Ctx) -> Answer {
+    admins_only(ctx)?;
+    ctx.range()?; // Ansible runs with the VMs of the admin's range
+    let invalid = |message: String| fail(StatusCode::BAD_REQUEST, message);
+    let body: Deploy = ctx
+        .json()
+        .map_err(|e| invalid(format!("invalid body: {}", e.message)))?;
+    let caller = ctx.caller()?;
+    let service = service(&ctx.app);
+    let before = service.saved(&ctx.app)?;
+    let (url, home) = addresses(&body, &before, ctx.app.config().git_port)
+        .map_err(|e| invalid(format!("{e:#}")))?;
+    let saved = service.begin(&ctx.app, |saved| {
+        (saved.state, saved.error) = (State::Deploying, String::new());
+        (saved.url, saved.home) = (url, home);
+        if saved.auth_header.is_empty() {
+            saved.auth_header = format!("X-Lanista-{}", secret());
+        }
+    })?;
+    std::thread::spawn(move || {
+        let app = &caller.app;
+        let done = play(&caller, &saved, "").and_then(|token| match token.is_empty() {
+            true => Ok(()),
+            false => service.change(app, |saved| saved.token = token),
+        });
+        if let Err(e) = done {
+            return service.end(app, State::Failed, e.to_string());
+        }
+        service.end(app, State::Running, String::new());
+        if let Err(e) = service.sync(app) {
+            tracing::error!("Git server: {e:#}");
+        }
+    });
+    result(StatusCode::ACCEPTED, "Git server deploy started")
+}
+
+/// `DELETE /git/deploy`: removes the VM with all repositories
+pub fn remove_git(ctx: &Ctx) -> Answer {
+    admins_only(ctx)?;
+    ctx.range()?;
+    let caller = ctx.caller()?;
+    let service = service(&ctx.app);
+    let saved = service.begin(&ctx.app, |_| {})?;
+    if let Err(e) = play(&caller, &saved, "remove") {
+        service.end(&ctx.app, State::Failed, e.to_string());
+        return Err(fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()));
+    }
+    service.end(&ctx.app, State::Absent, String::new());
+    service.sessions.clear();
+    ok("Git server removed")
+}
+
+/// `POST /git/sync`: brings accounts and groups up to date now
+pub fn sync_git(ctx: &Ctx) -> Answer {
+    admins_only(ctx)?;
+    let service = running(ctx)?;
+    service.sync(&ctx.app).map_err(bad_gateway)?;
+    json(StatusCode::OK, &service.status(&ctx.app, ctx.user()?)?)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Open {
+    /// The page, for example `/red-team/tools`.
+    path: String,
+}
+
+/// `POST /git/open`: an address that signs the user in
+pub fn open_git(ctx: &Ctx) -> Answer {
+    let body: Open = ctx.json()?;
+    let service = running(ctx)?;
+    let user = ctx.user()?;
+    let mut saved = service.saved(&ctx.app)?;
+    if !saved.accounts.contains_key(user.id()) {
+        service.sync(&ctx.app).map_err(bad_gateway)?; // a new user
+        saved = service.saved(&ctx.app)?;
+    }
+    let path = utf8_percent_encode(proxy::own_path(&body.path), NON_ALPHANUMERIC);
+    let ticket = service.sessions.ticket(user);
+    let url = format!(
+        "{}{}?ticket={ticket}&to={path}",
+        saved.url,
+        &proxy::ENTER[1..]
+    );
+    Ok(json(StatusCode::OK, &json!({"url": url}))?.header(CACHE_CONTROL, "no-store"))
+}
+
+pub fn register_job(app: &Arc<App>) {
+    if app.is_root {
+        return;
+    }
+    let for_job = app.clone();
+    app.scheduler
+        .register("lanista-git-sync", SYNC_EVERY, move || {
+            let service = service(&for_job);
+            if service.saved(&for_job)?.state == State::Running {
+                service.sync(&for_job)?;
+            }
+            Ok(())
+        });
+}
+
+#[cfg(test)]
+mod tests;

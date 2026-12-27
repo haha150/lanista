@@ -255,6 +255,10 @@ $(HEADSCALE):
 test-tailnet: $(HEADSCALE) ## L1: tailnets against a real Headscale server
 	LANISTA_HEADSCALE_BIN=$(HEADSCALE) cargo test --locked -p lanista-api with_real_headscale -- --nocapture 2>&1 | scripts/one-test.sh
 
+.PHONY: test-git
+test-git: ## L2: test accounts and sign-in with a real Forgejo (needs docker)
+	test/git/run.sh
+
 .PHONY: test-guacamole
 test-guacamole: ## L2: test the Guacamole sync with a real Guacamole (needs docker)
 	test/guacamole/run.sh
@@ -264,7 +268,7 @@ test-ansible: ## L2: run Lanista Ansible task tests in Debian containers (needs 
 	bash test/ansible/run.sh $(ROLE)
 
 .PHONY: test
-test: lint test-unit test-install-script test-docs test-ansible test-guacamole ## L0-L2: everything that needs no lab
+test: lint test-unit test-install-script test-docs test-ansible test-git test-guacamole ## L0-L2: everything that needs no lab
 
 ##@ Tests (lab: need a Lanista test server, see test/README.md)
 

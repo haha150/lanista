@@ -33,6 +33,7 @@ Available Commands:
   connect     Show how to reach the machines of a range, or log in to one
   diagnostics Get system diagnostics from the Lanista server
   exercise    Objectives and scoring for ranges
+  git         Repositories for everybody, with one optional Git server
   golden      Save a deployed range and deploy copies of it in minutes
   groups      Perform actions related to groups
   guacamole   All your machines in the browser, with one optional VM for the whole server
@@ -1083,6 +1084,131 @@ Usage:
 
 Flags:
   -h, --help   help for submit
+```
+
+### `lanista git`
+
+```text
+A Git server (Forgejo) for the whole Lanista server: repositories, pull requests, issues and packages. An admin
+deploys it once. Everybody then has an account with their Lanista login, and every group has a place to share.
+
+Usage:
+  lanista git [command]
+
+Available Commands:
+  deploy      Deploy, update or repair the Git server (admin)
+  login       Let git on this computer use your Lanista login
+  logs        Show the log of the last deploy (admin)
+  open        Open the Git server in your browser
+  remove      Delete the Git server with all repositories (admin)
+  status      Show whether the Git server runs, and where
+  sync        Update accounts and groups on the Git server now (admin)
+
+Flags:
+  -h, --help   help for git
+```
+
+#### `lanista git deploy`
+
+```text
+Creates the VM ADMIN-git, or updates and repairs it when it is there already; the repositories stay. It needs
+2 GB of RAM, 2 cores, and the template debian-13-x64-server-template.
+People reach it at the name of the Lanista server, on port 8082 (git_port in config.yml).
+Shows the progress until it is done. The deploy goes on when you stop this command.
+
+Usage:
+  lanista git deploy [flags]
+
+Examples:
+  lanista git deploy
+  lanista git deploy --address https://git.example.com
+
+Flags:
+      --address string   another address that people use, for example of a proxy in front of it
+  -h, --help             help for deploy
+      --no-wait          return at once instead of showing the progress
+```
+
+#### `lanista git login`
+
+```text
+After this, git clone, git pull and git push work with the Git server without a password. It adds Lanista to
+your git settings, only for the address of the Git server. The API key stays where it is.
+
+Usage:
+  lanista git login [flags]
+
+Flags:
+  -h, --help   help for login
+      --undo   remove Lanista from your git settings
+```
+
+#### `lanista git logs`
+
+```text
+Show the log of the last deploy (admin)
+
+Usage:
+  lanista git logs [flags]
+
+Flags:
+  -h, --help   help for logs
+```
+
+#### `lanista git open`
+
+```text
+It also prints the address. The address signs you in, so do not share it. It works once, for one minute.
+
+Usage:
+  lanista git open [page] [flags]
+
+Examples:
+  lanista git open
+  lanista git open red-team/tools
+
+Flags:
+  -h, --help   help for open
+```
+
+#### `lanista git remove`
+
+```text
+Delete the Git server with all repositories (admin)
+
+Usage:
+  lanista git remove [flags]
+
+Aliases:
+  remove, rm
+
+Flags:
+  -h, --help        help for remove
+      --no-prompt   skip the confirmation prompt
+```
+
+#### `lanista git status`
+
+```text
+Show whether the Git server runs, and where
+
+Usage:
+  lanista git status [flags]
+
+Flags:
+  -h, --help   help for status
+```
+
+#### `lanista git sync`
+
+```text
+Lanista does this by itself every minute. Use it when a change does not show up.
+
+Usage:
+  lanista git sync [flags]
+
+Flags:
+  -h, --help   help for sync
 ```
 
 ### `lanista golden`

@@ -27,6 +27,7 @@ pub mod dto;
 pub mod evaluation;
 pub mod exercises;
 pub mod files;
+pub mod git;
 pub mod golden;
 pub mod groups;
 pub mod guacamole;
@@ -80,6 +81,7 @@ pub mod users;
 pub mod validate;
 pub mod vm_proxy;
 pub mod vms;
+mod web_proxy;
 pub mod webui;
 pub mod windows_esd;
 

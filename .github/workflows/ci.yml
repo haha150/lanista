@@ -84,6 +84,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # the libraries, compiled; not our own crates
       - run: make test-guacamole
 
+  git:
+    name: L2 git
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: make test-git
+
   build:
     name: build
     runs-on: ubuntu-24.04

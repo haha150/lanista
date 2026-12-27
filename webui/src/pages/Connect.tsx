@@ -3,6 +3,7 @@ import { encode } from 'uqr';
 import type { ConnectInfo, ConnectMachine, GuacamoleStatus } from '../api/types';
 import { Card, CopyButton, ErrorBox, Loading, Notice, download } from '../components';
 import { useSession } from '../context';
+import { GitLink } from './Git';
 import { inGuacamole, openInTab } from '../guacamole';
 import { useAction, useAsync, useInterval } from '../hooks';
 
@@ -33,6 +34,7 @@ export function ConnectPage() {
         <ErrorBox error={info.error} />
         {info.data ? <Machines info={info.data} guacamole={guacamole.data?.state} /> : null}
       </Card>
+      <GitLink />
       <p className="muted small">
         Without step 1, use “remote desktop here” and “SSH here”: they open in the browser. In a terminal, <code>lanista connect</code> shows this list and <code>lanista connect MACHINE</code> logs you in.
       </p>

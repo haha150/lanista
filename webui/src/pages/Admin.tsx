@@ -7,6 +7,7 @@ import { LimitsTable, type LimitRow } from '../limits';
 import { ActivityCard, AlertsCard } from './Alerts';
 import { BackupsCard } from './Backups';
 import { ClusterCard } from './Cluster';
+import { GitCard } from './Git';
 import { GuacamoleCard } from './Guacamole';
 
 const EMPTY: AddUserRequest = { userID: '', name: '', email: '', password: '', isAdmin: false };
@@ -124,6 +125,7 @@ export function AdminPage() {
       <BackupsCard />
       <ClusterCard />
       <GuacamoleCard />
+      <GitCard />
     </>
   );
 }

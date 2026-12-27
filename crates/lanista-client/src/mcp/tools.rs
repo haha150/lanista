@@ -171,7 +171,7 @@ impl Tools {
                  several hours, so tell the user now and then how far it is.",
                 object(
                     json!({
-                        "for": {"type": "string", "enum": ["range", "templates", "golden", "guacamole", "antisandbox"],
+                        "for": {"type": "string", "enum": ["range", "templates", "golden", "guacamole", "git", "antisandbox"],
                             "description": "range: a deploy or its removal; templates: builds of the user"},
                         "rangeID": text("Default: the user's default range"),
                         "seconds": {"type": "integer", "minimum": 0, "maximum": MAX_WAIT, "description": "Default: 50. 0 looks once."},
@@ -599,8 +599,8 @@ impl Connection {
                     json!({"state": if busy.is_empty() { "ready" } else { "saving" }, "saving": busy, "goldenRanges": all}),
                 )
             }
-            "guacamole" => {
-                let status = self.json("/guacamole", range)?;
+            "guacamole" | "git" => {
+                let status = self.json(&format!("/{what}"), range)?;
                 (status["state"] != "deploying", status)
             }
             "antisandbox" => {
@@ -610,7 +610,7 @@ impl Connection {
                 status["state"] = if busy { "working" } else { "ready" }.into();
                 (!busy, status)
             }
-            _ => bail!("\"for\" must be range, templates, golden, guacamole or antisandbox"),
+            _ => bail!("\"for\" must be range, templates, golden, guacamole, git or antisandbox"),
         })
     }
 }

@@ -15,6 +15,7 @@ mod connect;
 mod diagnostics;
 mod edit;
 mod exercise;
+mod git;
 mod golden;
 mod group;
 mod guacamole;
@@ -49,6 +50,7 @@ pub fn register(root: &mut Command) {
     diagnostics::register(root);
     group::register(root);
     connect::register(root);
+    git::register(root);
     guacamole::register(root);
     golden::register(root);
     exercise::register(root);

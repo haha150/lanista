@@ -156,7 +156,12 @@ pub fn apply(
             Err(e) => problem(format!("Range {id}"), Err(e)),
         }
     }
-    problem("Guacamole".into(), forget_guacamole(app, &all));
+    for (name, file, vm) in [
+        ("Guacamole", "install/guacamole.json", "ADMIN-guacamole"),
+        ("Git server", "install/git.json", "ADMIN-git"),
+    ] {
+        problem(name.into(), forget_service(app, &all, file, vm));
+    }
     problem("Tailnets".into(), move_tailnets(app, &manifest.public_ip));
 
     let templates: Vec<_> = missing
@@ -408,15 +413,19 @@ fn forget_missing_vms(app: &App, range: &mut Range, all: &[Resource]) -> anyhow:
     Ok(true)
 }
 
-/// Without its VM, Guacamole has to be deployed again. Its settings stay.
-fn forget_guacamole(app: &App, all: &[Resource]) -> anyhow::Result<()> {
-    let path = app.path("install/guacamole.json");
-    if !path.exists() || all.iter().any(|vm| vm.name == "ADMIN-guacamole") {
+/// Without its VM, a service has to be deployed again. Its settings stay.
+fn forget_service(app: &App, all: &[Resource], file: &str, vm: &str) -> anyhow::Result<()> {
+    let path = app.path(file);
+    if !path.exists() || all.iter().any(|v| v.name == vm) {
         return Ok(());
     }
     let mut saved: Map<String, Value> = serde_json::from_slice(&fs::read(&path)?)?;
     saved.remove("state");
     saved.remove("error");
+    // These were in the VM
+    for gone in ["accounts", "organizations", "token"] {
+        saved.remove(gone);
+    }
     fs::write(&path, serde_json::to_vec_pretty(&saved)?)?;
     Ok(())
 }

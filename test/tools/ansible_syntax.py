@@ -13,6 +13,7 @@ PLAYBOOKS = [
     "lanista-server/ansible/range-management/power.yml",
     "lanista-server/ansible/range-management/range-access.yml",
     "lanista-server/ansible/range-management/guacamole.yml",
+    "lanista-server/ansible/range-management/git.yml",
     "test/tools/source_syntax.yml",  # lanista: roles of source/
     "test/tools/bootstrap_syntax.yml",  # lanista F7: the include_tasks-only bootstrap files
 ] + sorted(glob.glob(os.path.join(ROOT, "test/ansible/*/converge.yml")))

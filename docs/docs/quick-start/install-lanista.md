@@ -133,6 +133,7 @@ router_dns_servers: []            # The DNS servers that the routers of ranges a
 # no_proxy: [git.example.com]     # What Lanista reaches without the proxy
 port: 8080                        # The TCP port the web UI and user-facing API listen on
 admin_port: 8081                  # The TCP port the admin API listens on (localhost only by default, all interfaces if expose_admin_port is true)
+git_port: 8082                    # The TCP port of the optional Git server. It is only open while there is one
 reserved_range_numbers:           # An array of range numbers that should not be used by users (see networking docs for more info), example: [1,2,3,4]
 data_directory: /opt/lanista/db     # The directory to store the lanista database and some lanista data. If you change it after the install, also change it in ReadWritePaths of /etc/systemd/system/lanista.service
 database_encryption_key: abc12... # The key used to encrypt data in the database. DO NOT CHANGE AFTER INSTALL

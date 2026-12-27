@@ -1,0 +1,21 @@
+---
+# lanista-ext: stop before anything is changed when the API sent something unusable
+- name: Read the image version
+  ansible.builtin.include_vars: images.yml
+
+- name: Check the version
+  ansible.builtin.assert:
+    that: git_version == git_image_version
+    fail_msg: "This Lanista installs Forgejo {{ git_image_version }}, not {{ git_version }}."
+    quiet: true
+
+# The values go into an env file without quoting
+- name: Check the other variables
+  ansible.builtin.assert:
+    that:
+      - git_auth_header is match('^[A-Za-z0-9-]+$')
+      - git_admin is match('^[a-z0-9_-]+$')
+      - git_url is match('^https://[A-Za-z0-9.:\[\]-]+/$')
+    fail_msg: "git_auth_header, git_admin or git_url is not valid."
+    quiet: true
+  no_log: true

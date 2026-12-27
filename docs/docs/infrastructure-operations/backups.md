@@ -14,7 +14,7 @@ smaller than 100 MB.
 | Range configs, and the SSH keys of their VMs | Built templates: build them again |
 | Your own templates, Ansible roles, collections and sources | ISO files |
 | `config.yml` | |
-| VPN keys, tailnets with their devices, and the Guacamole settings | Recorded Guacamole sessions |
+| VPN keys, tailnets with their devices, and the Guacamole settings | Recorded Guacamole sessions, and [repositories on the Git server](./git.md#backups) |
 
 ## Every day
 

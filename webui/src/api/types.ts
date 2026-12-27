@@ -345,6 +345,19 @@ export interface ConnectInfo {
   machines: ConnectMachine[];
 }
 
+/** The optional Git server. */
+export interface GitStatus {
+  state: 'absent' | 'deploying' | 'running' | 'unreachable' | 'failed';
+  version: string;
+  error: string;
+  url: string;
+  /** The name of the user's account there. */
+  account: string;
+  lastSync: string;
+  accounts: number;
+  organizations: number;
+}
+
 export interface GuacamoleSettings {
   fileTransfer: boolean;
   clipboard: boolean;

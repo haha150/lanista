@@ -275,6 +275,27 @@ def test_alerts_and_activity(browser, key):
     s.close()
 
 
+def test_git_server(browser, key):
+    """Without a Git server: the admin sees that it can be deployed, and nobody else sees it."""
+    s = Site(browser).sign_in_as_admin()
+    p = s.page
+    s.open("admin")
+    card = p.locator(".card", has=p.locator("h2", has_text=re.compile("^Git server")))
+    card.locator("text=not installed").wait_for()
+    assert card.locator("button", has_text="Deploy").is_enabled()
+    assert card.locator("button", has_text="Remove").count() == 0
+    card.scroll_into_view_if_needed()
+    s.shot("git-admin")
+    s.open("connect")
+    p.locator("h2", has_text="1. Connect your device").wait_for()
+    assert p.locator("h2", has_text="Git server").count() == 0
+    # Somebody whom the Git server sent here gets a clear answer, and no other site
+    p.goto(URL + "/ui/#/git?to=//evil.example")
+    p.locator("text=The Git server is not running").wait_for()
+    s.shot("git-closed")
+    s.close()
+
+
 def test_admin_rights(browser, key):
     """An admin makes a user an admin, takes it away again, and cannot do so for themselves."""
     s = Site(browser).sign_in_as_admin()
@@ -623,6 +644,8 @@ def test_guacamole_desktop(browser, key):
 
 
 def main():
+    if unknown := [name for name in sys.argv[1:] if not callable(globals().get(name)) or not name.startswith("test_")]:
+        sys.exit(f"there is no test {', '.join(unknown)}")
     if not URL or not os.environ.get("LANISTA_API_KEY"):
         sys.exit("set LANISTA_URL and LANISTA_API_KEY (see test/README.md)")
     OUT.mkdir(parents=True, exist_ok=True)

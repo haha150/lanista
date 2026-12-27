@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { GitStatus } from '../api/types';
+import { Card, ErrorBox, fmtDate, Loading, LogViewer, Notice } from '../components';
+import { useSession } from '../context';
+import { openInTab } from '../guacamole';
+import { useAction, useAsync, useInterval } from '../hooks';
+
+/** #/git?to=/a/b: the Git server sends people here who have no session yet, and this sends them back. */
+export function GitPage() {
+  const { client } = useSession();
+  const [error, setError] = useState<unknown>();
+  const go = useCallback(async () => {
+    setError(undefined);
+    try {
+      const to = new URLSearchParams(window.location.hash.split('?')[1]).get('to') ?? '/';
+      window.location.replace(await client.openGit(to));
+    } catch (e) {
+      setError(e);
+    }
+  }, [client]);
+  useEffect(() => void go(), [go]);
+  if (!error) return <p className="muted">Opening the Git server…</p>;
+  return (
+    <Card title="The Git server did not open">
+      <ErrorBox error={error} />
+      <button className="primary" onClick={() => void go()}>
+        Try again
+      </button>
+    </Card>
+  );
+}
+
+const STATES: Record<GitStatus['state'], { label: string; tone: string }> = {
+  absent: { label: 'not installed', tone: '' },
+  deploying: { label: 'deploying', tone: 'warn' },
+  running: { label: 'running', tone: 'ok' },
+  unreachable: { label: 'does not answer', tone: 'state-error' },
+  failed: { label: 'deploy failed', tone: 'state-error' },
+};
+
+/** For everybody: a way in, when there is a Git server. */
+export function GitLink() {
+  const { client } = useSession();
+  const status = useAsync(() => client.git(), [client]);
+  const action = useAction();
+  if (status.data?.state !== 'running') return null;
+  return (
+    <Card title="Git server" actions={<button onClick={() => void action.run(() => openInTab(() => client.openGit()))}>Open Git</button>}>
+      <p className="muted small">
+        Repositories for you and your groups. Your account there is <b>{status.data.account || 'made within a minute'}</b>. To use <code>git</code> on your computer, run{' '}
+        <code>lanista git login</code> once.
+      </p>
+      <ErrorBox error={action.error} />
+    </Card>
+  );
+}
+
+/** For admins: the server's Git server. */
+export function GitCard() {
+  const { client } = useSession();
+  const status = useAsync(() => client.git(), [client]);
+  const action = useAction();
+  const s = status.data;
+  const deploying = s?.state === 'deploying';
+  useInterval(status.reload, deploying ? 3000 : 15000);
+  const fetchLog = useCallback((cursor: number) => client.gitLog(cursor), [client]);
+
+  const act = async (fn: () => Promise<unknown>, message?: (r: unknown) => string, question?: string) => {
+    if (question && !window.confirm(question)) return;
+    await action.run(fn, message);
+    status.reload();
+  };
+  const isNew = s?.state === 'absent' || s?.state === 'failed';
+  const log = s ? <LogViewer key={s.state} fetchChunk={fetchLog} follow={deploying} /> : null;
+
+  return (
+    <Card
+      title={<>Git server {s ? <span className={`badge ${STATES[s.state].tone}`}>{STATES[s.state].label}</span> : null}</>}
+      actions={
+        s ? (
+          <>
+            <button
+              className={isNew ? 'primary' : ''}
+              disabled={action.busy || deploying}
+              onClick={() => act(() => client.deployGit(window.location.origin), undefined, isNew ? undefined : 'Update the Git server? It does not answer for a minute. The repositories stay.')}
+            >
+              {deploying ? 'Deploying…' : isNew ? 'Deploy' : 'Update'}
+            </button>
+            {s.state !== 'absent' ? (
+              <button
+                className="danger"
+                disabled={action.busy || deploying}
+                onClick={() => act(() => client.removeGit(), undefined, 'Remove the Git server? This deletes ALL repositories, issues and packages of everybody. Lanista has no backup of them.')}
+              >
+                Remove
+              </button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      <p className="muted small">
+        Optional. Repositories, pull requests, issues and packages with Forgejo. It runs in a VM of its own with 2 GB of RAM. People get in with their Lanista account, and every group
+        has a place to share.
+      </p>
+      <Loading show={status.loading && !s} />
+      <ErrorBox error={status.error ?? s?.error} />
+      <Notice message={action.message} />
+      <ErrorBox error={action.error} />
+      {s && s.state !== 'absent' ? (
+        <>
+          <div className="row wrap">
+            <span>
+              {s.url}, version {s.version}, {s.accounts} accounts, {s.organizations} groups. Last sync: {fmtDate(s.lastSync) || 'never'}
+            </span>
+            <button disabled={action.busy || s.state !== 'running'} onClick={() => act(() => openInTab(() => client.openGit()))}>
+              Open Git
+            </button>
+            <button
+              disabled={action.busy || deploying}
+              title="Bring accounts and groups up to date"
+              onClick={() => act(() => client.syncGit(), (r) => `Synced ${(r as GitStatus).accounts} accounts`)}
+            >
+              Sync now
+            </button>
+          </div>
+          {deploying || s.state === 'failed' ? (
+            log
+          ) : (
+            <details>
+              <summary>Log of the last deploy</summary>
+              {log}
+            </details>
+          )}
+        </>
+      ) : null}
+    </Card>
+  );
+}

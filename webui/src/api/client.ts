@@ -27,6 +27,7 @@ import type {
   GoldenRange,
   Group,
   GroupQuota,
+  GitStatus,
   GroupMember,
   GuacamoleSettings,
   GuacamoleStatus,
@@ -293,6 +294,36 @@ export class LanistaClient {
   /** The range's SSH key as a zip file. */
   machineCredentials(): Promise<Blob> {
     return this.file('/range/machine-credentials', { rangeID: this.settings.rangeID });
+  }
+
+  // --- Git server --------------------------------------------------------------
+
+  git(): Promise<GitStatus> {
+    return this.request('GET', '/git');
+  }
+
+  /** An address that signs the user in and opens the page. It works once, within a minute. */
+  async openGit(path = '/'): Promise<string> {
+    return (await this.request<{ url: string }>('POST', '/git/open', { json: { path } })).url;
+  }
+
+  /** Also updates or repairs an existing one, without touching the repositories. home: the address of Lanista. */
+  deployGit(home: string): Promise<ResultMessage> {
+    return this.request('POST', '/git/deploy', { json: { home } });
+  }
+
+  /** Deletes the VM with all repositories. */
+  removeGit(): Promise<ResultMessage> {
+    return this.request('DELETE', '/git/deploy');
+  }
+
+  async gitLog(cursor = 0): Promise<LogChunk> {
+    const { result = '' } = await this.request<{ result?: string }>('GET', '/git/logs');
+    return { result: result.slice(cursor), cursor: result.length };
+  }
+
+  syncGit(): Promise<GitStatus> {
+    return this.request('POST', '/git/sync');
   }
 
   // --- Guacamole ---------------------------------------------------------------

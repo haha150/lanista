@@ -128,7 +128,8 @@ fn try_fetch(
     let directory = checkout_dir(app, source.id());
     let landed = match (source.r#type(), archive) {
         ("git", _) => {
-            clone_or_update(app, &directory, source.url(), source.r#ref())?;
+            let settings = crate::git::settings_for(app, source.owner(), source.url());
+            clone_or_update(app, &directory, source.url(), source.r#ref(), &settings)?;
             true
         }
         ("upload", Some((file, name))) => {

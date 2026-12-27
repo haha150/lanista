@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::models::{Table, User};
 use crate::sources::sync;
 use crate::{
-    activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, files,
+    activity, address_check, alerts, antisandbox, auto_shutdown, backup, default_roles, files, git,
     guacamole, host_users, inbound_wireguard, log_history, processes, provisioning, proxmox,
     ranges, sdn, tailnets, templates, updates, users,
 };
@@ -28,6 +28,7 @@ pub fn prepare(app: &Arc<App>) -> anyhow::Result<()> {
     activity::register_job(app);
     backup::register_job(app);
     tailnets::register_job(app);
+    git::register_job(app);
     guacamole::register_job(app);
     antisandbox::register_job(app);
     inbound_wireguard::apply_port_forwards(app);

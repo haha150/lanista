@@ -13,6 +13,7 @@ use crate::ansible::{Playbook, run_playbook};
 use crate::app::App;
 use crate::connect::ConnectLogin;
 use crate::http::{Answer, ApiError, Caller, Ctx, fail, json, ok, result};
+use crate::web_proxy::{Sessions, secret};
 use crate::{connect, remote};
 use anyhow::{Context, anyhow};
 use base64::Engine;
@@ -20,7 +21,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, SecondsFormat, Utc};
 use http::StatusCode;
 use http::header::CACHE_CONTROL;
-use lanista_core::crypto;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -103,7 +103,7 @@ struct Service {
     now: Mutex<Now>,
     /// Locked during a sync, so that there is one at a time.
     api: Mutex<Option<sync::Api>>,
-    sessions: proxy::Sessions,
+    sessions: Sessions,
     /// Where Guacamole is, for tests.
     address: OnceLock<String>,
 }
@@ -337,11 +337,6 @@ pub fn deploy_guacamole(ctx: &Ctx) -> Answer {
         }
     });
     result(StatusCode::ACCEPTED, "Guacamole deploy started")
-}
-
-/// 130 random bits in letters and digits that are the same in every program and as a header.
-fn secret() -> String {
-    crypto::random_from(26, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
 }
 
 /// `DELETE /guacamole/deploy`: removes the VM and its recordings

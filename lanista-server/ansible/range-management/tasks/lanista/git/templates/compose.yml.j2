@@ -1,0 +1,41 @@
+# Written by Lanista. The container uses the VM's network; its firewall (/etc/nftables.conf) decides who gets in.
+name: git
+services:
+  forgejo:
+    image: {{ git_image }}
+    restart: always
+    network_mode: host
+    env_file: forgejo.env
+    environment:
+      FORGEJO__DEFAULT__APP_NAME: Lanista Git
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__server__HTTP_PORT: "3000"
+      FORGEJO__server__DISABLE_SSH: "true" # Lanista decides who gets in, and it only sees HTTPS
+      FORGEJO__server__START_SSH_SERVER: "false"
+      # Lanista says in a header who the user is. Forgejo believes that from Lanista's address only.
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: "true"
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTO_REGISTRATION: "false"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: 192.0.2.254/32
+      FORGEJO__security__REVERSE_PROXY_LIMIT: "1"
+      FORGEJO__service__ENABLE_INTERNAL_SIGNIN: "false"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__ENABLE_BASIC_AUTHENTICATION: "false" # no passwords; tokens still work
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__service__DEFAULT_USER_VISIBILITY: limited
+      FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
+      FORGEJO__openid__ENABLE_OPENID_SIGNUP: "false"
+      FORGEJO__admin__DISABLE_REGULAR_ORG_CREATION: "true" # they come from Lanista's groups
+      FORGEJO__admin__USER_DISABLED_FEATURES: deletion,manage_ssh_keys
+      FORGEJO__oauth2__ENABLED: "false"
+      FORGEJO__repository__DEFAULT_PRIVATE: private
+      FORGEJO__repository__DEFAULT_BRANCH: main
+      # Copies of other repositories must not lead into the server's own network
+      FORGEJO__migrations__ALLOW_LOCALNETWORKS: "false"
+      FORGEJO__webhook__ALLOWED_HOST_LIST: external
+      FORGEJO__actions__ENABLED: "false" # it needs runners, which Lanista does not install
+      FORGEJO__picture__DISABLE_GRAVATAR: "true"
+      FORGEJO__mailer__ENABLED: "false"
+    volumes:
+      - /var/lib/forgejo/data:/var/lib/gitea
+      - /var/lib/forgejo/config:/etc/gitea

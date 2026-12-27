@@ -219,6 +219,8 @@ config! {
     disk_warning_percent: i64 = 90,
     port: i64 = DEFAULT_PORT,
     admin_port: i64 = DEFAULT_ADMIN_PORT,
+    /// Where people reach the optional Git server.
+    git_port: i64 = DEFAULT_GIT_PORT,
     reserved_range_numbers: Vec<i64> = Vec::new(),
     data_directory: String = "/opt/lanista/db".into(),
     database_encryption_key: String = "hZD6RwYxrcQ7CS4lRxjdKI7thWp3jg48".into(),
@@ -243,6 +245,7 @@ config! {
 
 pub const DEFAULT_PORT: i64 = 8080;
 pub const DEFAULT_ADMIN_PORT: i64 = 8081;
+pub const DEFAULT_GIT_PORT: i64 = 8082;
 
 impl Config {
     /// Reads and checks the file, with the environment variables of this process.
@@ -293,7 +296,14 @@ impl Config {
         if self.admin_port == 0 {
             self.admin_port = DEFAULT_ADMIN_PORT;
         }
-        for (name, port) in [("port", self.port), ("admin_port", self.admin_port)] {
+        if self.git_port == 0 {
+            self.git_port = DEFAULT_GIT_PORT;
+        }
+        for (name, port) in [
+            ("port", self.port),
+            ("admin_port", self.admin_port),
+            ("git_port", self.git_port),
+        ] {
             if !(1..=65535).contains(&port) {
                 bail!("{name} must be between 1 and 65535, got {port}");
             }
@@ -303,6 +313,9 @@ impl Config {
                 "port and admin_port must differ (got {} for both)",
                 self.port
             );
+        }
+        if [self.port, self.admin_port].contains(&self.git_port) {
+            bail!("git_port must differ from port and admin_port");
         }
         Ok(())
     }

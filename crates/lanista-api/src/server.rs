@@ -2,7 +2,7 @@
 
 use crate::app::App;
 use crate::http::{Ctx, Response, fail};
-use crate::{activity, middleware, routes, startup};
+use crate::{activity, git, middleware, routes, startup};
 use axum::body::{Body, HttpBody};
 use axum::extract::{ConnectInfo, Request};
 use axum::response::IntoResponse;
@@ -217,9 +217,18 @@ fn limit_time(request: Request) -> Request {
 
 /// The service for axum. The connection must give its address (`into_make_service_with_connect_info`).
 pub fn router(app: Arc<App>) -> axum::Router {
+    router_with(move |remote, request| handle(app.clone(), remote, request))
+}
+
+fn router_with<F>(
+    handler: impl Fn(SocketAddr, Request) -> F + Clone + Send + Sync + 'static,
+) -> axum::Router
+where
+    F: Future<Output = axum::response::Response> + Send + 'static,
+{
     axum::Router::new().fallback(
         move |ConnectInfo(remote): ConnectInfo<SocketAddr>, request: Request| {
-            handle(app.clone(), remote, request)
+            handler(remote, request)
         },
     )
 }
@@ -237,6 +246,12 @@ pub async fn serve(
     let _ = Arc::unwrap_or_clone(lanista_core::tls::provider()).install_default();
     let tls = RustlsConfig::from_pem_file(certificate, key).await?;
     startup::begin(&app);
+    if !app.is_root
+        && let Ok(port) = u16::try_from(app.config().git_port)
+    {
+        let address = SocketAddr::new(address.ip(), port);
+        tokio::spawn(git::listen(app.clone(), address, tls.clone()));
+    }
     listen(app, address, tls, handle).await?;
     Ok(())
 }
@@ -247,7 +262,23 @@ async fn listen(
     tls: RustlsConfig,
     handle: axum_server::Handle,
 ) -> io::Result<()> {
-    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
+    listen_with(address, tls, handle, move |remote, request| {
+        self::handle(app.clone(), remote, request)
+    })
+    .await
+}
+
+/// Answers requests with HTTPS at `address`, with any handler.
+pub async fn listen_with<F>(
+    address: SocketAddr,
+    tls: RustlsConfig,
+    handle: axum_server::Handle,
+    handler: impl Fn(SocketAddr, Request) -> F + Clone + Send + Sync + 'static,
+) -> io::Result<()>
+where
+    F: Future<Output = axum::response::Response> + Send + 'static,
+{
+    let service = router_with(handler).into_make_service_with_connect_info::<SocketAddr>();
     let mut server = axum_server::bind(address)
         .acceptor(RustlsAcceptor::new(tls).acceptor(Acceptor))
         .handle(handle);

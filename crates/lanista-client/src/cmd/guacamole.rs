@@ -188,7 +188,7 @@ fn wait(mut ask: impl FnMut() -> Result<Status>, every: Duration) -> Result<(Sta
 }
 
 /// The name of the task that Ansible works on.
-fn last_task(log: &str) -> &str {
+pub(super) fn last_task(log: &str) -> &str {
     static TASK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?m)^TASK \[(.+)\]").expect("fixed pattern"));
     TASK.captures_iter(log)
@@ -232,7 +232,7 @@ fn deploy(ctx: &mut Ctx, m: &Matches) -> Result<()> {
 }
 
 /// "1m5s"
-fn duration(seconds: u64) -> String {
+pub(super) fn duration(seconds: u64) -> String {
     match seconds {
         0..60 => format!("{seconds}s"),
         60..3600 => format!("{}m{}s", seconds / 60, seconds % 60),
@@ -319,7 +319,7 @@ fn full_address(server: &str, path: &str) -> Result<String> {
 }
 
 /// Starts the default browser, without a shell. False: there is none to start.
-fn open_browser(address: &str) -> bool {
+pub(super) fn open_browser(address: &str) -> bool {
     let mut program = match std::env::consts::OS {
         "windows" => {
             let mut program = Program::new("rundll32");

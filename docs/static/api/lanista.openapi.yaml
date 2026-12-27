@@ -30,6 +30,7 @@ tags:
   - name: Range Links
   - name: Remote Access
   - name: Guacamole
+  - name: Git
   - name: Tailnets
   - name: Anti-Sandbox
 paths:
@@ -8017,6 +8018,231 @@ paths:
               schema:
                 type: string
                 format: binary
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /git:
+    get:
+      summary: Show the state of the Git server
+      operationId: getGit
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show the state of the Git server
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum:
+                      - absent
+                      - deploying
+                      - running
+                      - unreachable
+                      - failed
+                  version:
+                    type: string
+                  error:
+                    type: string
+                  url:
+                    type: string
+                    description: Where people reach it
+                  account:
+                    type: string
+                    description: The name of the user's account
+                  lastSync:
+                    type: string
+                  accounts:
+                    type: integer
+                  organizations:
+                    type: integer
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /git/logs:
+    get:
+      summary: Show the log of the last deployment of the Git server (admin only)
+      operationId: getGitLogs
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Show the log of the last deployment of the Git server (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /git/deploy:
+    post:
+      summary: Create, update or repair the VM of the Git server (admin only)
+      description: Runs in the background. The repositories stay.
+      operationId: deployGit
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                home:
+                  type: string
+                  description: The address of Lanista that people use, such as https://lanista.example.com:8080. Needed the first time.
+                url:
+                  type: string
+                  description: Another address for the Git server. By default it is the name of Lanista with git_port.
+      responses:
+        '202':
+          description: Create, update or repair the VM of the Git server (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+    delete:
+      summary: Remove the Git server with all repositories (admin only)
+      description: Cannot be undone.
+      operationId: removeGit
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Remove the Git server with all repositories (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /git/sync:
+    post:
+      summary: Update accounts and groups on the Git server now (admin only)
+      operationId: syncGit
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      responses:
+        '200':
+          description: Update accounts and groups on the Git server now (admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum:
+                      - absent
+                      - deploying
+                      - running
+                      - unreachable
+                      - failed
+                  version:
+                    type: string
+                  error:
+                    type: string
+                  url:
+                    type: string
+                    description: Where people reach it
+                  account:
+                    type: string
+                    description: The name of the user's account
+                  lastSync:
+                    type: string
+                  accounts:
+                    type: integer
+                  organizations:
+                    type: integer
+      security:
+        - JWT: []
+        - ApiKeyAuth: []
+  /git/open:
+    post:
+      summary: Get an address that opens the Git server
+      description: It signs the user in. It works once, within a minute.
+      operationId: openGit
+      tags:
+        - Git
+      parameters:
+        - name: userID
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Act as this user. Only for admins.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
+                  description: The page, such as /red-team/tools
+      responses:
+        '200':
+          description: Get an address that opens the Git server
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
       security:
         - JWT: []
         - ApiKeyAuth: []

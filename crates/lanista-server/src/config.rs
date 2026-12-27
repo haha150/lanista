@@ -319,6 +319,7 @@ fn settings(config: &Config) -> Result<Mapping> {
         disk_warning_percent,
         port,
         admin_port,
+        git_port,
         reserved_range_numbers,
         data_directory,
         database_encryption_key,
@@ -348,7 +349,7 @@ fn settings(config: &Config) -> Result<Mapping> {
         proxmox_public_ip proxmox_gateway proxmox_netmask proxmox_vm_storage_pool proxmox_vm_storage_format
         proxmox_iso_storage_pool lanista_nat_interface prevent_user_ansible_add sso_require_existing_user
         create_default_range license_key expose_admin_port check_router_addresses register_default_source sync_sources_on_startup
-        default_roles router_dns_servers check_for_updates http_proxy no_proxy backup_directory backup_keep disk_warning_percent port admin_port reserved_range_numbers data_directory
+        default_roles router_dns_servers check_for_updates http_proxy no_proxy backup_directory backup_keep disk_warning_percent port admin_port git_port reserved_range_numbers data_directory
         database_encryption_key wireguard_port max_log_history inactivity_shutdown_timeout
         inbound_wireguard_portforward);
     if !sso_providers.is_empty() {

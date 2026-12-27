@@ -1,0 +1,174 @@
+# lanista-ext: one Git server (Forgejo) for the whole server, in the VM ADMIN-git.
+# Without tags this deploys the VM, or repairs and updates the existing one. The tag "remove" deletes the VM.
+# Extra vars from the API: git_version, git_auth_header, git_admin, git_url, git_token (empty: none yet), git_token_file.
+- name: Look for the Git server's VM
+  tags: [remove] # also runs without tags
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    # Not pre-run-checks.yml: it fails for an admin without a range on a server without an ADMIN VM
+    - name: Check for Proxmox token
+      ansible.builtin.assert:
+        that: proxmox_full_token_id | length > 0 and proxmox_token_secret | length > 0
+        fail_msg: "Proxmox token is not defined"
+        quiet: true
+
+    - name: Set the token id
+      ansible.builtin.set_fact:
+        proxmox_token_id: "{{ proxmox_full_token_id | split('!') | last }}"
+
+    - name: Get the VMs
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:8006/api2/json/cluster/resources?type=vm"
+        validate_certs: false
+        headers:
+          Authorization: "PVEAPIToken={{ proxmox_full_token_id }}={{ proxmox_token_secret }}"
+      register: git_vms
+      # Proxmox leaves out the name of a VM until its statistics are updated, up to 20 seconds on a busy server
+      until: git_vms.json.data | selectattr('type', 'equalto', 'qemu') | rejectattr('name', 'defined') | list | length == 0
+      retries: 12
+      delay: 5
+      no_log: true
+
+    - name: Pick the Git server's VM
+      ansible.builtin.set_fact:
+        git_vm: "{{ git_vms.json.data | selectattr('name', 'defined') | selectattr('name', 'equalto', 'ADMIN-git')
+          | selectattr('pool', 'defined') | selectattr('pool', 'equalto', 'ADMIN') | list }}"
+
+# ==========================================================
+# Remove
+# ==========================================================
+- name: Remove the Git server's VM
+  tags: [never, remove]
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Stop and delete the VM
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ git_vm[0].node }}"
+        vmid: "{{ git_vm[0].vmid }}"
+        state: "{{ item }}"
+        force: true
+        timeout: 120
+      loop: [stopped, absent]
+      register: git_removed
+      until: git_removed is successful
+      retries: 3
+      delay: 5
+      when: git_vm | length > 0
+
+# ==========================================================
+# Deploy
+# ==========================================================
+- name: Deploy the Git server's VM
+  hosts: localhost
+  tasks:
+    - name: Check the variables
+      ansible.builtin.include_tasks: tasks/lanista/git/check-vars.yml
+
+    - name: Deploy VM
+      ansible.builtin.include_tasks: tasks/proxmox/deploy-vm.yml
+      vars:
+        template_vm_name: debian-13-x64-server-template
+        vm_name: ADMIN-git
+        bridge_interface: "{{ nat_bridge_name }}"
+        vm_groups: '"admin"'
+        is_linux: true
+        is_windows: false
+        use_tablet_pointer: true
+        ram: 2
+        balloon_size: 0
+        cpu_cores: 2
+        num_vcpus: 2
+        vm_pool: ADMIN
+        unmanaged: false
+
+    - name: Get the VM's options
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:8006/api2/json/nodes/{{ git_node }}/qemu/{{ vm_id }}/config"
+        validate_certs: false
+        headers:
+          Authorization: "PVEAPIToken={{ proxmox_full_token_id }}={{ proxmox_token_secret }}"
+      register: git_vm_config
+      no_log: true
+      vars: &node
+        git_node: "{{ git_vm[0].node | default(effective_target_node) }}"
+
+    - name: Start the VM when the server starts
+      community.proxmox.proxmox_kvm:
+        api_user: "{{ api_user }}"
+        api_token_id: "{{ proxmox_token_id }}"
+        api_token_secret: "{{ proxmox_token_secret }}"
+        api_host: "{{ api_host }}"
+        validate_certs: false
+        node: "{{ git_node }}"
+        vmid: "{{ vm_id }}"
+        onboot: true
+        update: true
+      when: git_vm_config.json.data.onboot | default(0) | int != 1
+      vars: *node
+
+    # deploy-vm.yml only waits for new VMs, but an existing one may just have been started
+    - name: Wait until the inventory knows the VM's address and system
+      ansible.builtin.command:
+        argv: [ansible-inventory, -i, "{{ lanista_install_path }}/ansible/range-management/dynamic-inventory", --host, ADMIN-git]
+      register: git_host
+      changed_when: false
+      failed_when: git_host.stdout is not search('"proxmox_os_id"') or git_host.stdout is not search('"ansible_host"')
+      until: git_host is successful
+      retries: 60
+      delay: 5
+
+    - name: Wait for SSH
+      ansible.builtin.wait_for:
+        host: "{{ (git_host.stdout | from_json).ansible_host }}"
+        port: 22
+        timeout: 300
+
+    - name: Refresh inventory
+      ansible.builtin.meta: refresh_inventory
+
+- name: Configure the VM's IP and hostname
+  hosts: ADMIN-git
+  gather_facts: false # Ansible does that with every tag, also after "remove" deleted the VM
+  # The template's login. The SSH keys of defaults.use_cert_auth belong to a range, not to this VM.
+  vars: &login
+    ansible_user: debian
+    ansible_ssh_pass: debian
+    ansible_sudo_pass: debian
+    ansible_ssh_private_key_file: ""
+    ansible_ssh_extra_args: ""
+  tasks:
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    - name: Configure IP and Hostname
+      ansible.builtin.include_tasks: tasks/proxmox/configure-ip-and-hostname.yml
+      vars:
+        bridge_interface: "{{ nat_bridge_name }}"
+        static_ip: "192.0.2.5"
+        cidr_netmask: "24"
+        default_gateway: "192.0.2.254"
+        vm_hostname: "git"
+        primary_dns_server: "192.0.2.254"
+        vlan: 1
+
+- name: Set up the Git server
+  hosts: ADMIN-git
+  become: true
+  gather_facts: false # Ansible does that with every tag, also after "remove" deleted the VM
+  vars: *login
+  tasks:
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    - name: Prepare the system
+      ansible.builtin.include_tasks: tasks/lanista/git/host.yml
+
+    - name: Run Forgejo
+      ansible.builtin.include_tasks: tasks/lanista/git/forgejo.yml

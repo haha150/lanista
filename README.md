@@ -41,6 +41,7 @@ your first range. To update later, see [Updating](docs/docs/infrastructure-opera
 - **[Anti-sandbox](docs/docs/using-lanista/antisandbox.md):** make Windows VMs look like real PCs, for malware that hides from VMs.
 - **[AI assistants](docs/docs/using-lanista/mcp.md):** let Claude, Codex or Cursor build and run ranges for you, with `lanista mcp`.
 - **[Exercises](docs/docs/using-lanista/exercises.md):** objectives, hints and a scoreboard, with export to CTFd.
+- **[Git server](docs/docs/infrastructure-operations/git.md):** optional; repositories for everybody, with Lanista's users and groups
 - **[Guacamole](docs/docs/infrastructure-operations/guacamole.md):** optional; all your machines in the browser, with file transfer
   and shared sessions. One command deploys it for the whole server, and nobody needs another password.
 - **[Proxmox clusters](docs/docs/infrastructure-operations/cluster.md):** spread the VMs of your ranges over several servers.

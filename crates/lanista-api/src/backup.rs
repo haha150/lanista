@@ -33,7 +33,7 @@ const TAILNETS: &str = "/var/lib/lanista-tailnets";
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
 /// What is in a backup of the folder of Lanista, with the same names. The rest comes with the program or is made again.
-pub const PARTS: [&str; 10] = [
+pub const PARTS: [&str; 11] = [
     "ranges",
     "users",
     "blueprints",
@@ -43,6 +43,7 @@ pub const PARTS: [&str; 10] = [
     "resources/.ansible-subscription",
     "install/root-api-key",
     "install/guacamole.json",
+    "install/git.json",
     "install/default-roles.json",
 ];
 

@@ -1,0 +1,15 @@
+# The optional Git server: there is none, and the deployment does not work without its template
+admin GET /api/v2/git
+alice GET /api/v2/git
+nobody GET /api/v2/git
+alice POST /api/v2/git/deploy {"home":"https://lab.example.com:8080"}
+admin POST /api/v2/git/deploy {}
+admin POST /api/v2/git/deploy {"home":"http://lab.example.com"}
+alice GET /api/v2/git/logs
+nobody GET /api/v2/git/logs
+admin GET /api/v2/git/logs
+alice POST /api/v2/git/open {}
+nobody POST /api/v2/git/open {}
+alice POST /api/v2/git/sync
+admin POST /api/v2/git/sync
+alice DELETE /api/v2/git/deploy

@@ -3,8 +3,8 @@
 use crate::http::{Answer, Ctx, Handler, fail};
 use crate::{
     activity, alerts, antisandbox, auto_shutdown, backup, blueprints, cluster, connect, console,
-    diagnostics, exercises, golden, groups, guacamole, guest, inbound_wireguard, info, isos, links,
-    log_history, machine_credentials, plan, power, quotas, ranges, records, remote, roles,
+    diagnostics, exercises, git, golden, groups, guacamole, guest, inbound_wireguard, info, isos,
+    links, log_history, machine_credentials, plan, power, quotas, ranges, records, remote, roles,
     snapshots, sources, tailnets, templates, testing_mode, users, vms, webui,
 };
 use http::{Method, StatusCode};
@@ -80,6 +80,12 @@ pub static ROUTES: &[(Method, &str, Handler)] = &[
     (PUT, "/range/shutdown", power::shut_down_range),
     (PUT, "/range/restart", power::restart_range),
     (GET, "/range/connect", connect::get_connect_info),
+    (GET, "/git", git::get_git),
+    (POST, "/git/deploy", git::deploy_git),
+    (DELETE, "/git/deploy", git::remove_git),
+    (GET, "/git/logs", git::get_git_logs),
+    (POST, "/git/sync", git::sync_git),
+    (POST, "/git/open", git::open_git),
     (GET, "/guacamole", guacamole::get_guacamole),
     (POST, "/guacamole/deploy", guacamole::deploy_guacamole),
     (DELETE, "/guacamole/deploy", guacamole::remove_guacamole),
