@@ -596,6 +596,51 @@ def test_builder(browser, key):
     s.close()
 
 
+def test_deploy_a_part(browser, key):
+    """Tick steps on the Builder and Range pages. The deploys are only pretended."""
+    cli("range", "config", "rm-vm", "--all", key=key)
+    s = Site(browser).sign_in()
+    p = s.page
+    p.locator(".sidebar").wait_for()
+    asked = []
+    p.route("**/api/v2/range/deploy*", lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={"result": "pretended"})))
+    plan = {"problems": [], "warnings": [], "vms": [], "summary": {"create": 1}}
+    p.route("**/api/v2/range/plan*", lambda r: r.fulfill(json=plan))
+    tick = lambda tag: p.locator(".tags label", has=p.locator("b", has_text=re.compile(f"^{tag}$"))).locator("input").check()
+
+    s.open("builder")
+    p.locator(".palette .tile", has_text="Debian 12").click()
+    p.locator("summary", has_text="Choose what to deploy").click()
+    tick("network")
+    assert p.locator(".tags b", has_text="generate-rdp").count() == 0
+    p.locator(".tags").scroll_into_view_if_needed()
+    s.shot("deploy-tags-builder")
+    p.locator("button", has_text="Save and deploy only a part").click()
+    p.wait_for_url("**/#/range", timeout=60000)
+    assert "Only these steps run: network." in s.dialogs[-1] and "1 VM(s) of this config do not exist" in s.dialogs[-1], s.dialogs
+
+    p.locator("summary", has_text="Choose what to deploy").click()
+    tick("dns-rewrites")
+    tick("vm-deploy")
+    p.get_by_label("Only these VMs").fill("web*")
+    for scheme in ("light", "dark"):
+        p.emulate_media(color_scheme=scheme)
+        p.wait_for_timeout(300)
+        assert not (low := p.evaluate(CONTRAST)), low
+        s.shot(f"deploy-tags-{scheme}")
+    p.set_viewport_size({"width": 390, "height": 800})
+    assert p.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
+    with p.expect_response(lambda r: "/range/deploy" in r.url):
+        p.locator("button", has_text="Deploy only a part").click()
+    assert "Only on: web*" in s.dialogs[-1], s.dialogs
+    p.locator("button", has_text="clear all").click()
+    p.get_by_label("Only these VMs").fill("")
+    with p.expect_response(lambda r: "/range/deploy" in r.url):
+        p.locator("button", has_text=re.compile("^Deploy$")).click()
+    assert asked == [{"tags": "network"}, {"tags": "dns-rewrites,vm-deploy", "limit": "web*"}, {}], asked
+    s.close()
+
+
 def deployed(key):
     """Wait for the deploy to end."""
     for _ in range(240):

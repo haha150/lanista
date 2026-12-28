@@ -104,6 +104,11 @@ lanista range deploy
 
 With the command: `lanista range config set -f range.yml`, `lanista range plan`, `lanista range deploy`
 
+Did you change one thing in a range that is deployed already? Open **Choose what to deploy** on **Range** or **Builder**, and tick only
+the steps you need, such as `network` for firewall rules. [Deploy tags](./tags.md) has common choices.
+
+With the command: `lanista range deploy -t network`
+
 ## Use your machines
 
 **Connect** has your WireGuard file, a QR code for phones, and the address and login of every machine.

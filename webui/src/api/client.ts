@@ -505,6 +505,11 @@ export class LanistaClient {
     return this.request('POST', '/range/deploy', { scoped: true, json: body });
   }
 
+  /** The steps of a deploy that can run alone. */
+  async deployTags(): Promise<string[]> {
+    return (await this.request<{ tags?: string[] | null }>('GET', '/range/tags')).tags ?? [];
+  }
+
   abortDeploy(): Promise<ResultMessage> {
     return this.request('POST', '/range/abort', { scoped: true });
   }

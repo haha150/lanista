@@ -8,14 +8,19 @@ title: "🏷️ Deploy Tags"
 Lanista supports deploy tags to control which parts of the deployment process are run.
 This is useful after an initial deployment to skip steps that are not needed on subsequent deployments.
 
+Tags belong to one deploy and are not saved in the range config. In the web UI, tick them under **Choose what to deploy** on the
+**Range** or **Builder** page.
+
 
 ## Deploy Tags Meaning
 
 | Tag | Meaning |
 | --- | --- |
+| access-control | Apply your firewall rules and [Tailscale](../infrastructure-operations/tailscale.md) on the router. Part of `network` |
 | additional-tools | Install firefox, chrome, VSCode, burp suite, 7zip, process hacker, ilspy and other useful utilities on Windows VMs |
 | allow-share-access | Allow anonymous access to SMB shares on all Windows VMs. Consider using the `anon_share_access` gpo to allow anonymous access to SMB shares on all Windows VMs instead of this tag. |
 | assign-ip | Configure the static IP and hostname for all VMs |
+| bootstrap-auth | Set up [SSH keys](./ssh-key-authentication.md) on new VMs, if the range uses them |
 | custom-choco | Install user defined chocolatey packages |
 | custom-groups | Sets custom ansible groups for VMs, which are reflected in the inventory returned by `lanista range inventory` |
 | dcs | Configure primary and alternate domain controllers |
@@ -23,6 +28,7 @@ This is useful after an initial deployment to skip steps that are not needed on 
 | dns-rewrites | Setup all DNS mappings for VMs and any user defined DNS rewrite rules on the DNS server of the router |
 | domain-join | Join Windows VMs to the domain |
 | generate-rdp | Creates the RDP zip file for all Windows VMs. Should not be called directly. Use `lanista range rdp` |
+| links | Apply the [range links](../infrastructure-operations/range-links.md) on the router. Part of `network` |
 | linux-packages | Install user-defined packages on Linux hosts |
 | install-office | Install Microsoft Office on Windows VMs |
 | install-visual-studio | Install Visual Studio on Windows VMs |
@@ -30,7 +36,9 @@ This is useful after an initial deployment to skip steps that are not needed on 
 | nexus | Deploy [Nexus cache](../infrastructure-operations/nexus-cache) VM |
 | share | Deploy Lanista Share VM - exposes `readonlyshare` and `readwriteshare`. Consider using the `anon_share_access` gpo to allow anonymous access to SMB shares on all Windows VMs |
 | sysprep | Run Sysprep on Windows VMs with a sysprep key set to `true` |
+| tailscale | Set up or remove [Tailscale](../infrastructure-operations/tailscale.md) on the router. Part of `network` |
 | user-defined-roles | Apply all user defined roles to VMs and the router |
+| user-management | Used by Lanista itself when it makes or removes users. A deploy refuses it |
 | vm-deploy | Deploy all VMs defined in the range config and make sure they are powered on |
 | windows | Configure all Windows VMs (automatic logon, firewall, RDP, SMB, Network Sharing) |
 
@@ -39,9 +47,9 @@ This is useful after an initial deployment to skip steps that are not needed on 
 ```shell-session
 # terminal-command-local
 lanista range gettags
-additional-tools, allow-share-access, assign-ip, custom-choco, custom-groups, dcs, debug, dns-rewrites,
-domain-join, generate-rdp, linux-packages, install-office, install-visual-studio, network, nexus,
-share, sysprep, user-defined-roles, vm-deploy, windows
+access-control, additional-tools, allow-share-access, assign-ip, bootstrap-auth, custom-choco, custom-groups, dcs,
+debug, dns-rewrites, domain-join, generate-rdp, install-office, install-visual-studio, links, linux-packages, network,
+nexus, share, sysprep, tailscale, user-defined-roles, user-management, vm-deploy, windows
 ```
 
 ## Using Deploy Tags

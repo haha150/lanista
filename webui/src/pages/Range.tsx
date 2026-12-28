@@ -3,7 +3,9 @@ import type { Expiry, Range } from '../api/types';
 import { allowSummary, serverTime } from '../api/client';
 import { Card, confirmByTyping, ErrorBox, Loading, LogHistory, LogViewer, Notice, StateBadge } from '../components';
 import { useSession } from '../context';
+import { partText } from '../deployTags';
 import { useAction, useAsync, useInterval } from '../hooks';
+import { DeployTags } from './DeployTags';
 
 const BUSY_STATES = ['DEPLOYING', 'DESTROYING'];
 
@@ -18,7 +20,7 @@ export function RangePage() {
   const range = useAsync(() => client.getRange(), [client]);
   const action = useAction();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [tags, setTags] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [limit, setLimit] = useState('');
   const [force, setForce] = useState(false);
 
@@ -71,9 +73,9 @@ export function RangePage() {
             <button
               className="primary"
               disabled={action.busy || busy}
-              onClick={() => act(() => client.deploy({ tags: tags.trim(), limit: limit.trim(), force }), 'Deploy the range?')}
+              onClick={() => act(() => client.deploy({ tags: tags.join(','), limit: limit.trim(), force }), ['Deploy the range?', partText(tags), limit.trim() && `Only on: ${limit.trim()}`].filter(Boolean).join('\n\n'))}
             >
-              {busy ? 'Deploying…' : 'Deploy'}
+              {busy ? 'Deploying…' : tags.length || limit.trim() ? 'Deploy only a part' : 'Deploy'}
             </button>
           </>
         }
@@ -147,10 +149,10 @@ export function RangePage() {
           )}
         </div>
         <details className="small">
-          <summary className="muted">Deploy only a part</summary>
+          <summary className="muted">Choose what to deploy</summary>
+          <DeployTags value={tags} onChange={setTags} />
           <div className="row wrap">
-            <input placeholder="tags, comma separated" value={tags} onChange={(e) => setTags(e.target.value)} />
-            <input placeholder="only these VMs (name or pattern)" value={limit} onChange={(e) => setLimit(e.target.value)} />
+            <input aria-label="Only these VMs" placeholder="only these VMs (name or pattern)" value={limit} onChange={(e) => setLimit(e.target.value)} />
             <label>
               <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> even in testing mode
             </label>

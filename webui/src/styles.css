@@ -208,6 +208,11 @@ pre.log { max-height: 480px; overflow: auto; background: #0c0e12; color: #d6dbe1
 .inspector { border-left: 1px solid var(--border); padding-left: 1.25rem; }
 .field { display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; margin-bottom: 0.65rem; min-width: 0; }
 .field input, .field select { width: 100%; min-width: 0; }
+.tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 0.4rem 1.2rem; }
+.tags fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tags legend { padding: 0.3rem 0; font-weight: 600; }
+.tags label { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.15rem 0; }
+.tags input { flex: none; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .traffic { gap: 1rem; margin-top: 1rem; }
 .role { justify-content: space-between; overflow-wrap: anywhere; }

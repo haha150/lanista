@@ -6,8 +6,10 @@ import {
 import { Card, ErrorBox, Loading, Notice } from '../components';
 import type { ClusterNode, RangePlan, Template } from '../api/types';
 import { useSession } from '../context';
+import { partText } from '../deployTags';
 import { useAction, useAsync } from '../hooks';
 import { PlanView } from './Config';
+import { DeployTags } from './DeployTags';
 
 /** Unsaved work per range, so that it survives a visit to another page. */
 const drafts = new Map<string, { base: string; text: string }>();
@@ -25,6 +27,7 @@ export function BuilderPage() {
   const templates = useAsync(() => client.templates(), [client]);
   const roles = useAsync(() => client.roles(), [client]);
   const cluster = useAsync(() => client.cluster(), [client]);
+  const [tags, setTags] = useState<string[]>([]);
   const nodes = cluster.data?.cluster ? cluster.data.nodes : [];
   const key = settings.rangeID ?? '';
 
@@ -163,9 +166,10 @@ export function BuilderPage() {
         const left = p.vms.filter((v) => v.action === 'leftover').map((v) => v.name);
         const leftovers = left.length ? `\n\nNot in this config, but they keep running: ${left.join(', ')}. You can delete them on the Range page.` : '';
         const warnings = p.warnings.length ? `\n\n${p.warnings.join('\n')}` : '';
-        if (!window.confirm(`Save and deploy range ${rangeID}? ${create} VM(s) to create, ${again} to configure again.${leftovers}${warnings}`)) return false;
+        const what = partText(tags, create) || `${create} VM(s) to create, ${again} to configure again.`;
+        if (!window.confirm(`Save and deploy range ${rangeID}? ${what}${leftovers}${warnings}`)) return false;
         await store();
-        await client.deploy();
+        await client.deploy({ tags: tags.join(',') });
         window.location.hash = '#/range';
         return true;
       },
@@ -359,9 +363,13 @@ export function BuilderPage() {
           </div>
         ) : null}
         <ErrorBox error={editError} />
+        <details className="small">
+          <summary className="muted">Choose what to deploy</summary>
+          <DeployTags value={tags} onChange={setTags} />
+        </details>
         <div className="row wrap">
           <button className="primary" disabled={save.busy || vms.length === 0 || problems.length > 0} onClick={onDeploy}>
-            Save and deploy
+            {tags.length ? 'Save and deploy only a part' : 'Save and deploy'}
           </button>
           <button disabled={save.busy || !dirty || problems.length > 0} onClick={onSave}>
             Save
