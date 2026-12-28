@@ -463,8 +463,8 @@ install_completions() {
       mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions"
       lanista completion zsh > "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions/_lanista"
       print_message "[+] Installed zsh completion file" "ok"
-      # shellcheck disable=SC2154 # fpath is set by zsh
-      if [[ ! "$fpath" == *"${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions"* ]]; then
+      # bash runs this script, so it cannot see the fpath of zsh
+      if ! grep -qsF "zsh/completions" "${ZDOTDIR:-$HOME}/.zshrc"; then
         print_message "[+] To enable, add the following to your .zshrc:" "info"
         echo
         print_message "fpath+=\"${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions\"" "info"

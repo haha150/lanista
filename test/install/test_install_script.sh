@@ -61,6 +61,16 @@ echo 'add_completions_to "$1"' >> "${WORK}/completions.sh"
 bash "${WORK}/completions.sh" "${WORK}/bashrc" || true
 check "adds bash completion and keeps the .bashrc" "grep -qx 'alias mine=ls' '${WORK}/bashrc' && grep -q bash_completion '${WORK}/bashrc'"
 
+# The Mac's shell is zsh, but people start the script with bash. The hint is only there until the .zshrc has the folder
+{ echo 'set -eu; print_message() { echo "$1"; }; lanista() { echo "#compdef lanista"; }'
+  sed -n '/^install_completions() {/,/^}/p' "${ROOT}/install.sh"; echo install_completions; } > "${WORK}/zsh.sh"
+mkdir "${WORK}/mac"
+zsh_completions() { env -u XDG_CONFIG_HOME -u ZDOTDIR SHELL=/bin/zsh HOME="${WORK}/mac" bash "${WORK}/zsh.sh" > "${WORK}/zsh.log" 2>&1; }
+zsh_completions || true
+check "installs zsh completion and says how to enable it" "grep -q compdef '${WORK}/mac/.config/zsh/completions/_lanista' && grep -q compinit '${WORK}/zsh.log'"
+grep fpath "${WORK}/zsh.log" > "${WORK}/mac/.zshrc" || true
+check "works again without the hint" "zsh_completions && ! grep -q compinit '${WORK}/zsh.log'"
+
 # 2. Tampered binary must be rejected by the checksum check
 PREFIX="${WORK}/bin2"; mkdir -p "${PREFIX}"
 cp "${ASSETS}/lanista-client_${OS}-${ARCH}" "${WORK}/orig"
