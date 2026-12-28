@@ -18,6 +18,7 @@ import tarfile
 import tempfile
 import time
 import traceback
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -596,6 +597,55 @@ def test_builder(browser, key):
     s.close()
 
 
+def test_builder_more_settings(browser, key):
+    """The folded settings of a VM and the firewall rules. The server checks the config when it is saved."""
+    cli("range", "config", "rm-vm", "--all", key=key)
+    s = Site(browser).sign_in()
+    p = s.page
+    p.locator(".sidebar").wait_for()
+    s.open("builder")
+    field = lambda name: p.locator(".inspector .field", has=p.locator("span", has_text=re.compile("^" + re.escape(name)))).locator("input,select")
+    rules = p.get_by_label("Firewall rules", exact=True)
+    p.locator(".palette .tile", has_text="Debian 12").click()
+    p.locator("summary", has_text="More settings").click()
+    field("More DNS names").fill("www.example.com, *.corp.lab")
+    field("More DNS names").press("Enter")
+    p.locator(".more .check", has_text="snapshot").locator("input").uncheck()
+
+    rules.locator("button", has_text="Add a rule").click()
+    rules.get_by_label("From").select_option("wireguard")
+    rules.get_by_label("To", exact=True).select_option(label=f"{USER}-debian-1")
+    rules.get_by_label("Ports").fill("80,99999")
+    rules.locator("button", has_text="Add rule").click()
+    rules.locator("text=from 1 to 65535").wait_for()
+    rules.get_by_label("Ports").fill("80,443")
+    rules.get_by_label("Name").fill("web")
+    s.shot("builder-rule")
+    rules.locator("button", has_text="Add rule").click()
+    rules.locator("button", has_text="Add a rule").click()
+    rules.get_by_label("What to do").select_option("REJECT")
+    rules.get_by_label("Protocol").select_option("icmp")
+    rules.locator("button", has_text="Add rule").click()
+    rules.locator("text=the lowest in the list wins").wait_for()
+    p.get_by_label("Move web down").click()
+    # The rule goes with the VM
+    field("Address ends in").fill("77")
+    field("Address ends in").press("Enter")
+    rules.locator("li", has_text=".77)").wait_for()
+    for scheme in ("light", "dark"):
+        p.emulate_media(color_scheme=scheme)
+        p.wait_for_timeout(300)
+        assert not (low := p.evaluate(CONTRAST)), low
+        s.shot(f"builder-more-{scheme}")
+    p.locator("button", has_text=re.compile("^Save$")).click()
+    p.locator("text=Nothing is deployed yet").wait_for()
+    config = cli("range", "config", "get", key=key)
+    for part in ("- www.example.com", "snapshot: false", "block_internet: true", "ports: 80,443", "ip_last_octet_dst: 77", "vlan_src: wireguard"):
+        assert part in config, config
+    assert config.index("icmp") < config.index("name: web"), config
+    s.close()
+
+
 def test_deploy_a_part(browser, key):
     """Tick steps on the Builder and Range pages. The deploys are only pretended."""
     cli("range", "config", "rm-vm", "--all", key=key)
@@ -638,6 +688,68 @@ def test_deploy_a_part(browser, key):
     with p.expect_response(lambda r: "/range/deploy" in r.url):
         p.locator("button", has_text=re.compile("^Deploy$")).click()
     assert asked == [{"tags": "network"}, {"tags": "dns-rewrites,vm-deploy", "limit": "web*"}, {}], asked
+    s.close()
+
+
+def test_ticked_machines(browser, key):
+    """Buttons for ticked VMs, downloads, and the messages about roles. VMs and their answers are pretended."""
+    s = Site(browser).sign_in_as_admin()
+    p = s.page
+    vm = lambda i, name, **more: {"ID": i, "proxmoxID": i, "rangeNumber": 9, "name": name, "poweredOn": True, "ip": f"10.9.10.{i}", "cpu": 2, "ram": 4, **more}
+    vms = [vm(11, "X-pc01"), vm(12, "X-web01"), vm(13, "X-router", isRouter=True)]
+
+    def get_range(r):
+        answer = r.fetch()
+        r.fulfill(response=answer, json={**answer.json(), "VMs": vms})
+
+    machine = lambda i, name, os: {"name": name, "proxmoxID": i, "ip": f"10.9.10.{i}", "poweredOn": True, "os": os, "ssh": "",
+                                   "logins": [{"user": "a", "password": "b"}], "rdpFile": "full address:s:x" if os == "windows" else ""}
+    info = {"rangeID": "X", "network": "10.9.0.0/16", "tailnet": "", "usesKeys": False,
+            "machines": [machine(11, "X-pc01", "windows"), machine(12, "X-web01", "linux"), machine(14, "X-pc02", "windows")]}
+    asked = []
+    p.route(re.compile(r"/api/v2/range(\?.*)?$"), get_range)
+    p.route("**/api/v2/range/connect*", lambda r: r.fulfill(json=info))
+    p.route("**/api/v2/range/etchosts*", lambda r: r.fulfill(body="10.9.10.11 X-pc01"))
+    for path in ("range/deploy", "testing/update"):
+        p.route(f"**/api/v2/{path}*", lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={"result": "pretended"})))
+    s.open("connect")  # the Range page is open already, without these answers
+    s.open("range")
+    p.get_by_label("Choose X-web01").check()
+    p.locator("button", has_text="Run roles again").click()
+    p.locator("button", has_text="Windows updates").click()
+    p.locator("text=None of these is a Windows VM").wait_for()
+    p.get_by_label("Choose X-pc01").check()
+    p.locator("button", has_text="Windows updates").click()
+    p.locator("text=Installing updates on X-pc01.").wait_for()
+    s.shot("ticked-machines")
+    p.locator("button", has_text="Deploy only a part").click()
+    p.wait_for_timeout(500)
+    assert "Only on: X-web01, X-pc01" in s.dialogs[-1], s.dialogs
+    assert asked == [{"tags": "user-defined-roles", "limit": "X-web01"}, {"name": "X-pc01"}, {"limit": "X-web01,X-pc01"}], asked
+
+    s.open("connect")
+    with p.expect_download() as d:
+        p.click("text=all remote desktop files")
+    with zipfile.ZipFile(d.value.path()) as z:
+        assert z.namelist() == ["X-pc01.rdp", "X-pc02.rdp"] and z.testzip() is None
+    with p.expect_download() as d:
+        p.click("text=names of the machines for your hosts file")
+    assert pathlib.Path(d.value.path()).read_text() == "10.9.10.11 X-pc01"
+
+    p.route("**/api/v2/diagnostics", lambda r: r.fulfill(json={"cpu": {"model": "Test CPU", "cores": 4}, "storage_pools": [], "pveperf": {
+        "buffered_reads": "90 MB/sec", "average_seek_time": "9 ms", "fsyncs_per_second": 41.5, "dns_ext": "20 ms"}}))
+    s.open("admin")
+    p.locator("button", has_text="Measure").click()
+    p.locator("text=42 safe writes per second: this is slow").wait_for()
+
+    with tempfile.NamedTemporaryFile("w", suffix=".yml") as f:
+        f.write("title: E2E\nobjectives:\n  - {id: a, title: A, points: 1, answers: [x]}\n")
+        f.flush()
+        cli("exercise", "set", "e2e-ex", f.name)
+    s.open("exercises")
+    row = p.locator("tr", has_text="e2e-ex")
+    row.locator("button", has_text="Delete").click()
+    row.wait_for(state="detached")
     s.close()
 
 

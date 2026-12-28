@@ -23,6 +23,7 @@ export function RangePage() {
   const [tags, setTags] = useState<string[]>([]);
   const [limit, setLimit] = useState('');
   const [force, setForce] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   const r: Range | undefined = range.data;
   const busy = !!r?.rangeState && BUSY_STATES.includes(r.rangeState.toUpperCase());
@@ -31,6 +32,18 @@ export function RangePage() {
 
   const machines = selected.size ? [...selected] : ['all'];
   const target = selected.size ? `${selected.size} selected VM(s)` : 'all VMs';
+  // Ticked VMs count for every button of the page
+  const only = selected.size ? [...selected].join(',') : limit.trim();
+  const runRoles = () =>
+    act(() => client.deploy({ tags: 'user-defined-roles', limit: selected.size ? only : '', force }), `Run the Ansible roles of ${target} again, with the settings that are in the saved config?`);
+  const updateWindows = () =>
+    act(async () => {
+      const machines = (await client.connectInfo()).machines.filter((m) => m.os === 'windows' && m.poweredOn && (!selected.size || selected.has(m.name)));
+      if (!machines.length) throw new Error('None of these is a Windows VM that is on.');
+      await client.updateWindows(machines.map((m) => m.name));
+      setUpdating(true);
+      return { result: `Installing updates on ${machines.map((m) => m.name).join(', ')}. The deploy log below shows when it is done. Do not deploy before that.` };
+    }, `Install all Windows updates on ${target}? This can take an hour or more, and the VMs restart by themselves.`);
   const act = async (fn: () => Promise<unknown>, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     await action.run(fn);
@@ -73,9 +86,9 @@ export function RangePage() {
             <button
               className="primary"
               disabled={action.busy || busy}
-              onClick={() => act(() => client.deploy({ tags: tags.join(','), limit: limit.trim(), force }), ['Deploy the range?', partText(tags), limit.trim() && `Only on: ${limit.trim()}`].filter(Boolean).join('\n\n'))}
+              onClick={() => act(() => client.deploy({ tags: tags.join(','), limit: only, force }), ['Deploy the range?', partText(tags), only && `Only on: ${only.split(',').join(', ')}`].filter(Boolean).join('\n\n'))}
             >
-              {busy ? 'Deploying…' : tags.length || limit.trim() ? 'Deploy only a part' : 'Deploy'}
+              {busy ? 'Deploying…' : tags.length || only ? 'Deploy only a part' : 'Deploy'}
             </button>
           </>
         }
@@ -152,7 +165,12 @@ export function RangePage() {
           <summary className="muted">Choose what to deploy</summary>
           <DeployTags value={tags} onChange={setTags} />
           <div className="row wrap">
-            <input aria-label="Only these VMs" placeholder="only these VMs (name or pattern)" value={limit} onChange={(e) => setLimit(e.target.value)} />
+            {selected.size ? (
+              <span>Only on the {selected.size} VM(s) you ticked below</span>
+            ) : vms.length ? (
+              <span>To deploy only some VMs, tick them below, or write a pattern:</span>
+            ) : null}
+            {selected.size ? null : <input aria-label="Only these VMs" placeholder="for example web*" value={limit} onChange={(e) => setLimit(e.target.value)} />}
             <label>
               <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> even in testing mode
             </label>
@@ -184,6 +202,12 @@ export function RangePage() {
               onClick={() => act(() => client.powerOff(machines), `Power off ${target} without shutting down? This can damage data. Use it for VMs that hang.`)}
             >
               Force off
+            </button>
+            <button disabled={action.busy || busy} title="After you changed a role or its settings. Nothing else is deployed." onClick={runRoles}>
+              Run roles again
+            </button>
+            <button disabled={action.busy || busy || r?.testingEnabled} title="Installs all updates on the Windows VMs" onClick={updateWindows}>
+              Windows updates
             </button>
             {selected.size ? (
               <button
@@ -226,7 +250,7 @@ export function RangePage() {
               {vms.map((vm) => (
                 <tr key={vm.proxmoxID || vm.name}>
                   <td>
-                    <input type="checkbox" checked={selected.has(vm.name)} onChange={() => toggle(vm.name)} />
+                    <input type="checkbox" aria-label={`Choose ${vm.name}`} checked={selected.has(vm.name)} onChange={() => toggle(vm.name)} />
                   </td>
                   <td>
                     <b>{vm.name}</b>
@@ -253,7 +277,7 @@ export function RangePage() {
       <ExpiryCard changed={range.reload} />
 
       <Card title="Deploy logs">
-        <LogViewer fetchChunk={fetchLogs} follow={busy} />
+        <LogViewer fetchChunk={fetchLogs} follow={busy || updating} />
         <LogHistory name="deploys" list={() => client.rangeLogHistory()} open={(id) => client.rangeLogByID(id)} />
       </Card>
 

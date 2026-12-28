@@ -2159,6 +2159,7 @@ Available Commands:
   get         Get the current Lanista range configuration for a user
   rm-vm       Remove a VM from the range config
   router      Set the CPU, RAM and node of the range's router
+  rule        Show, add and remove the firewall rules of a range
   set         Set the configuration for a range
   traffic     Allow or block traffic between the range's networks and to the internet
 
@@ -2181,7 +2182,11 @@ Examples:
   lanista range config add-vm pc01 -t win11-25h2-x64-pro --domain corp.lab --office 2021 --packages firefox,7zip
 
 Flags:
+      --additional-tools                   Windows: install Firefox, Chrome, VS Code, 7-Zip, Burp Suite and other tools
+      --autologon-password string          Windows: the password of that user
+      --autologon-user string              Windows: sign in this user when the VM starts (default: localuser, or the domain user)
       --cpus int                           CPU cores (default for a new VM: 2 for a Linux server, else 4)
+      --dns strings                        more names for the VM in the range, separated by commas, for example www.corp.lab
       --domain string                      Windows: the Active Directory domain, for example corp.lab
       --domain-role string                 Windows: primary-dc, alt-dc or member (default member)
       --force                              change the config even while testing mode is on
@@ -2193,7 +2198,10 @@ Flags:
       --ram int                            RAM in GB (default for a new VM: 2 for a Linux server, else 8)
       --role-var stringArray               a setting for the roles, as KEY=VALUE. Can be repeated. KEY= removes it
       --roles lanista ansible roles list   Ansible roles, separated by commas (see lanista ansible roles list)
+      --sysprep                            Windows: run Sysprep first, which gives the VM an identity of its own
   -t, --template lanista templates list    the template, with or without "-template" at the end (see lanista templates list)
+      --testing-block-internet             cut the VM off from the internet while testing (default true)
+      --testing-snapshot                   snapshot the VM when testing starts, and go back to it at the end (default true)
       --visual-studio int                  Windows: Visual Studio 2017, 2019 or 2022
       --vlan int                           the network, 2 to 255 (default for a new VM: 10)
 ```
@@ -2218,7 +2226,7 @@ Flags:
 
 ```text
 Changes a VM in the saved range config. Only what you give changes. --domain "", --packages "",
---roles "", --office 0 and --visual-studio 0 remove the setting.
+--roles "", --dns "", --autologon-user "", --office 0 and --visual-studio 0 remove the setting.
 
 A deploy does not change the template, CPU, RAM or network of a VM that already exists: destroy the VM first.
 
@@ -2231,7 +2239,11 @@ Examples:
   lanista range config edit-vm web01 --roles geerlingguy.docker --role-var docker_edition=ce --role-var 'docker_users=[debian]'
 
 Flags:
+      --additional-tools                   Windows: install Firefox, Chrome, VS Code, 7-Zip, Burp Suite and other tools
+      --autologon-password string          Windows: the password of that user
+      --autologon-user string              Windows: sign in this user when the VM starts (default: localuser, or the domain user)
       --cpus int                           CPU cores (default for a new VM: 2 for a Linux server, else 4)
+      --dns strings                        more names for the VM in the range, separated by commas, for example www.corp.lab
       --domain string                      Windows: the Active Directory domain, for example corp.lab
       --domain-role string                 Windows: primary-dc, alt-dc or member (default member)
       --force                              change the config even while testing mode is on
@@ -2244,7 +2256,10 @@ Flags:
       --ram int                            RAM in GB (default for a new VM: 2 for a Linux server, else 8)
       --role-var stringArray               a setting for the roles, as KEY=VALUE. Can be repeated. KEY= removes it
       --roles lanista ansible roles list   Ansible roles, separated by commas (see lanista ansible roles list)
+      --sysprep                            Windows: run Sysprep first, which gives the VM an identity of its own
   -t, --template lanista templates list    the template, with or without "-template" at the end (see lanista templates list)
+      --testing-block-internet             cut the VM off from the internet while testing (default true)
+      --testing-snapshot                   snapshot the VM when testing starts, and go back to it at the end (default true)
       --visual-studio int                  Windows: Visual Studio 2017, 2019 or 2022
       --vlan int                           the network, 2 to 255 (default for a new VM: 10)
 ```
@@ -2294,6 +2309,87 @@ Flags:
   -h, --help          help for router
       --node string   in a cluster: the node for a new router. "" removes it
       --ram int       RAM in GB
+```
+
+##### `lanista range config rule`
+
+```text
+Firewall rules for traffic between the range's networks, to the internet and to VPN users.
+When more than one rule fits, the one furthest down in the list wins. Traffic that no rule names follows
+`lanista range config traffic`. Deploy only the rules with `lanista range deploy -t network`.
+
+Usage:
+  lanista range config rule [command]
+
+Aliases:
+  rule, rules
+
+Available Commands:
+  add         Add a rule
+  list        Show the rules
+  rm          Remove a rule
+
+Flags:
+  -h, --help   help for rule
+```
+
+##### `lanista range config rule add`
+
+```text
+Adds a rule at the end of the list, or with --before further up. When more than one rule fits, the one furthest down in the list wins.
+
+--from and --to take:
+  web01       a VM of the range config
+  10          a network
+  10.21       one address in network 10; 10.21-30 for several
+  all         all networks of the range
+  public      the internet, and everything else outside of the range
+  wireguard   people on the VPN
+
+Usage:
+  lanista range config rule add <name> [flags]
+
+Examples:
+  lanista range config rule add web --from 20 --to web01 --ports 80,443
+  lanista range config rule add no-internet --from 30 --to public --block
+
+Flags:
+      --before string     put it above this rule, which then wins over it
+      --block             block the traffic instead of allowing it
+      --force             change the config even while testing mode is on
+      --from string       where the traffic comes from
+  -h, --help              help for add
+      --ports string      80, 80,443 or 8000:8100 (default: all)
+      --protocol string   tcp, udp, icmp, sctp, … or all (default: tcp with --ports, else all)
+      --to string         where it goes
+```
+
+##### `lanista range config rule list`
+
+```text
+Show the rules
+
+Usage:
+  lanista range config rule list [flags]
+
+Flags:
+  -h, --help   help for list
+```
+
+##### `lanista range config rule rm`
+
+```text
+Remove a rule
+
+Usage:
+  lanista range config rule rm <name> [flags]
+
+Aliases:
+  rm, remove, delete
+
+Flags:
+      --force   change the config even while testing mode is on
+  -h, --help    help for rm
 ```
 
 ##### `lanista range config set`

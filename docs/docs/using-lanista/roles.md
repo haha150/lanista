@@ -65,6 +65,19 @@ lanista ansible role add badsectorlabs.ludus_adcs --user USER2
 lanista ansible role add badsectorlabs.ludus_adcs --global
 ```
 
+```bash
+# Add from Git: address, version and name. This also works when Ansible Galaxy is down
+#terminal-command-local
+lanista ansible role add "git+https://github.com/geerlingguy/ansible-role-ntp.git,4.0.0,geerlingguy.ntp"
+
+# Replace a role with another version
+#terminal-command-local
+lanista ansible role add geerlingguy.ntp --version 4.0.0 --force
+```
+
+The web UI takes the same text for Git roles in the field on the **Roles** page. Tick **replace it if it is there already** to replace
+a role. Machines get the new version when you run their roles again: `lanista range deploy -t user-defined-roles`.
+
 Roles added from a directory will be listed as the directory name, regardless of what is in `meta/main.yml`. This is how `ansible-galaxy` works when installing roles.
 
 After roles have been added to Lanista, you can modify the range config to use them:

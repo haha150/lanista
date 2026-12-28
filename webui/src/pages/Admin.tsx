@@ -7,6 +7,7 @@ import { LimitsTable, type LimitRow } from '../limits';
 import { ActivityCard, AlertsCard } from './Alerts';
 import { BackupsCard } from './Backups';
 import { ClusterCard } from './Cluster';
+import { DiagnosticsCard } from './Diagnostics';
 import { GitCard } from './Git';
 import { GuacamoleCard } from './Guacamole';
 import { InvitesCard, SignupsCard } from './Invites';
@@ -127,6 +128,7 @@ export function AdminPage() {
       <ActivityCard />
       <BackupsCard />
       <ClusterCard />
+      <DiagnosticsCard />
       <GuacamoleCard />
       <GitCard />
     </>

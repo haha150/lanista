@@ -6,6 +6,7 @@ import { useSession } from '../context';
 import { GitLink } from './Git';
 import { inGuacamole, openInTab } from '../guacamole';
 import { useAction, useAsync, useInterval } from '../hooks';
+import { makeZip } from '../zip';
 
 /** How to reach a range from your own computer. `lanista connect` shows the same in a terminal. */
 export function ConnectPage() {
@@ -145,6 +146,13 @@ export function Machines({ info, guacamole }: { info: ConnectInfo; guacamole?: G
       async () => download(`${info.rangeID}-machine-credentials.zip`, await client.machineCredentials()),
       () => 'Downloaded. Unzip it, and add -i ssh/lanista_ed25519 to the ssh command.',
     );
+  const desktops = info.machines.filter((m) => m.rdpFile);
+  const getDesktops = () => download(`${info.rangeID}-rdp.zip`, new Blob([makeZip(desktops.map((m) => ({ name: `${m.name}.rdp`, text: m.rdpFile })))]), 'application/zip');
+  const getHosts = () =>
+    action.run(
+      async () => download(`${info.rangeID}-hosts.txt`, await client.etcHosts()),
+      () => 'Downloaded. Add its lines to /etc/hosts, or on Windows to C:\\Windows\\System32\\drivers\\etc\\hosts, to use names instead of addresses.',
+    );
   const open = (vmid?: number, user?: string) =>
     action.run(
       () => openInTab(() => client.openGuacamole(vmid, user)),
@@ -186,6 +194,16 @@ export function Machines({ info, guacamole }: { info: ConnectInfo; guacamole?: G
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="row wrap small">
+        {desktops.length > 1 ? (
+          <button className="link" onClick={getDesktops}>
+            all remote desktop files
+          </button>
+        ) : null}
+        <button className="link" disabled={action.busy} onClick={getHosts}>
+          names of the machines for your hosts file
+        </button>
       </div>
       <p className="muted small">These are the logins Lanista sets up. Passwords changed on a machine are not known here.</p>
     </>

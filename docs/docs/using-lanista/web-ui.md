@@ -36,7 +36,7 @@ The three buttons at the bottom left set the theme: same as your computer, light
 | Templates | Build and delete templates, [add your own](#add-your-own-template), read the logs of earlier builds, add and delete ISO files (admins) |
 | Snapshots | Create, roll back and remove [snapshots](./snapshots.md) of all or some VMs |
 | Anti-sandbox | Make Windows VMs [look like real PCs](./antisandbox.md) for malware analysis, and go back |
-| Golden, Exercises | [Golden ranges](./golden-ranges.md) and [exercises](./exercises.md) |
+| Golden, Exercises | [Golden ranges](./golden-ranges.md) and [exercises](./exercises.md); admins create, assign and delete exercises |
 | User | Your quota, WireGuard config, password and API key |
 | Groups, Admin | Users, [invite links](#let-people-make-their-own-account-admins), groups and their [limits](#limit-what-people-use-admins), [Guacamole](../infrastructure-operations/guacamole.md) (admins only) |
 
@@ -68,15 +68,18 @@ On **Builder**, you make a range without writing its config yourself.
 3. Click a VM to change its name, system, CPU, RAM, address, Active Directory role, programs and [roles](./roles.md). Drag it to
    another network to move it.
    A VM with a role also has **Role settings**: the role's variables, one `name: value` per line. The role's own page lists them.
+   **More settings** has the user that Windows signs in by itself, extra tools, Sysprep, more DNS names, and what
+   [testing mode](../quick-start/testing-mode.md) does with the VM.
 4. Every range gets a router, shown at the top. A deploy makes it for you from the template `debian-13-x64-server-template`, so
    build that one too. Click the router to change its CPU and RAM.
 5. Below the networks, choose whether they can reach each other and the internet.
+   With **Add a rule** you make exceptions, for example one port of one VM. If more than one rule fits, the lowest in the list wins.
 6. Press **Save and deploy**. It first says how many VMs it will create.
 
 ![The Builder page with a small Active Directory range](/img/webui/builder.png)
 
 The builder and the Config page change the same range config. The builder keeps the settings and comments it doesn't show, such as
-firewall rules. CPU, RAM, network and system only change for VMs that don't exist yet, and a VM you remove here
+the router's VPN settings. CPU, RAM, network and system only change for VMs that don't exist yet, and a VM you remove here
 keeps running until you delete it on the Range page.
 
 With the command:
@@ -125,7 +128,19 @@ In the browser, without WireGuard:
 
 ![The Range page](/img/webui/range.png)
 
-With the command: `lanista connect`
+**all remote desktop files** and **names of the machines for your hosts file** below the list are for your own programs.
+
+With the command: `lanista connect`, `lanista range rdp`, `lanista range etc-hosts`
+
+## Change machines that are deployed already
+
+On **Range**, tick the machines in the list. Every button of the page is then only for them, also **Deploy**.
+
+- **Run roles again** runs their [Ansible roles](./roles.md), after you changed a role or its settings. Nothing else is deployed.
+- **Windows updates** installs all updates on the Windows machines that are on. This can take an hour or more, and the machines
+  restart by themselves. The deploy log shows when it is done.
+
+With the command: `lanista range deploy -t user-defined-roles --limit DEV-web01`, `lanista testing update -n DEV-pc01`
 
 ## Take a snapshot and go back
 

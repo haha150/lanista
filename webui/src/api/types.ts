@@ -634,3 +634,8 @@ export interface Signup {
   group: string;
   created: string;
 }
+
+export interface Diagnostics {
+  cpu: { model: string; cores: number };
+  pveperf: { buffered_reads: string; average_seek_time: string; fsyncs_per_second: number; dns_ext: string };
+}

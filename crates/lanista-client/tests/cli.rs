@@ -227,3 +227,49 @@ fn approves_people() {
     let run = lanista(home.path(), &[KEY], &["users", "waiting", "--url", &url]);
     assert!(run.stdout.contains("XY") && !run.stdout.contains("JD"));
 }
+
+#[test]
+fn firewall_rules_follow_their_vm() {
+    let home = tempfile::tempdir().unwrap();
+    let start = "lanista:\n  - vm_name: '{{ range_id }}-web01' # mine\n    template: x\n    vlan: 10\n    ip_last_octet: 21\n    linux: true\n";
+    let saved = Arc::new(Mutex::new(start.to_owned()));
+    let config = saved.clone();
+    let url = serve(move |r| {
+        let path = r.path.split('?').next().unwrap();
+        let mut config = config.lock().unwrap();
+        let answer = match (r.method.as_str(), path) {
+            ("GET", "/api/v2/range/config") => serde_json::json!({ "result": *config }),
+            ("GET", "/api/v2/range") => serde_json::json!({"rangeID": "JD"}),
+            ("PUT", "/api/v2/range/config") => {
+                let body = String::from_utf8(r.body).unwrap();
+                let (_, file) = body.split_once("lanista:").unwrap();
+                let (file, _) = file.split_once("\r\n--").unwrap();
+                *config = format!("lanista:{file}");
+                serde_json::json!({"result": "saved"})
+            }
+            _ => return (404, b"{}".to_vec()),
+        };
+        (200, answer.to_string().into_bytes())
+    });
+    let run = |args: &str| {
+        let args = args.split(' ').chain(["--url", &url]).collect::<Vec<_>>();
+        let run = lanista(home.path(), &[KEY], &args);
+        assert_eq!(run.code, Some(0), "{args:?}: {}", run.stderr);
+        run.stdout + &run.stderr
+    };
+    run("range config rule add web --from 20 --to JD-web01 --ports 80,443");
+    let changed = run("range config edit-vm web01 --vlan 30");
+    assert!(changed.contains("new address too: web"), "{changed}");
+    let list = run("range config rule list");
+    assert!(
+        list.contains("web01 (30.21)") && list.contains("80,443"),
+        "{list}"
+    );
+    let removed = run("range config rm-vm web01");
+    assert!(removed.contains("still name its address: web"), "{removed}");
+    let json: serde_json::Value =
+        serde_json::from_str(&run("range config rule list --json")).unwrap();
+    assert_eq!(json[0]["ip_last_octet_dst"], 21);
+    run("range config rule rm web");
+    assert!(!saved.lock().unwrap().contains("name: web"));
+}

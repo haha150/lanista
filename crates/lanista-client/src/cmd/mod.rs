@@ -11,6 +11,7 @@ mod backup;
 mod blueprint;
 mod client_config;
 mod cluster;
+mod config_rules;
 mod config_vm;
 mod connect;
 mod diagnostics;

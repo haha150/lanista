@@ -10,6 +10,7 @@ import { partText } from '../deployTags';
 import { useAction, useAsync } from '../hooks';
 import { PlanView } from './Config';
 import { DeployTags } from './DeployTags';
+import { Rules } from './builder-rules';
 
 /** Unsaved work per range, so that it survives a visit to another page. */
 const drafts = new Map<string, { base: string; text: string }>();
@@ -345,12 +346,8 @@ export function BuilderPage() {
         <div className="row wrap traffic">
           <TrafficSelect label="Traffic between networks" value={betweenNetworks} onChange={(v) => edit((t) => setTraffic(t, 'betweenNetworks', v))} />
           <TrafficSelect label="Traffic to the internet" value={internet} onChange={(v) => edit((t) => setTraffic(t, 'internet', v))} />
-          {rules > 0 ? (
-            <span className="muted small">
-              {rules} firewall rule{rules > 1 ? 's' : ''} of your own also apply. They are on the <a href="#/config">Config</a> page.
-            </span>
-          ) : null}
         </div>
+        <Rules rules={rules} vms={vms} vlans={vlans} rangeID={rangeID} rangeNumber={rangeNumber} edit={edit} />
         <p className="muted small">
           {vms.length} VM{vms.length === 1 ? '' : 's'} and the router · {vms.reduce((n, v) => n + (v.cpus || 0), router.cpus)} CPU ·{' '}
           {vms.reduce((n, v) => n + (v.ram || 0), router.ram)} GB RAM
@@ -471,6 +468,48 @@ function NodeSelect({ value, nodes, onChange }: { value: string; nodes: ClusterN
         ))}
       </select>
     </Field>
+  );
+}
+
+/** What most VMs do not need. */
+function MoreSettings({ vm, onChange }: { vm: BuilderVM; onChange: (c: VMChange) => void }) {
+  const [open] = useState(!!(vm.autologonUser || vm.autologonPassword || vm.additionalTools || vm.sysprep || vm.dnsNames.length || !vm.testing.snapshot || !vm.testing.blockInternet));
+  const check = (label: string, checked: boolean, change: (on: boolean) => VMChange) => (
+    <label className="check small">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(change(e.target.checked))} /> <span>{label}</span>
+    </label>
+  );
+  return (
+    <details open={open} className="more">
+      <summary className="muted small">More settings</summary>
+      {vm.os === 'windows' ? (
+        <>
+          <div className="pair">
+            <Field label="Signs in by itself as">
+              <DoneInput
+                value={vm.autologonUser}
+                placeholder={!vm.domain ? 'localuser' : vm.domain.role === 'member' ? "the domain's user" : "the domain's admin"}
+                onDone={(autologonUser) => onChange({ autologonUser })}
+              />
+            </Field>
+            <Field label="Its password">
+              <DoneInput value={vm.autologonPassword} placeholder="the default" onDone={(autologonPassword) => onChange({ autologonPassword })} />
+            </Field>
+          </div>
+          {check('Install browsers, VS Code, 7-Zip, Burp Suite and other tools', vm.additionalTools, (additionalTools) => ({ additionalTools }))}
+          {check('Run Sysprep on the new VM, so that Windows is not a copy with the same IDs', vm.sysprep, (sysprep) => ({ sysprep }))}
+        </>
+      ) : null}
+      <Field label="More DNS names in the range">
+        <DoneInput
+          value={vm.dnsNames.join(', ')}
+          placeholder="www.example.com, *.corp.lab"
+          onDone={(v) => onChange({ dnsNames: [...new Set(v.match(/(?:\{\{.*?\}\}|[^\s,])+/g) ?? [])] })}
+        />
+      </Field>
+      {check('Testing mode takes a snapshot, and goes back to it at the end', vm.testing.snapshot, (snapshot) => ({ testing: { ...vm.testing, snapshot } }))}
+      {check('Testing mode cuts it off from the internet', vm.testing.blockInternet, (blockInternet) => ({ testing: { ...vm.testing, blockInternet } }))}
+    </details>
   );
 }
 
@@ -615,6 +654,7 @@ function VMForm({
           <DoneText value={vm.roleVars} placeholder={'docker_edition: ce\ntailscale_authkey: "tskey-auth-…"'} onDone={(roleVars) => onChange({ roleVars })} />
         </Field>
       ) : null}
+      <MoreSettings vm={vm} onChange={onChange} />
       <button className="danger" onClick={onRemove}>
         Remove VM
       </button>

@@ -1,7 +1,7 @@
 // Edits a range config for the Builder page. Every edit takes the config text and returns new text: the text stays
 // the only truth, and settings and comments the builder doesn't know are kept.
 // `lanista range config add-vm` does the same (lanista-client/cmd/lanista_config_vm.go): keep the defaults equal.
-import { Document, isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml';
+import { Document, isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq, Scalar } from 'yaml';
 
 export type OS = 'windows' | 'linux' | 'macos';
 export type DomainRole = 'primary-dc' | 'alt-dc' | 'member';
@@ -25,13 +25,45 @@ export interface BuilderVM {
   roles: string[];
   /** The settings for the roles, as YAML. */
   roleVars: string;
+  /** Who Windows signs in by itself. Empty: the default. */
+  autologonUser: string;
+  autologonPassword: string;
+  additionalTools: boolean;
+  sysprep: boolean;
+  /** More names for its address in the DNS of the range. */
+  dnsNames: string[];
+  /** What testing mode does with it. */
+  testing: TestingMode;
+}
+
+export interface TestingMode {
+  snapshot: boolean;
+  blockInternet: boolean;
+}
+
+export type RuleNet = number | 'all' | 'public' | 'wireguard';
+
+export interface RuleSide {
+  net: RuleNet;
+  /** The end of one address or, like 10-20, of several. Empty: the whole network. */
+  octet: string;
+}
+
+/** A firewall rule. The last one that fits wins: the router puts each on top of those before it. */
+export interface Rule {
+  name: string;
+  from: RuleSide;
+  to: RuleSide;
+  protocol: string;
+  ports: string;
+  action: Traffic;
 }
 
 export interface BuilderRange {
   vms: BuilderVM[];
   betweenNetworks: Traffic;
   internet: Traffic;
-  rules: number;
+  rules: Rule[];
   router: { ram: number; cpus: number; template: string; node: string };
 }
 
@@ -95,11 +127,17 @@ export function readRange(text: string): BuilderRange {
         visualStudio: v.windows?.visual_studio_version,
         roles: Array.isArray(v.roles) ? v.roles.map(roleName) : [],
         roleVars: yamlOf(vmList(doc).items[i].get('role_vars')),
+        autologonUser: String(v.windows?.autologon_user ?? ''),
+        autologonPassword: String(v.windows?.autologon_password ?? ''),
+        additionalTools: v.windows?.install_additional_tools === true,
+        sysprep: v.windows?.sysprep === true,
+        dnsNames: strings(v.dns_rewrites),
+        testing: { snapshot: v.testing?.snapshot !== false, blockInternet: v.testing?.block_internet !== false },
       };
     }),
     betweenNetworks: js.network?.inter_vlan_default ?? 'ACCEPT',
     internet: js.network?.external_default ?? 'ACCEPT',
-    rules: Array.isArray(js.network?.rules) ? js.network.rules.length : 0,
+    rules: Array.isArray(js.network?.rules) ? js.network.rules.map(readRule) : [],
     router: {
       ram: Number(js.router?.ram_gb ?? ROUTER.ram),
       cpus: Number(js.router?.cpus ?? ROUTER.cpus),
@@ -107,6 +145,14 @@ export function readRange(text: string): BuilderRange {
       node: String(js.router?.target_node ?? ''),
     },
   };
+}
+
+function readRule(r: Record<string, any>): Rule {
+  const side = (key: 'src' | 'dst'): RuleSide => {
+    const net = r?.[`vlan_${key}`];
+    return { net: ['all', 'public', 'wireguard'].includes(net) ? net : Number(net), octet: String(r?.[`ip_last_octet_${key}`] ?? '') };
+  };
+  return { name: String(r?.name ?? ''), from: side('src'), to: side('dst'), protocol: String(r?.protocol ?? 'all'), ports: String(r?.ports ?? 'all'), action: r?.action };
 }
 
 /** The name without the range ID, which every new VM gets in front. */
@@ -189,9 +235,10 @@ export function moveVM(text: string, index: number, vlan: number): string {
   const doc = open(text);
   const vm = vmAt(doc, index);
   const others = readRange(text).vms.filter((_, i) => i !== index);
-  const octet = Number(vm.get('ip_last_octet'));
+  const old = addressOf(vm);
   vm.set('vlan', vlan);
-  if (others.some((v) => v.vlan === vlan && v.octet === octet)) vm.set('ip_last_octet', freeOctet(others, vlan));
+  if (others.some((v) => v.vlan === vlan && v.octet === old.octet)) vm.set('ip_last_octet', freeOctet(others, vlan));
+  rulesFollow(doc, vm, old);
   return print(doc);
 }
 
@@ -211,6 +258,13 @@ export interface VMChange {
   roles?: string[];
   /** YAML. Empty removes them. */
   roleVars?: string;
+  /** Empty removes them. */
+  autologonUser?: string;
+  autologonPassword?: string;
+  additionalTools?: boolean;
+  sysprep?: boolean;
+  dnsNames?: string[];
+  testing?: TestingMode;
 }
 
 export function changeVM(text: string, index: number, c: VMChange): string {
@@ -221,7 +275,11 @@ export function changeVM(text: string, index: number, c: VMChange): string {
     vm.set('template', c.template.name);
     setOS(doc, vm, c.template.os);
   }
-  if (c.octet !== undefined) vm.set('ip_last_octet', c.octet);
+  if (c.octet !== undefined) {
+    const old = addressOf(vm);
+    vm.set('ip_last_octet', c.octet);
+    rulesFollow(doc, vm, old);
+  }
   if (c.cpus !== undefined) vm.set('cpus', c.cpus);
   if (c.ram !== undefined) vm.set('ram_gb', c.ram);
   if (c.node) vm.set('target_node', c.node);
@@ -239,6 +297,13 @@ export function changeVM(text: string, index: number, c: VMChange): string {
   if (c.visualStudio !== undefined) setWindows(doc, vm, { visual_studio_version: c.visualStudio });
   if (c.roles) setRoles(doc, vm, c.roles);
   if (c.roleVars !== undefined) setRoleVars(vm, c.roleVars);
+  if (c.autologonUser !== undefined) setWindows(doc, vm, { autologon_user: c.autologonUser || null });
+  if (c.autologonPassword !== undefined) setWindows(doc, vm, { autologon_password: c.autologonPassword || null });
+  if (c.additionalTools !== undefined) setWindows(doc, vm, { install_additional_tools: c.additionalTools || null });
+  if (c.sysprep !== undefined) setWindows(doc, vm, { sysprep: c.sysprep });
+  if (c.dnsNames?.length) vm.set('dns_rewrites', doc.createNode(c.dnsNames));
+  else if (c.dnsNames) vm.delete('dns_rewrites');
+  if (c.testing) setTesting(doc, vm, c.testing);
   return print(doc);
 }
 
@@ -266,6 +331,33 @@ function setWindows(doc: Document, vm: YAMLMap, values: Record<string, unknown>)
   }
   const win = vm.get('windows');
   if (isMap(win) && win.items.length === 0) win.set('sysprep', false);
+}
+
+/** Both are on when nothing is said, and the schema wants none or both. */
+function setTesting(doc: Document, vm: YAMLMap, t: TestingMode) {
+  if (t.snapshot && t.blockInternet) {
+    vm.delete('testing');
+    return;
+  }
+  if (!isMap(vm.get('testing'))) vm.set('testing', doc.createNode({}));
+  vm.setIn(['testing', 'snapshot'], t.snapshot);
+  vm.setIn(['testing', 'block_internet'], t.blockInternet);
+}
+
+const addressOf = (vm: YAMLMap) => ({ vlan: Number(vm.get('vlan')), octet: Number(vm.get('ip_last_octet')) });
+
+/** Rules for the old address of a VM go with it, unless another VM has that address too. */
+function rulesFollow(doc: Document, vm: YAMLMap, old: { vlan: number; octet: number }) {
+  const has = (v: YAMLMap) => addressOf(v).vlan === old.vlan && addressOf(v).octet === old.octet;
+  if (vmList(doc).items.some(has)) return;
+  const now = addressOf(vm);
+  for (const rule of ruleList(doc)?.items ?? []) {
+    for (const key of ['src', 'dst']) {
+      if (Number(rule.get(`vlan_${key}`)) !== old.vlan || String(rule.get(`ip_last_octet_${key}`)) !== String(old.octet)) continue;
+      rule.set(`vlan_${key}`, now.vlan);
+      rule.set(`ip_last_octet_${key}`, now.octet);
+    }
+  }
 }
 
 function setPackages(doc: Document, vm: YAMLMap, packages: string[]) {
@@ -312,6 +404,104 @@ export function setTraffic(text: string, key: 'betweenNetworks' | 'internet', va
   return print(doc);
 }
 
+function ruleList(doc: Document): YAMLSeq<YAMLMap> | undefined {
+  const rules = doc.getIn(['network', 'rules']);
+  return isSeq(rules) && rules.items.every((r) => isMap(r)) ? (rules as YAMLSeq<YAMLMap>) : undefined;
+}
+
+/** Changes a rule, or adds one at the end. */
+export function setRule(text: string, index: number | undefined, rule: Rule): string {
+  const doc = open(text);
+  if (!isMap(doc.get('network'))) doc.set('network', doc.createNode({}));
+  if (!ruleList(doc)?.items.length) doc.setIn(['network', 'rules'], doc.createNode([]));
+  const list = ruleList(doc)!;
+  let node = index === undefined ? undefined : list.items[index];
+  if (index !== undefined && !node) throw new Error('This rule is no longer in the config.');
+  if (!node) {
+    node = doc.createNode({}) as YAMLMap;
+    list.flow = false;
+    list.add(node);
+  }
+  const number = (s: string) => (/^\d+$/.test(s) ? Number(s) : s);
+  const values: Record<string, unknown> = {
+    name: rule.name,
+    vlan_src: rule.from.net,
+    ip_last_octet_src: number(rule.from.octet),
+    vlan_dst: rule.to.net,
+    ip_last_octet_dst: number(rule.to.octet),
+    protocol: rule.protocol,
+    ports: hasPorts(rule.protocol) ? number(rule.ports.replace(/\s+/g, '')) || 'all' : 'all',
+    action: rule.action,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === '') node.delete(key);
+    else if (node.get(key) !== value) {
+      const scalar = new Scalar(value);
+      // Ansible reads 10:20 without quotes as one number
+      if (key === 'ports' && String(value).includes(':')) scalar.type = 'QUOTE_DOUBLE';
+      node.set(key, scalar);
+    }
+  }
+  return print(doc);
+}
+
+export function removeRule(text: string, index: number): string {
+  const doc = open(text);
+  const list = ruleList(doc);
+  list?.items.splice(index, 1);
+  if (list?.items.length === 0) doc.deleteIn(['network', 'rules']);
+  return print(doc);
+}
+
+export function moveRule(text: string, index: number, to: number): string {
+  const doc = open(text);
+  const items = ruleList(doc)?.items ?? [];
+  if (items[index] && items[to]) items.splice(to, 0, ...items.splice(index, 1));
+  return print(doc);
+}
+
+export const hasPorts = (protocol: string): boolean => ['tcp', 'udp', 'sctp'].includes(protocol);
+
+const SIDES = { all: 'all networks', public: 'the internet', wireguard: 'people on the VPN' };
+
+export function sideText(side: RuleSide, vms: BuilderVM[], rangeID: string, rangeNumber?: number): string {
+  if (side.net === 'wireguard' && side.octet) return `198.51.100.${side.octet}`;
+  if (typeof side.net !== 'number') return SIDES[side.net];
+  if (!side.octet) return `network ${side.net}`;
+  const address = `10.${rangeNumber ?? 'x'}.${side.net}.${side.octet}`;
+  const vm = vms.find((v) => v.vlan === side.net && String(v.octet) === side.octet);
+  return vm ? `${fullName(vm.vmName, rangeID)} (${address})` : address;
+}
+
+export function ruleText(rule: Rule, vms: BuilderVM[], rangeID: string, rangeNumber?: number): string {
+  const side = (s: RuleSide) => sideText(s, vms, rangeID, rangeNumber);
+  const what = rule.protocol === 'all' ? '' : `, ${rule.protocol}${rule.ports === 'all' ? '' : ` ${rule.ports}`}`;
+  return `${rule.action === 'ACCEPT' ? 'Allow' : 'Block'} ${side(rule.from)} → ${side(rule.to)}${what}`;
+}
+
+/** Why a rule may do nothing. */
+export function ruleHint(rule: Rule, vms: BuilderVM[]): string | undefined {
+  for (const { net, octet } of [rule.from, rule.to]) {
+    if (typeof net !== 'number') continue;
+    if (!vms.some((v) => v.vlan === net)) return `There is no VM on network ${net}.`;
+    // 254 is the router
+    if (/^\d+$/.test(octet) && octet !== '254' && !vms.some((v) => v.vlan === net && String(v.octet) === octet)) return `No VM has the address that ends in ${net}.${octet}.`;
+  }
+  if (typeof rule.from.net === 'number' && rule.from.net === rule.to.net) return 'VMs on the same network reach each other directly. Rules do not change that.';
+  return undefined;
+}
+
+export function ruleProblem(rule: Rule): string | undefined {
+  if (rule.ports === 'all') return undefined;
+  if (!hasPorts(rule.protocol)) return 'only tcp, udp and sctp have ports.';
+  const port = (p: string) => /^\d{1,5}$/.test(p) && Number(p) >= 1 && Number(p) <= 65535;
+  const fine = rule.ports.split(',').every((part) => {
+    const ends = part.trim().split(':');
+    return ends.length <= 2 && ends.every(port) && Number(ends[0]) <= Number(ends[ends.length - 1]);
+  });
+  return fine ? undefined : 'write the ports like 443, 80,443 or 8000:8100, from 1 to 65535.';
+}
+
 export function changeRouter(text: string, c: { ram?: number; cpus?: number; node?: string }): string {
   const doc = open(text);
   if (!isMap(doc.get('router'))) doc.set('router', doc.createNode({}));
@@ -322,6 +512,8 @@ export function changeRouter(text: string, c: { ram?: number; cpus?: number; nod
   return print(doc);
 }
 
+/** Also with a {{ variable }} in it. */
+const DNS_NAME = /^(\*\.)?([a-z0-9_-]|\{\{.*?\}\})+(\.([a-z0-9_-]|\{\{.*?\}\})+)*\.?$/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/;
 
 /** Mistakes to show while building. The server checks everything again on save. */
@@ -343,6 +535,8 @@ export function findProblems(range: BuilderRange, rangeID: string, built: string
     if (!Number.isInteger(v.cpus) || v.cpus < 1) out.push(`${name}: needs at least 1 CPU.`);
     if (!(v.ram >= 1)) out.push(`${name}: needs at least 1 GB RAM.`);
     if (!built.includes(v.template)) out.push(`${name}: the template ${v.template} is not built yet.`);
+    if (!v.autologonUser !== !v.autologonPassword) out.push(`${name}: signing in by itself needs a user and a password.`);
+    for (const n of v.dnsNames) if (!DNS_NAME.test(n)) out.push(`${name}: ${n} is not a DNS name.`);
     if (!v.domain) continue;
     if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v.domain.fqdn)) out.push(`${name}: the domain needs a name like corp.lab.`);
     const win = `${v.domain.fqdn} ${fullName(v.hostname, rangeID).slice(0, 15)}`.toLowerCase();
@@ -355,6 +549,10 @@ export function findProblems(range: BuilderRange, rangeID: string, built: string
     const dcs = range.vms.filter((v) => v.domain?.fqdn === fqdn && v.domain.role === 'primary-dc').length;
     if (dcs === 0) out.push(`The domain ${fqdn} has no domain controller.`);
     if (dcs > 1) out.push(`The domain ${fqdn} has ${dcs} first domain controllers. Make the others additional ones.`);
+  }
+  for (const rule of range.rules) {
+    const problem = ruleProblem(rule);
+    if (problem) out.push(`Firewall rule "${rule.name}": ${problem}`);
   }
   return out;
 }

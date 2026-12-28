@@ -1,6 +1,7 @@
 // Typed client for the Lanista (Lanista-compatible) REST API, base path /api/v2.
 // Auth is an API key sent as X-API-KEY, like the CLI (lanista-client/rest), or the token of a password sign-in.
 import type {
+  Diagnostics,
   Activity,
   Alerts,
   Backups,
@@ -222,6 +223,11 @@ export class LanistaClient {
     return this.request('GET', '/');
   }
 
+  /** Measures the server's disk, among other things: takes about ten seconds. */
+  diagnostics(): Promise<Diagnostics> {
+    return this.request('GET', '/diagnostics');
+  }
+
   alerts(): Promise<Alerts> {
     return this.request('GET', '/alerts');
   }
@@ -334,6 +340,11 @@ export class LanistaClient {
   async connectSession(proxmoxID: number, kind: 'rdp' | 'ssh', login: ConnectLogin): Promise<string> {
     const r = await this.request<{ ticket: string }>('POST', '/range/connect', { scoped: true, json: { proxmoxID, kind, user: login.user, password: login.password } });
     return r.ticket;
+  }
+
+  /** The names and addresses of the range's VMs, in the format of /etc/hosts. */
+  etcHosts(): Promise<Blob> {
+    return this.file('/range/etchosts', { rangeID: this.settings.rangeID });
   }
 
   /** The range's SSH key as a zip file. */
@@ -508,6 +519,11 @@ export class LanistaClient {
   /** The steps of a deploy that can run alone. */
   async deployTags(): Promise<string[]> {
     return (await this.request<{ tags?: string[] | null }>('GET', '/range/tags')).tags ?? [];
+  }
+
+  /** Installs the Windows updates on these VMs. It takes a while; the range's log has the progress. */
+  updateWindows(names: string[]): Promise<ResultMessage> {
+    return this.request('POST', '/testing/update', { scoped: true, json: { name: names.join(',') } });
   }
 
   abortDeploy(): Promise<ResultMessage> {
@@ -927,6 +943,10 @@ export class LanistaClient {
 
   saveExercise(name: string, definition: string): Promise<ResultMessage> {
     return this.request('PUT', `/exercises/${encodeURIComponent(name)}`, { json: { definition } });
+  }
+
+  deleteExercise(name: string): Promise<ResultMessage> {
+    return this.request('DELETE', `/exercises/${encodeURIComponent(name)}`);
   }
 
   assignExercise(name: string, rangeIDs: string[]): Promise<ResultMessage> {

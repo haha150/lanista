@@ -14,11 +14,13 @@ use crate::sources::{self, catalog, collections, install};
 use crate::{logs, range_config};
 use anyhow::{Context, bail};
 use axum::http::StatusCode;
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::fs::{self, File};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
 
 /// The roles and collections of `ansible/requirements.yml`. Deployments fail without them.
 const CORE_ROLES: &[&str] = &[
@@ -199,11 +201,53 @@ fn galaxy(command: std::process::Command, what: &str) -> Result<String, ApiError
     let (status, output) = ansible::run_command(command, None)
         .map_err(|e| internal(format!("Unable to {what}: {e:#}; Output was: ")))?;
     if !status.success() {
+        let hint = galaxy_hint(&output);
         return Err(internal(format!(
-            "Unable to {what}: {status}; Output was: {output}"
+            "{hint}Unable to {what}: {status}; Output was: {output}"
         )));
     }
     Ok(output)
+}
+
+/// What to do when Ansible Galaxy itself does not work. The output of ansible-galaxy is hard to read.
+fn galaxy_hint(output: &str) -> &'static str {
+    let words = output.split_whitespace().collect::<Vec<_>>().join(" ");
+    let asks_galaxy = words.contains("galaxy.ansible.com");
+    let down = [
+        "HTTP Code: 5",
+        "timed out",
+        "Name or service not known",
+        "Connection refused",
+        "Temporary failure",
+    ];
+    if asks_galaxy && down.iter().any(|d| words.contains(d)) {
+        "Ansible Galaxy (galaxy.ansible.com) does not answer, or this server cannot reach it. Try again later, or give a \
+         Git address instead: git+https://github.com/OWNER/REPOSITORY.git,VERSION,NAME\n\n"
+    } else {
+        ""
+    }
+}
+
+/// ansible-galaxy did nothing, and says why only among other things.
+fn role_skipped(output: String) -> ApiError {
+    let words = output.split_whitespace().collect::<Vec<_>>().join(" ");
+    static THERE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"- (\S+) \((.*?)\) is already installed").expect("a correct pattern")
+    });
+    match THERE.captures(&words) {
+        Some(c) => {
+            let version = Some(&c[2]).filter(|v| !["", "null", "unspecified"].contains(v));
+            let version = version
+                .map(|v| format!(" in version {v}"))
+                .unwrap_or_default();
+            let message = format!(
+                "The role {} is installed already{version}. To replace it, use --force, or tick \"replace it\" in the web UI.",
+                &c[1]
+            );
+            fail(StatusCode::CONFLICT, message)
+        }
+        None => internal(output),
+    }
 }
 
 pub fn get_roles_and_collections(ctx: &Ctx) -> Answer {
@@ -286,7 +330,7 @@ pub fn action_role_from_internet(ctx: &Ctx) -> Answer {
     );
     let output = galaxy(command, &format!("{action} the ansible role {role}"))?;
     if galaxy_role_install_skipped(&output) {
-        return Err(internal(output));
+        return Err(role_skipped(output));
     }
     if output.contains("is not installed, skipping.") {
         return Err(fail(StatusCode::CONFLICT, output));
@@ -362,7 +406,7 @@ pub fn install_role_from_tar(ctx: &Ctx) -> Answer {
     command.current_dir(directory.path());
     let output = galaxy(command, &format!("install the ansible role {name}"))?;
     if galaxy_role_install_skipped(&output) {
-        return Err(internal(output));
+        return Err(role_skipped(output));
     }
     reflect_role_version(&role_path(app, user, &name, global))?;
     result(StatusCode::CREATED, "Successfully installed role")
@@ -583,6 +627,31 @@ mod tests {
         ] {
             assert!(check_role_source(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn says_what_to_do_instead() {
+        let there = "[WARNING]: - geerlingguy.packer (1.0.2) is already installed - use --force to\nchange version to 8.0.0\n";
+        let e = role_skipped(there.into());
+        assert_eq!(e.status, 409);
+        assert!(
+            e.message
+                .starts_with("The role geerlingguy.packer is installed already in version 1.0.2. ")
+        );
+        let folder = "[WARNING]: - my_role (null) is already installed - use --force to change version to\nunspecified";
+        assert!(
+            role_skipped(folder.into())
+                .message
+                .starts_with("The role my_role is installed already. ")
+        );
+        assert_eq!(role_skipped("[WARNING]: something".into()).status, 500);
+
+        let down = "Error when finding\navailable api versions from default (https://galaxy.ansible.com) (HTTP Code:\n503, Message: Service Unavailable)";
+        assert!(galaxy_hint(down).contains("git+https://"));
+        assert_eq!(
+            galaxy_hint("- x was not found on https://galaxy.ansible.com/api/"),
+            ""
+        );
     }
 
     #[test]

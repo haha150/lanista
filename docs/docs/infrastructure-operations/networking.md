@@ -89,6 +89,26 @@ The `ports` key is optional, and if omitted `all` is assumed. A range of ports c
 
 All user defined rules are added to the `LANISTA_USER_RULES` chain except rules that use `wireguard` as a vlan src or dst; those are applied to the `LANISTA_DEFAULTS` chain so they can override the default WireGuard client access rule or any access grant rules. Rules with `wireguard` as a vlan src or dst will take priority over testing mode rules, but since they only operate against hosts in the 198.51.100.0/24 range, this should not cause any issue.
 
+**The order counts: when more than one rule fits, the one furthest down in the list wins.** So write general rules first and
+exceptions after them. Rules with `wireguard` on one side come before all others, whatever their place in the list.
+
+You don't have to write the rules by hand:
+
+```bash
+# Network 20 may open the website on the VM web01. --from and --to take a VM, a network, one or several addresses
+# (10.21, 10.21-30), all, public or wireguard
+lanista range config rule add web --from 20 --to web01 --ports 80,443
+# Network 30 may not go out to the internet, but one VM in it may
+lanista range config rule add no-internet --from 30 --to public --block
+lanista range config rule add updates --from 30.11 --to public
+lanista range config rule list
+lanista range config rule rm web
+# Apply them to a range that is deployed already
+lanista range deploy -t network
+```
+
+A rule saves the address of the VM, not its name. `lanista range config edit-vm` changes the rules of a VM when it gets another address.
+
 :::note
 
 When these rules are deployed, first all the user defined rules are removed before being re-created in order to prevent rules removed from the config from remaining active. During this time the FORWARD chain is set to drop all traffic, so VMs may lose connectivity briefly during this time.

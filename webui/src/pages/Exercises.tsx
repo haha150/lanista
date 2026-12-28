@@ -5,9 +5,15 @@ import { useSession } from '../context';
 import { useAction, useAsync, useInterval } from '../hooks';
 
 export function ExercisesPage() {
+  const action = useAction();
   const { client, user } = useSession();
   const list = useAsync(() => client.exercises(), [client]);
   const [open, setOpen] = useState<string>();
+  const remove = async (name: string) => {
+    if (!window.confirm(`Delete the exercise ${name} and all its scores?`)) return;
+    if (await action.run(() => client.deleteExercise(name)) && open === name) setOpen(undefined);
+    list.reload();
+  };
   return (
     <>
       <Card title="Exercises">
@@ -34,7 +40,12 @@ export function ExercisesPage() {
                   <td>{x.points}</td>
                   <td>{x.ranges.join(', ')}</td>
                   <td>
-                    <button onClick={() => setOpen(open === x.name ? undefined : x.name)}>{open === x.name ? 'Close' : 'Open'}</button>
+                    <button onClick={() => setOpen(open === x.name ? undefined : x.name)}>{open === x.name ? 'Close' : 'Open'}</button>{' '}
+                    {user.isAdmin ? (
+                      <button className="danger" disabled={action.busy} onClick={() => remove(x.name)}>
+                        Delete
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -43,6 +54,8 @@ export function ExercisesPage() {
         ) : list.data ? (
           <p className="muted">No exercises for your ranges.</p>
         ) : null}
+        <Notice message={action.message} />
+        <ErrorBox error={action.error} />
       </Card>
       {open ? <Play key={open} name={open} /> : null}
       {user.isAdmin ? <Manage onChange={list.reload} /> : null}

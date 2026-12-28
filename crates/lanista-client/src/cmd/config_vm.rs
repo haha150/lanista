@@ -10,13 +10,15 @@ use serde::Deserialize;
 use serde_yaml::{Mapping, Value};
 
 use crate::cli::{Args, Command, Flag, Matches, quote};
+use crate::cmd::config_rules;
 use crate::cmd::edit::config_in;
 use crate::root::Ctx;
 use crate::utils::{decode, is_rejected};
 use crate::{outln, yaml_edit};
 
 const RANGE_ID: &str = "{{ range_id }}-";
-const FORCE: Flag = Flag::bool("force", "change the config even while testing mode is on");
+pub(super) const FORCE: Flag =
+    Flag::bool("force", "change the config even while testing mode is on");
 
 static RANGE_ID_START: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\{\{\s*range_id\s*\}\}-").expect("fixed pattern"));
@@ -54,7 +56,7 @@ pub fn register(root: &mut Command) {
         Command::new("edit-vm <name>", "Change a VM in the range config")
             .long(
                 "Changes a VM in the saved range config. Only what you give changes. --domain \"\", --packages \"\",\n\
-                 --roles \"\", --office 0 and --visual-studio 0 remove the setting.\n\n\
+                 --roles \"\", --dns \"\", --autologon-user \"\", --office 0 and --visual-studio 0 remove the setting.\n\n\
                  A deploy does not change the template, CPU, RAM or network of a VM that already exists: destroy the VM first.",
             )
             .example(
@@ -73,8 +75,19 @@ pub fn register(root: &mut Command) {
                         bail!("say what to change, for example --ram 8");
                     }
                     let at = config.find(&m.args[0], &ctx.read_range()?.range_id)?;
+                    let old = config.address(at);
                     config.change(at, &wanted)?;
-                    Ok(format!("Changed {}.", m.args[0]))
+                    let mut message = format!("Changed {}.", m.args[0]);
+                    if let (Some(old), Some(new)) = (old, config.address(at)) {
+                        let rules = config.follow(old, new)?;
+                        if !rules.is_empty() {
+                            message += &format!(
+                                "\nThese firewall rules use its new address too: {}",
+                                rules.join(", ")
+                            );
+                        }
+                    }
+                    Ok(message)
                 })
             }),
     );
@@ -105,8 +118,17 @@ pub fn register(root: &mut Command) {
                         );
                     };
                     let at = config.find(name, &ctx.read_range()?.range_id)?;
+                    let address = config.address(at);
                     config.vms_mut()?.remove(at);
-                    Ok(format!("Removed {name} from the config."))
+                    let mut message = format!("Removed {name} from the config.");
+                    let rules = address.map(|address| config.rules_of(address));
+                    if let Some(rules) = rules.filter(|rules| !rules.is_empty()) {
+                        message += &format!(
+                            "\nThese firewall rules still name its address: {}. Remove one with `lanista range config rule rm`.",
+                            rules.join(", ")
+                        );
+                    }
+                    Ok(message)
                 })
             }),
     );
@@ -139,6 +161,7 @@ pub fn register(root: &mut Command) {
             })
         }),
     );
+    config.add(config_rules::command());
     config.add(
         Command::new("router", "Set the CPU, RAM and node of the range's router")
             .long(
@@ -163,7 +186,7 @@ pub fn register(root: &mut Command) {
     );
 }
 
-fn vm_flags() -> [Flag; 14] {
+fn vm_flags() -> [Flag; 21] {
     [
         Flag::str(
             "template",
@@ -212,6 +235,33 @@ fn vm_flags() -> [Flag; 14] {
             "Windows: Microsoft Office 2013, 2016, 2019 or 2021",
         ),
         Flag::int("visual-studio", "Windows: Visual Studio 2017, 2019 or 2022"),
+        Flag::bool(
+            "additional-tools",
+            "Windows: install Firefox, Chrome, VS Code, 7-Zip, Burp Suite and other tools",
+        ),
+        Flag::str(
+            "autologon-user",
+            "Windows: sign in this user when the VM starts (default: localuser, or the domain user)",
+        ),
+        Flag::str("autologon-password", "Windows: the password of that user"),
+        Flag::bool(
+            "sysprep",
+            "Windows: run Sysprep first, which gives the VM an identity of its own",
+        ),
+        Flag::slice(
+            "dns",
+            "more names for the VM in the range, separated by commas, for example www.corp.lab",
+        ),
+        Flag::bool(
+            "testing-snapshot",
+            "snapshot the VM when testing starts, and go back to it at the end",
+        )
+        .default("true"),
+        Flag::bool(
+            "testing-block-internet",
+            "cut the VM off from the internet while testing",
+        )
+        .default("true"),
         FORCE,
     ]
 }
@@ -232,6 +282,14 @@ struct Wanted {
     // 0 or an empty list removes the setting
     office: Option<i64>,
     visual_studio: Option<i64>,
+    additional_tools: Option<bool>,
+    /// Empty: remove both.
+    autologon_user: Option<String>,
+    autologon_password: Option<String>,
+    sysprep: Option<bool>,
+    dns: Option<Vec<String>>,
+    testing_snapshot: Option<bool>,
+    testing_block_internet: Option<bool>,
     packages: Option<Vec<String>>,
     roles: Option<Vec<String>>,
     role_vars: Vec<String>,
@@ -246,6 +304,7 @@ impl Wanted {
 fn given(ctx: &Ctx, m: &Matches) -> Result<Wanted> {
     let number = |name: &str| m.changed(name).then(|| m.int(name));
     let text = |name: &str| m.changed(name).then(|| m.str(name).to_owned());
+    let switch = |name: &str| m.changed(name).then(|| m.bool(name));
     let names = |name: &str| {
         let mut seen = HashSet::new();
         let list = m.list(name).iter().map(|item| item.trim());
@@ -267,6 +326,13 @@ fn given(ctx: &Ctx, m: &Matches) -> Result<Wanted> {
         domain_role: text("domain-role"),
         office: number("office"),
         visual_studio: number("visual-studio"),
+        additional_tools: switch("additional-tools"),
+        autologon_user: text("autologon-user"),
+        autologon_password: text("autologon-password"),
+        sysprep: switch("sysprep"),
+        dns: names("dns"),
+        testing_snapshot: switch("testing-snapshot"),
+        testing_block_internet: switch("testing-block-internet"),
         packages: names("packages"),
         roles: names("roles"),
         role_vars: m.list("role-var").to_vec(),
@@ -317,14 +383,18 @@ fn find_template(ctx: &Ctx, name: &str) -> Result<(String, String)> {
     Ok((found.name.clone(), os.to_owned()))
 }
 
+pub(super) fn read_saved(ctx: &mut Ctx) -> Result<Config> {
+    let body = ctx.quietly(|ctx| ctx.get("/range/config"))?;
+    Config::open(&config_in(&body)?).context("Unable to read the range config")
+}
+
 /// Reads the range's config, changes it, and saves it. The server checks it like `range config set`.
-fn change_saved(
+pub(super) fn change_saved(
     ctx: &mut Ctx,
     m: &Matches,
     change: impl FnOnce(&Ctx, &mut Config) -> Result<String>,
 ) -> Result<()> {
-    let body = ctx.quietly(|ctx| ctx.get("/range/config"))?;
-    let mut config = Config::open(&config_in(&body)?).context("Unable to read the range config")?;
+    let mut config = read_saved(ctx)?;
     let message = change(ctx, &mut config)?;
     ctx.save_config(&config.text()?, m.bool("force"))?;
     outln!("{message}");
@@ -337,15 +407,15 @@ fn change_saved(
 }
 
 /// A range config with changes, which keeps the comments and settings that these commands do not know.
-struct Config {
+pub(super) struct Config {
     original: String,
-    values: Value,
+    pub(super) values: Value,
     /// Role variables that were set, as the user wrote them: 0x10 is not to become 16.
     literals: Vec<(String, String)>,
 }
 
 impl Config {
-    fn open(text: &str) -> Result<Self> {
+    pub(super) fn open(text: &str) -> Result<Self> {
         let mut values = yaml_edit::parse(text)?;
         if values.is_null() {
             values = Value::Mapping(Mapping::new()); // nothing, or only comments
@@ -367,11 +437,11 @@ impl Config {
         })
     }
 
-    fn text(&self) -> Result<String> {
+    pub(super) fn text(&self) -> Result<String> {
         yaml_edit::rewrite(&self.original, &self.values, &self.literals)
     }
 
-    fn vms(&self) -> &[Value] {
+    pub(super) fn vms(&self) -> &[Value] {
         self.values["lanista"]
             .as_sequence()
             .map_or(&[], Vec::as_slice)
@@ -384,7 +454,7 @@ impl Config {
     }
 
     /// Accepts the full name (JD-web01), the part after the range ID, or the name as written in the config.
-    fn find(&self, name: &str, range_id: &str) -> Result<usize> {
+    pub(super) fn find(&self, name: &str, range_id: &str) -> Result<usize> {
         let is_it = |vm: &Value| {
             let raw = text(vm, "vm_name");
             let short = short_name(&raw);
@@ -533,6 +603,13 @@ impl Config {
                 }
             }
         }
+        set_windows(vm, wanted)?;
+        match &wanted.dns {
+            Some(names) if names.is_empty() => drop(vm.shift_remove("dns_rewrites")),
+            Some(names) => drop(vm.insert("dns_rewrites".into(), names.clone().into())),
+            None => {}
+        }
+        set_testing(vm, wanted);
         if let Some(roles) = &wanted.roles {
             set_roles(vm, roles);
         }
@@ -602,7 +679,7 @@ impl Config {
         Ok(())
     }
 
-    fn section(&mut self, name: &str) -> Result<&mut Mapping> {
+    pub(super) fn section(&mut self, name: &str) -> Result<&mut Mapping> {
         let settings = self.values.as_mapping_mut().context("no settings")?;
         Ok(sub_map(settings, name))
     }
@@ -621,7 +698,7 @@ fn items_mut(list: Option<&mut Value>) -> impl Iterator<Item = &mut Value> {
 }
 
 /// A setting as text. Empty: there is none, or it is a list.
-fn text(map: &Value, key: &str) -> String {
+pub(super) fn text(map: &Value, key: &str) -> String {
     match map.get(key) {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Number(number)) => number.to_string(),
@@ -631,11 +708,11 @@ fn text(map: &Value, key: &str) -> String {
 }
 
 /// A name without the range ID.
-fn short_name(name: &str) -> &str {
+pub(super) fn short_name(name: &str) -> &str {
     &name[RANGE_ID_START.find(name).map_or(0, |found| found.end())..]
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
@@ -724,6 +801,66 @@ fn set_domain(vm: &mut Mapping, wanted: &Wanted) -> Result<()> {
     domain.insert("fqdn".into(), fqdn.into());
     domain.insert("role".into(), role.into());
     Ok(())
+}
+
+fn set_windows(vm: &mut Mapping, wanted: &Wanted) -> Result<()> {
+    let login = [
+        ("autologon_user", &wanted.autologon_user),
+        ("autologon_password", &wanted.autologon_password),
+    ];
+    let changes_login = login.iter().any(|(_, value)| value.is_some());
+    if !changes_login && wanted.additional_tools.is_none() && wanted.sysprep.is_none() {
+        return Ok(());
+    }
+    if os(vm) != "windows" {
+        bail!("--additional-tools, --autologon-… and --sysprep are only for Windows");
+    }
+    let windows = sub_map(vm, "windows");
+    match wanted.additional_tools {
+        Some(true) => drop(windows.insert("install_additional_tools".into(), true.into())),
+        Some(false) => drop(windows.shift_remove("install_additional_tools")),
+        None => {}
+    }
+    if changes_login {
+        let removes = login.iter().any(|(_, value)| value.as_deref() == Some(""));
+        for (key, value) in login {
+            match value {
+                _ if removes => drop(windows.shift_remove(key)),
+                Some(value) => drop(windows.insert(key.into(), value.as_str().into())),
+                None if !windows.contains_key(key) => {
+                    bail!("give --autologon-user and --autologon-password together")
+                }
+                None => {}
+            }
+        }
+    }
+    if let Some(sysprep) = wanted.sysprep {
+        windows.insert("sysprep".into(), sysprep.into());
+    }
+    if windows.is_empty() {
+        windows.insert("sysprep".into(), false.into());
+    }
+    Ok(())
+}
+
+/// Both are on without this setting, and it has to have both.
+fn set_testing(vm: &mut Mapping, wanted: &Wanted) {
+    if wanted.testing_snapshot.is_none() && wanted.testing_block_internet.is_none() {
+        return;
+    }
+    let value = |given: Option<bool>, key: &str| {
+        let now = vm.get("testing").and_then(|testing| testing.get(key));
+        given.unwrap_or_else(|| now.and_then(Value::as_bool).unwrap_or(true))
+    };
+    let snapshot = value(wanted.testing_snapshot, "snapshot");
+    let block = value(wanted.testing_block_internet, "block_internet");
+    if snapshot && block {
+        vm.shift_remove("testing");
+        return;
+    }
+    let testing = sub_map(vm, "testing");
+    testing.insert("snapshot".into(), snapshot.into());
+    testing.insert("block_internet".into(), block.into());
 }
 
 fn set_packages(vm: &mut Mapping, packages: &[String]) -> Result<()> {
@@ -1176,6 +1313,76 @@ network:
         for bad in ["lanista: [", "lanista: 5", "- a", "lanista: [a]"] {
             assert!(Config::open(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn windows_and_testing_settings() {
+        let edit = |text: &str, at: usize, wanted: Wanted| {
+            let mut config = Config::open(text)?;
+            config.change(at, &wanted)?;
+            config.text()
+        };
+        let none = Wanted::default;
+        let login = |user: &str, password: Option<&str>| Wanted {
+            autologon_user: Some(user.into()),
+            autologon_password: password.map(str::to_owned),
+            ..none()
+        };
+        let mut all = login("bob", Some("0123"));
+        all.additional_tools = Some(true);
+        all.sysprep = Some(true);
+        all.dns = names(&["www.corp.lab", "*.corp.lab"]);
+        all.testing_snapshot = Some(false);
+        let text = edit(OWN, 0, all.clone()).unwrap();
+        check(
+            &text,
+            &[
+                "install_additional_tools: true",
+                "autologon_user: bob",
+                "autologon_password: '0123'",
+                "sysprep: true",
+                "dns_rewrites:\n      - www.corp.lab\n      - '*.corp.lab'",
+                "testing:\n      snapshot: false\n      block_internet: true",
+            ],
+        );
+        // The password stays when only the user changes, and the other half of the testing settings too
+        let text = edit(&text, 0, login("eve", None)).unwrap();
+        check(
+            &text,
+            &["autologon_user: eve", "autologon_password: '0123'"],
+        );
+        let half = Wanted {
+            testing_block_internet: Some(false),
+            ..none()
+        };
+        check(
+            &edit(&text, 0, half).unwrap(),
+            &["snapshot: false\n      block_internet: false"],
+        );
+        let undo = Wanted {
+            additional_tools: Some(false),
+            dns: names(&[]),
+            testing_snapshot: Some(true),
+            ..login("", None)
+        };
+        let text = edit(&text, 0, undo).unwrap();
+        check(
+            &text,
+            &["!tools", "!autologon", "!dns_rewrites", "!testing", "gpos"],
+        );
+        assert!(edit(OWN, 0, login("bob", None)).is_err(), "no password");
+        all.testing_snapshot = None;
+        assert!(edit(OWN, 1, all).is_err(), "Linux");
+
+        let only = "lanista:\n  - vm_name: a\n    windows:\n      install_additional_tools: true\n";
+        let less = Wanted {
+            additional_tools: Some(false),
+            ..none()
+        };
+        check(
+            &edit(only, 0, less).unwrap(),
+            &["windows:\n      sysprep: false\n"],
+        );
     }
 
     #[test]
