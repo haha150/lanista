@@ -1,16 +1,13 @@
----
-title: "GOAD - DRACARYS"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Game of Active Directory (GOAD) - DRACARYS
+<!-- /nav -->
 
 # Game of Active Directory (GOAD) - DRACARYS
 
-:::success Props!
-
-Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to create GOAD DRACARYS!
-
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to create GOAD DRACARYS!
 
 ## Description from GOAD
 
@@ -27,14 +24,11 @@ Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to
 ### 1. Add the Windows 2025 & Ubuntu 24.04 templates to Lanista
 
 ```bash
-#terminal-command-local
 lanista source add community --templates win2025-server-x64-tpm-template,ubuntu-24.04-x64-server-template
 [INFO]  Source 'JD-community' installed successfully.
-#terminal-command-local
 lanista templates build
 [INFO]  Template building started - this will take a while. Building 1 template(s) at a time.
 # Wait until the templates finish building, you can monitor them with `lanista templates logs -f` or `lanista templates status`
-#terminal-command-local
 lanista templates list
 +----------------------------------------+-------+
 |                TEMPLATE                | BUILT |
@@ -51,16 +45,14 @@ lanista templates list
 
 ### 2. On the Lanista host, clone and setup the GOAD project
 
-:::tip
+> [!TIP]
+> By default, GOAD will use Lanista to create a new users (`GOADxxxx`) for each new lab. If you want to use a specific name/user:
+> 1. Create the user with Lanista
+> 2. Set the API key for that user
+> 3. Disable impersonation by setting `use_impersonation = no` in `~/.goad/goad.ini`
+>
+> GOAD will deploy to whatever user you currently "are" (based on exported Lanista API key).
 
-By default, GOAD will use Lanista to create a new users (`GOADxxxx`) for each new lab. If you want to use a specific name/user:
-1. Create the user with Lanista
-2. Set the API key for that user
-3. Disable impersonation by setting `use_impersonation = no` in `~/.goad/goad.ini`
-
-GOAD will deploy to whatever user you currently "are" (based on exported Lanista API key).
-
-:::
 
 ```bash
 git clone https://github.com/Orange-Cyberdefense/GOAD.git
@@ -76,24 +68,18 @@ GOAD/ludus/local > set_lab DRACARYS # GOAD/GOAD-Light/NHA/SCCM/DRACARYS
 GOAD/ludus/local > install
 ```
 
-
-
-:::info
-
-If you get an error at step `TASK [linux/add_linux_to_domain : Join Realm` with error `Couldn't set password for computer account: SYRAX$: Message stream modified` you must update your domain controller.
-
-```
-lanista -r DRACARYS2b5eca testing update -n DRACARYS2b5eca-DC01
-# Wait for it to finish (30+ minutes)
-lanista -r DRACARYS2b5eca range logs -f
-```
-
-This error is caused by [this bug](https://github.com/SSSD/sssd/issues/7751) in Windows which was fixed in the September 2025 cumulative update. Once the DC is updated, you can run `install` inside of the `goad.sh` script again and it will complete.
-
-:::
+> [!NOTE]
+> If you get an error at step `TASK [linux/add_linux_to_domain : Join Realm` with error `Couldn't set password for computer account: SYRAX$: Message stream modified` you must update your domain controller.
+>
+> ```
+> lanista -r DRACARYS2b5eca testing update -n DRACARYS2b5eca-DC01
+> # Wait for it to finish (30+ minutes)
+> lanista -r DRACARYS2b5eca range logs -f
+> ```
+>
+> This error is caused by [this bug](https://github.com/SSSD/sssd/issues/7751) in Windows which was fixed in the September 2025 cumulative update. Once the DC is updated, you can run `install` inside of the `goad.sh` script again and it will complete.
 
 Now you wait. `[WARNING]` lines are ok, and some steps may take a long time, don't panic!
-
 
 This will take some time (~30 minutes on decent hardware). You'll know it is done when you see:
 
@@ -141,3 +127,9 @@ lanista --user DRACARYS2b5eca snapshot create clean-setup -d "Clean GOAD DRACARY
 ### 4. Hack!
 
 With your WireGuard connected on a client machine (your laptop, etc.), access your Kali machine (if you deployed one) at `https://10.RANGENUMBER.10.99:8444` using the creds `kali:password`. Or you can access the lab directly from your client machine with WireGuard connected and attack the 10.RANGENUMBER.10.X subnet.
+
+<!-- nav -->
+---
+
+← [Game of Active Directory (GOAD) - SCCM](goad-sccm.md) · [All pages](../../README.md) · [Elastic Security Lab](elastic.md) →
+<!-- /nav -->

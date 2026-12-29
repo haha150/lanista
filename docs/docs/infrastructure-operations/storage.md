@@ -1,9 +1,8 @@
----
-sidebar_position: 2
-title: "📦 Storage"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Storage
+<!-- /nav -->
 
-# 📦 Storage
+# Storage
 
 By default Lanista uses the `Directory` storage type on top of an `ext4` filesystem with `qcow2` as the disk format as it is the simplest and most compatible combination of options with all types of setups.
 
@@ -41,3 +40,9 @@ proxmox_iso_storage_pool: local # Only change this if your new storage supports 
 ```
 
 Active the config by restarting the Lanista services with `systemctl restart lanista lanista-admin`
+
+<!-- nav -->
+---
+
+← [Cluster Support](cluster.md) · [All pages](../../README.md) · [Lanista behind a web proxy](web-proxy.md) →
+<!-- /nav -->

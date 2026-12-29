@@ -1,9 +1,8 @@
----
-sidebar_position: 3
-title: "📜 Templates"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Templates
+<!-- /nav -->
 
-# 📜 Templates
+# Templates
 
 Templates are the basis of every VM deployed by Lanista.
 Unlike other solutions, Lanista templates are built from scratch (ISO), and by design don't contain any customization.
@@ -85,7 +84,7 @@ local:~$ lanista templates logs -f
 
 Lanista sets up VMs with Ansible 2.18, which needs Python 3.8 or newer on Linux and is made for PowerShell 5.1 on Windows.
 If you make a template of an older Linux yourself, add a newer Python to it, as the community templates for Debian 10 and
-Rocky 8 do, or deploy it as an [`unmanaged`](../configuration.mdx) VM.
+Rocky 8 do, or deploy it as an [`unmanaged`](../configuration.md) VM.
 
 To add a template you maintain yourself, point `lanista templates add -d <directory>` at a local template directory.
 
@@ -196,11 +195,8 @@ Setting `cpu_type = "host"` in your template will essentially "pass through" the
 
 ### Non-Automated OS Template Builds
 
-:::note
-
-Templates must be in the `SHARED` pool to be accessible to all Lanista users
-
-:::
+> [!NOTE]
+> Templates must be in the `SHARED` pool to be accessible to all Lanista users
 
 #### Requirements
 
@@ -223,22 +219,30 @@ Linux/macOS:
 - DHCP must be enabled
 - `localuser:password` must be an account that has sudo permissions for all commands (`debian:debian` on debian for legacy reasons, see [group_vars](https://github.com/haha150/lanista/tree/main/lanista-server/ansible/range-management/group_vars) for all expected credentials)
 
-
 #### Converting to Template
 
 To convert a VM to a template, power it off and in the Proxmox web UI, right click the VM, then click `Convert to template`.
 
-!['Converting a VM to a Template'](/img/templates/convert-to-template.png)
+!['Converting a VM to a Template'](../../static/img/templates/convert-to-template.png)
 
 #### Uploading ISOs
 
-To manually upload ISO files, click the datastore, then `ISO Images`, then `Upload`.
+Admins can manage the ISO files on the server from the command line:
+
+```bash
+lanista templates iso list
+lanista templates iso upload ./windows7.iso                    # from this computer; --resume continues a broken upload
+lanista templates iso download https://example.com/linux.iso --checksum <sha256>   # the server downloads it
+lanista templates iso rm windows7.iso
+```
+
+Or in Proxmox: click the datastore, then `ISO Images`, then `Upload`.
 
 #### Windows 7
 
 If you wish to use VirtIO devices during install, follow [this guide](https://pve.proxmox.com/wiki/Windows_7_guest_best_practices).
 
-1. Download the [Windows 7 ISO](http://care.dlservice.microsoft.com/dl/download/evalx/win7/x64/EN/7600.16385.090713-1255_x64fre_enterprise_en-us_EVAL_Eval_Enterprise-GRMCENXEVAL_EN_DVD.iso) (md5: `1d0d239a252cb53e466d39e752b17c28`)
+1. [Upload](#uploading-isos) your own Windows 7 ISO, for example from your Visual Studio subscription
 2. Create a VM with your desired hardware options
 3. Boot the VM and install Windows 7
 4. Install an [old version of the virtio drivers](https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.173-4/virtio-win-0.1.173.iso) manually
@@ -248,16 +252,15 @@ If you wish to use VirtIO devices during install, follow [this guide](https://pv
 8. Copy the `setup-for-ansible.ps1` script to the host and run `powershell -exec bypass .\setup-for-ansible.ps1`
 9. Convert to template
 
-
 #### Windows 2008 R2 x64
 
-1. Download the [Windows 2008 R2 x64 ISO](https://archive.org/download/Windows_Server_2008_R2_x64.iso_reupload/Windows_Server_2008_R2_x64.iso) (sha1: `a548d6743129f2a02c907d2758773a1f6bb1bcd7`)
+1. [Upload](#uploading-isos) your own Windows Server 2008 R2 x64 ISO, for example from your Visual Studio subscription
 2. Create a VM with your desired hardware options
 3. Boot the VM and install Windows 2008 R2
 4. Install an [old version of the virtio drivers](https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.173-4/virtio-win-0.1.173.iso) manually
 5. Install Firefox because IE8 (yes 8) can't load Microsoft sites
 6. Install SP1 from [here](https://catalog.s.download.windowsupdate.com/msdownload/update/software/svpk/2011/02/windows6.1-kb976932-x64_74865ef2562006e51d7f9333b4a8d45b7a749dab.exe)
-7. Install KB2677070-x64.msu from [here](https://support.microsoft.com/en-us/topic/an-automatic-updater-of-untrusted-certificates-is-available-for-windows-vista-windows-server-2008-windows-7-and-windows-server-2008-r2-117bc163-d9e0-63ad-5a79-e61f38be8b77)
+7. Install KB2677070-x64.msu from [here](https://www.catalog.update.microsoft.com/Search.aspx?q=KB2677070)
 8. Download and install the MicrosoftRootCertificateAuthority2011.cer into Trusted Root Certification Authorities ([guide](https://stackoverflow.com/questions/47176239/a-certificate-chain-could-not-be-built-to-a-trusted-root-authority/60812129#60812129)) from [here](http://go.microsoft.com/fwlink/?linkid=747875&clcid=0x409)
 9. Set the date to 2013-10-10
 10. Download and install the .Net 4.5.2 offline installer from [here](https://www.microsoft.com/en-us/download/details.aspx?id=42642)
@@ -273,8 +276,11 @@ If you wish to use VirtIO devices during install, follow [this guide](https://pv
 3. Optionally, install Xcode or other tools
 4. Convert to template
 
-:::warning
+> [!WARNING]
+> The VM name MUST include the string `macos` to be properly identified as macOS by the dynamic inventory script since macOS doesn't have QEMU agent support.
 
-The VM name MUST include the string `macos` to be properly identified as macOS by the dynamic inventory script since macOS doesn't have QEMU agent support.
+<!-- nav -->
+---
 
-:::
+← [Share a range](sharing.md) · [All pages](../../README.md) · [Roles](roles.md) →
+<!-- /nav -->

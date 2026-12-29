@@ -1,11 +1,8 @@
----
-sidebar_position: 3
-title: "📦 Sources"
-description: "Install blueprints, Packer templates, and/or Ansible roles and collections from a git repo, tarball, or local directory"
-keywords: [sources, sharing, blueprints, ansible, collections, packer, git]
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Sources
+<!-- /nav -->
 
-# 📦 Sources
+# Sources
 
 A source is a versioned bundle of blueprints, Packer templates, and Ansible roles and collections. `lanista source add` registers it and opens an interactive installer.
 
@@ -39,11 +36,10 @@ my-source-repo/
         └── thumbnail.png
 ```
 
-:::warning Secure code execution
-
-Packer templates and Ansible roles run on the Lanista host as the `lanista` user — with your Proxmox credentials in scope. Consider reviewing the repo before installing resources or pinning an immutable commit with `--ref <commit-sha>`.
-
-:::
+> [!WARNING]
+> **Secure code execution**
+>
+> Packer templates and Ansible roles run on the Lanista host as the `lanista` user — with your Proxmox credentials in scope. Consider reviewing the repo before installing resources or pinning an immutable commit with `--ref <commit-sha>`.
 
 ## Submodules
 
@@ -63,7 +59,6 @@ without credentials.
 ### Register Someone Else's Source
 
 ```bash
-# terminal-command-local
 lanista source add community
 lanista templates build
 lanista blueprint apply JD-community/goad
@@ -79,7 +74,6 @@ Slug-prefixed IDs (`JD-community/goad`) keep blueprints from different sources s
 ### Fork to Edit Source Blueprints
 
 ```bash
-# terminal-command-local
 lanista blueprint create --from-blueprint JD-community/goad --id scratch-pad
 lanista blueprint config edit scratch-pad
 lanista blueprint apply scratch-pad
@@ -91,7 +85,6 @@ lanista range deploy
 A source doesn't need to ship blueprints. Register a roles-only or templates-only source the same way:
 
 ```bash
-# terminal-command-local
 lanista source add https://github.com/foo/role-pack --all
 # Roles installed for your user; no apply step.
 ```
@@ -101,7 +94,6 @@ lanista source add https://github.com/foo/role-pack --all
 Run `source add <existing-sourceID>` to open the picker against a source you already registered. Useful for installing additional items later, or for finishing a source whose picker you closed without committing.
 
 ```bash
-# terminal-command-local
 lanista source add JD-community                 # opens picker
 lanista source add JD-community --blueprints goad  # scripted
 lanista source add JD-community --all              # install everything in the catalog
@@ -134,11 +126,10 @@ Caveats:
 
 ## Authoring a Source
 
-:::tip Publishing your own
-
-Fork this [source template](https://github.com/badsectorlabs/ludus-source-template) to start your own.
-
-:::
+> [!TIP]
+> **Publishing your own**
+>
+> Fork this [source template](https://github.com/badsectorlabs/ludus-source-template) to start your own.
 
 ### Packer templates
 
@@ -210,7 +201,7 @@ Like roles, collections install per-user by default; admins can install globally
 
 ### Blueprints
 
-Each `blueprints/<id>/` directory holds one blueprint in the standard on-disk format: `blueprint.yml` (display metadata) and `range-config.yml` are required, plus `requirements.yml` when the blueprint has galaxy dependencies. See [Blueprints: Directory Structure](./blueprints.md#directory-structure) for the file formats.
+Each `blueprints/<id>/` directory holds one blueprint in the standard on-disk format: `blueprint.yml` (display metadata) and `range-config.yml` are required, plus `requirements.yml` when the blueprint has galaxy dependencies. See [Blueprints: Directory Structure](blueprints.md#directory-structure) for the file formats.
 
 One rule is specific to sources:
 
@@ -239,18 +230,15 @@ Develop your source locally — pass the directory via `-d`:
 
 ```bash
 # First registration: tars and uploads the directory
-# terminal-command-local
 lanista source add -d ./my-source-repo --id mysource
 
 # After edits, push the new content
-# terminal-command-local
 lanista source update mysource -d ./my-source-repo
 ```
 
 When ready, push to a remote and switch to the git form.
 
 ```bash
-# terminal-command-local
 lanista source rm mysource
 lanista source add https://github.com/you/my-source-repo
 ```
@@ -270,7 +258,6 @@ When `--id` is omitted, Lanista derives an ID from the URL or path and prefixes 
 Pass `--id` to choose the complete source ID yourself. Explicit IDs are used as supplied and remain globally unique:
 
 ```bash
-# terminal-command-local
 lanista source add https://github.com/secteam/labs --id labs
 lanista blueprint apply labs/web
 ```
@@ -289,11 +276,9 @@ Blueprints share per-blueprint with `lanista blueprint share user <sourceID>/<bp
 
 ```bash
 # Admin: register a source with global roles and collections for all users
-# terminal-command-local
 lanista source add https://github.com/.../my-class --global
 
 # Share each blueprint with the class group
-# terminal-command-local
 lanista blueprint share group <sourceID>/lab-1 students
 lanista blueprint share group <sourceID>/lab-2 students
 ```
@@ -345,3 +330,9 @@ Installing is additive — re-running `lanista source add` only ever adds to wha
 | `--force-roles` | `blueprint install` | Overwrite already-installed galaxy/local roles |
 | `--id <sourceID>` | `source add` | Override the auto-derived sourceID |
 | `--ref <ref>` | `source add`, `source set-url` | Git branch, tag, or commit to track |
+
+<!-- nav -->
+---
+
+← [Blueprints](blueprints.md) · [All pages](../../README.md) · [Golden ranges](golden-ranges.md) →
+<!-- /nav -->

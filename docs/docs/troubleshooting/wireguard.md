@@ -1,7 +1,8 @@
----
-title: Wireguard
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Wireguard
+<!-- /nav -->
 
+# Wireguard
 
 ## Debugging WireGuard
 
@@ -51,3 +52,9 @@ Address = 198.51.100.1/24
 ListenPort = 51820
 MTU = 1284 # Add this line and edit the value (default is 1400)
 ```
+
+<!-- nav -->
+---
+
+← [Network Issues](network.md) · [All pages](../../README.md) · [How to enable callbacks to WireGuard clients](callbacks-to-wireguard.md) →
+<!-- /nav -->

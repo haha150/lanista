@@ -1,6 +1,6 @@
----
-title: "Anti-sandbox"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Anti-sandbox
+<!-- /nav -->
 
 # Anti-sandbox
 
@@ -23,6 +23,8 @@ lanista:
     ip_last_octet: 21
     ram_gb: 8                    # at least 8
     cpus: 4                      # at least 4
+    windows:
+      sysprep: false
 ```
 
 **2. Deploy it, and make it a PC that somebody uses.** Install the programs that the victim would have, such as Office or a PDF
@@ -128,3 +130,9 @@ The VM goes back to the snapshot by itself, and `lanista antisandbox status` say
 If Windows ends with a blue screen in normal use, it may have asked the processor for something that KVM does not know. An
 admin can let KVM ignore this on the server: `echo 1 > /sys/module/kvm/parameters/ignore_msrs`, and
 `options kvm ignore_msrs=1` in `/etc/modprobe.d/kvm.conf` to keep it after a restart. It applies to all VMs of the server.
+
+<!-- nav -->
+---
+
+← [Exercises](exercises.md) · [All pages](../../README.md) · [File Share](file-share.md) →
+<!-- /nav -->

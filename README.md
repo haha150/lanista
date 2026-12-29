@@ -66,7 +66,17 @@ your first range. To update later, see [Updating](docs/docs/infrastructure-opera
 
 ## Docs
 
-The documentation is in [`docs/`](docs/). Once a server is installed, it's also served at `https://<server IP>:8080/lanista`.
+**[All documentation](docs/README.md)** is here in the repository, page by page:
+
+| | |
+| --- | --- |
+| [Start here](docs/docs/quick-start/start-here.md) | From an empty server to your first machine |
+| [How it works](docs/docs/concepts/how-lanista-works.md) | The parts, and what a deploy does |
+| [Guides](docs/docs/guides/README.md) | Build an AD lab, run a class, fix a failed deploy |
+| [Cheat sheet](docs/docs/guides/cheat-sheet.md) | The commands you need most |
+| [Range configuration](docs/docs/configuration.md) | Every setting of a range, by example |
+| [CLI reference](docs/docs/using-lanista/cli.md) | Every command with examples |
+| [Troubleshooting](docs/docs/troubleshooting/README.md) | When something doesn't work |
 
 The [web UI](docs/docs/using-lanista/web-ui.md) is at `https://<server IP>:8080/ui`. Its source and dev setup are in [`webui/`](webui/);
 if you build the server yourself, include it with `make webui && make build-server TAGS=embedwebui`.

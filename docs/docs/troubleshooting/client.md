@@ -1,6 +1,8 @@
----
-title: Lanista CLI Issues
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Lanista CLI Issues
+<!-- /nav -->
+
+# Lanista CLI Issues
 
 If you encounter errors while using the Lanista CLI, the `--verbose` flag will print the full details of the request and response.
 This data includes all the configuration file, environmental variables, and CLI arguments that are read and processed.
@@ -48,3 +50,9 @@ BODY         :
 ]
 ==============================================================================
 ```
+
+<!-- nav -->
+---
+
+← [How to enable callbacks to WireGuard clients](callbacks-to-wireguard.md) · [All pages](../../README.md) · [Lost API Key](api-key-issues.md) →
+<!-- /nav -->

@@ -1,6 +1,6 @@
----
-title: Ansible Issues
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Ansible Issues
+<!-- /nav -->
 
 # Ansible Issues
 
@@ -46,7 +46,6 @@ If you get an ssl error (`SSL certificate problem: unable to get local issuer ce
 
 Then try again to `curl https://<node name>:8006/`. If the ssl error issue is gone, chances are ansible API task ID error will be resolved.
 
-
 ## Multiple VMs with name found
 
 ### Error:
@@ -56,3 +55,9 @@ Then try again to `curl https://<node name>:8006/`. If the ssl error issue is go
 ### Resolution:
 
 This issue occurs when there are multiple VMs accessible to the user with the exact same name. This has been seen when a duplicate VM template was created but never fully converted to template (failed build). Make sure that all VM names are unique in both the `SHARED` pool (templates) and the user's range pool.
+
+<!-- nav -->
+---
+
+← [Troubleshooting](README.md) · [All pages](../../README.md) · [Template Issues](templates.md) →
+<!-- /nav -->

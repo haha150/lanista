@@ -1,16 +1,13 @@
----
-title: "BarbHack CTF 2024 (Gotham City - Active Directory Lab)"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › BarbHack CTF 2024 (Gotham City - Active Directory Lab)
+<!-- /nav -->
 
 # BarbHack CTF 2024 (Gotham City - Active Directory Lab)
 
-:::success Props!
-
-Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "BarbHack CTF 2024 (Gotham City - Active Directory Lab)" workshop created by [@mpgn_x64](https://x.com/mpgn_x64) to an ansible playbook and making it work with Lanista as well!
-
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "BarbHack CTF 2024 (Gotham City - Active Directory Lab)" workshop created by [@mpgn_x64](https://x.com/mpgn_x64) to an ansible playbook and making it work with Lanista as well!
 
 ## Description from BarbHack CTF 2024
 
@@ -22,11 +19,8 @@ The ultimate goal? Become Domain Administrator by following various attack paths
 
 Obviously do not cheat by looking at the passwords and flags in the recipe files, the lab must start without user to full compromise.
 
-:::note
-
-Use nothing but NetExec! and Maybe BloodHound (Why not?) 
-
-:::
+> [!NOTE]
+> Use nothing but NetExec! and Maybe BloodHound (Why not?)
 
 Have fun !
 
@@ -37,11 +31,8 @@ Have fun !
 Set and deploy the configuration for the lab.
 
 ```bash
-#terminal-command-local
 git clone https://github.com/Pennyw0rth/NetExec-Lab
-#terminal-command-local
 lanista range config set -f NetExec-Lab/BARBHACK-2024/ad/BARBHACK/providers/ludus/config.yml
-#terminal-command-local
 lanista range deploy
 # Wait for the range to successfully deploy
 # You can watch the logs with `lanista range logs -f`
@@ -50,23 +41,16 @@ lanista range deploy
 
 ### 2. Install requirements
 
-:::warning
-
-If you are running this guide on the Lanista host you can skip this step, it already has all the requirements.
-
-:::
+> [!WARNING]
+> If you are running this guide on the Lanista host you can skip this step, it already has all the requirements.
 
 Install ansible and its requirements for the BarbHack lab on your local machine.
 
 ```shell-session
 # You can use a virtualenv here if you would like
-#terminal-command-local
 python3 -m pip install ansible-core
-#terminal-command-local
 python3 -m pip install pywinrm
-#terminal-command-local
 cd NetExec-Lab/BARBHACK-2024/ansible
-#terminal-command-local
 ansible-galaxy install -r requirements.yml
 ```
 
@@ -74,75 +58,52 @@ ansible-galaxy install -r requirements.yml
 
 The inventory file is already present in the providers folder and replace RANGENUMBER with your range number with sed (commands provided below)
 
+**Linux or Lanista host**
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux or Lanista host">
 ```bash
-#terminal-command-local
 cd NetExec-Lab/BARBHACK-2024/ansible
-# go the the ansible directory as above
-#terminal-command-local
+# go to the ansible directory as above
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `sudo apt install jq` if you don't have jq
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/BARBHACK/providers/ludus/inventory.yml
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/BARBHACK/providers/ludus/inventory_disableludus.yml
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
-#terminal-command-local
 cd NetExec-Lab/BARBHACK-2024/ansible
 # paste in the inventory file above
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `brew install jq` if you don't have jq
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/BARBHACK/providers/ludus/inventory.yml
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/BARBHACK/providers/ludus/inventory_disableludus.yml
 ```
-  </TabItem>
-</Tabs>
-
 
 ### 5. Deploy the BarbHack Workshop
 
-:::note
+> [!NOTE]
+> If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
 
-If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
+**Linux or Lanista host**
 
-:::
-
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux or Lanista host">
 ```bash
 # in the ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/BARBHACK/data/inventory -i ../ad/BARBHACK/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="BARBHACK"
-#terminal-command-local
 chmod +x ../scripts/provisionning.sh
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
 # In the ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/BARBHACK/data/inventory -i ../ad/BARBHACK/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="BARBHACK"
-#terminal-command-local
 export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-</Tabs>
 
 Now you wait. `[WARNING]` lines are ok, and some steps may take a long time, don't panic!
 
@@ -156,17 +117,13 @@ Gotham needs you! A villain is still at large in the shadows. It's your mission 
 
 Once install has finished disable localuser user to avoid using it and avoid unintended secrets stored (*I'm looking at you Lsassy*).
 
-:::note
+> [!NOTE]
+> If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for this command to work
 
-If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for this command to work
-
-:::
 ```bash
 # Still in the BARBHACK-2024/ansible directory
 ansible-playbook -i ../ad/BARBHACK/providers/ludus/inventory_disableludus.yml disable_localuser.yml reboot.yml
 ```
-
-
 
 ### 5. Snapshot VMs
 
@@ -179,7 +136,6 @@ lanista snapshot create clean-setup -d "Clean BarbHack Lab setup after ansible r
 ### 6. Hack!
 
 Access your Kali machine at `https://10.RANGENUMBER.10.99:8444` using the creds `kali:password` (sudo password is `kali`).
-
 
 If you want a challange and want to do the lab with defender enabled, edit the `ad/BARBHACK/data/inventory` file and change the last part to look like this
 
@@ -196,3 +152,8 @@ srv02
 [defender_off]
 ```
 
+<!-- nav -->
+---
+
+← [Vulhub](vulhub.md) · [All pages](../../README.md) · [Netexec Workshop (leHACK 2024)](netexec-workshop-lehack-2024.md) →
+<!-- /nav -->

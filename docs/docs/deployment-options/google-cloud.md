@@ -1,6 +1,6 @@
----
-title: Google Cloud Platform (GCP)
----
+<!-- nav -->
+[Docs](../../README.md) › [Where to install](README.md) › Google Cloud Platform (GCP)
+<!-- /nav -->
 
 # Google Cloud Platform (GCP)
 
@@ -95,7 +95,6 @@ resource "google_compute_instance" "{InstanceName}" {
     provisioning_model  = "STANDARD"
   }
 
-
   shielded_instance_config {
     enable_integrity_monitoring = true
     enable_secure_boot          = false
@@ -113,7 +112,7 @@ resource "google_compute_instance" "{InstanceName}" {
 
 1. Run `curl -s https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash` and enter `y` and `I understand` to start the install but *carefully* read each option and change the Public IP. It is almost certainly wrong. Enter the hostname from GCP as the node name (i.e. `debian-vm-be83d9b` instead of `lanista`) and the correct Public IP when prompted and continue through the options.
 2. When the VM reboots, SSH back in and run `lanista-install-status` as root to monitor the install.
-3. Once the install succeeds, follow the Quick start guide as normal starting at [Create a User](../quick-start/create-a-user).
+3. Once the install succeeds, follow the Quick start guide as normal starting at [Create a User](../quick-start/create-a-user.md).
 
 ## Troubleshooting
 
@@ -125,3 +124,9 @@ FAILED - RETRYING: [127.0.0.1]: Install Proxmox VE and related packages (2 retri
 FAILED - RETRYING: [127.0.0.1]: Install Proxmox VE and related packages (1 retries left).
 fatal: [127.0.0.1]: FAILED! => {"attempts": 2, "cache_update_time": 1708546691, "cache_updated": false, "changed": false, "msg": "'/usr/bin/apt-get -y -o \"Dpkg::Options::=--force-confdef\" -o \"Dpkg::Options::=--force-confold\"       install 'proxmox-ve=8.1.0'' failed: E: Sub-process /usr/bin/dpkg returned an error code (1)\n", "rc": 100, "stderr": "E: Sub-process /usr/bin/dpkg returned an error code (1)\n", "stderr_lines": ["E: Sub-process /usr/bin/dpkg returned an error code (1)"], "stdout": "Reading package lists...\nBuilding dependency tree...\nReading state information...\nproxmox-ve is already the newest version (8.1.0).\nThe following package was automatically installed and is no longer required:\n  python3-distro-info\nUse 'apt autoremove' to remove it.\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n4 not fully installed or removed.\nAfter this operation, 0 B of additional disk space will be used.\nSetting up ifupdown2 (3.2.0-1+pmx8) ...\r\n\r\nnetwork config changes have been detected for ifupdown2 compatibility.\r\nSaved in /etc/network/interfaces.new for hot-apply or next reboot.\r\n\r\nReloading network config on first install\r\nerror: Another instance of this program is already running.\r\ndpkg: error processing package ifupdown2 (--configure):\r\n installed ifupdown2 package post-installation script subprocess returned error exit status 89\r\nSetting up grub-pc (2.06-13+pmx1) ...\r\ngrub-pc: Running grub-install ...\r\nYou must correct your GRUB install devices before proceeding:\r\n\r\n  DEBIAN_FRONTEND=dialog dpkg --configure grub-pc\r\n  dpkg --configure -a\r\ndpkg: error processing package grub-pc (--configure):\r\n installed grub-pc package post-installation script subprocess returned error exit status 1\r\ndpkg: dependency problems prevent configuration of pve-manager:\r\n pve-manager depends on ifupdown2 (>= 3.0) | ifenslave (>= 2.6); however:\r\n  Package ifupdown2 is not configured yet.\r\n  Package ifenslave is not installed.\r\n\r\ndpkg: error processing package pve-manager (--configure):\r\n dependency problems - leaving unconfigured\r\ndpkg: dependency problems prevent configuration of proxmox-ve:\r\n proxmox-ve depends on pve-manager (>= 8.0.4); however:\r\n  Package pve-manager is not configured yet.\r\n\r\ndpkg: error processing package proxmox-ve (--configure):\r\n dependency problems - leaving unconfigured\r\nErrors were encountered while processing:\r\n ifupdown2\r\n grub-pc\r\n pve-manager\r\n proxmox-ve\r\n", "stdout_lines": ["Reading package lists...", "Building dependency tree...", "Reading state information...", "proxmox-ve is already the newest version (8.1.0).", "The following package was automatically installed and is no longer required:", "  python3-distro-info", "Use 'apt autoremove' to remove it.", "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.", "4 not fully installed or removed.", "After this operation, 0 B of additional disk space will be used.", "Setting up ifupdown2 (3.2.0-1+pmx8) ...", "", "network config changes have been detected for ifupdown2 compatibility.", "Saved in /etc/network/interfaces.new for hot-apply or next reboot.", "", "Reloading network config on first install", "error: Another instance of this program is already running.", "dpkg: error processing package ifupdown2 (--configure):", " installed ifupdown2 package post-installation script subprocess returned error exit status 89", "Setting up grub-pc (2.06-13+pmx1) ...", "grub-pc: Running grub-install ...", "You must correct your GRUB install devices before proceeding:", "", "  DEBIAN_FRONTEND=dialog dpkg --configure grub-pc", "  dpkg --configure -a", "dpkg: error processing package grub-pc (--configure):", " installed grub-pc package post-installation script subprocess returned error exit status 1", "dpkg: dependency problems prevent configuration of pve-manager:", " pve-manager depends on ifupdown2 (>= 3.0) | ifenslave (>= 2.6); however:", "  Package ifupdown2 is not configured yet.", "  Package ifenslave is not installed.", "", "dpkg: error processing package pve-manager (--configure):", " dependency problems - leaving unconfigured", "dpkg: dependency problems prevent configuration of proxmox-ve:", " proxmox-ve depends on pve-manager (>= 8.0.4); however:", "  Package pve-manager is not configured yet.", "", "dpkg: error processing package proxmox-ve (--configure):", " dependency problems - leaving unconfigured", "Errors were encountered while processing:", " ifupdown2", " grub-pc", " pve-manager", " proxmox-ve"]}
 ```
+
+<!-- nav -->
+---
+
+← [Proxmox](proxmox.md) · [All pages](../../README.md) · [Azure](azure.md) →
+<!-- /nav -->

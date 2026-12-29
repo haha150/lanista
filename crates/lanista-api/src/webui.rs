@@ -1,4 +1,4 @@
-//! The web UI, the documentation and the test page for consoles, all part of the program.
+//! The web UI and the test page for consoles, both part of the program.
 
 use crate::http::{Answer, Ctx, Response};
 use crate::records::not_found;
@@ -8,9 +8,9 @@ use percent_encoding::percent_decode_str;
 /// Names and contents, sorted by name.
 type Files = &'static [(&'static str, &'static [u8])];
 
-/// Empty without the features `embed-webui` and `embed-docs`.
+/// Empty without the feature `embed-webui`.
 static WEBUI: Files = include!(concat!(env!("OUT_DIR"), "/webui_files.rs"));
-static DOCS: Files = include!(concat!(env!("OUT_DIR"), "/docs_files.rs"));
+const DOCS: &str = "https://github.com/haha150/lanista/blob/main/docs/README.md";
 static CONSOLE_TEST: Files = &[(
     "index.html",
     include_bytes!("../../../lanista-api/console_page/index.html"),
@@ -21,9 +21,11 @@ pub fn serve(ctx: &Ctx) -> Answer {
     let (root, path) = ctx.path[1..]
         .split_once('/')
         .unwrap_or((&ctx.path[1..], ""));
+    if root == "lanista" && matches!(ctx.method, Method::GET | Method::HEAD) {
+        return Ok(Response::redirect(StatusCode::TEMPORARY_REDIRECT, DOCS));
+    }
     let files = match root {
         "ui" => WEBUI,
-        "lanista" => DOCS,
         "console_test" if std::env::var("LANISTA_DEBUG").is_ok_and(|v| v == "1") => CONSOLE_TEST,
         _ => &[],
     };
@@ -136,6 +138,14 @@ mod tests {
         assert_eq!(find(files, "index.html"), to(""));
         assert_eq!(find(files, "assets/x.js/"), to("assets/x.js"));
         assert_eq!(find(&[], "x"), Found::Nothing);
+    }
+
+    #[test]
+    fn the_docs_are_on_github() {
+        let t = crate::app::testing::app("");
+        let get = |path: &str| t.call("GET", path, "", serde_json::Value::Null).0;
+        assert_eq!(get("//lanista/docs/intro"), 307);
+        assert_eq!(get("//other"), 404);
     }
 
     #[cfg(feature = "embed-webui")]

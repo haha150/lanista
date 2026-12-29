@@ -1,9 +1,8 @@
----
-sidebar_position: 2
-title: "✉️ Invite Links"
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › Invite Links
+<!-- /nav -->
 
-# ✉️ Invite Links
+# Invite Links
 
 With an invite link, people make their own accounts. You share one link once, for example in your team's chat, and only approve who
 asks. There is no public sign-up: without a link nobody can ask.
@@ -13,7 +12,6 @@ asks. There is no public sign-up: without a link nobody can ask.
 On the **Admin** page of the web UI, or:
 
 ```shell-session
-#terminal-command-local
 lanista invite create --name team
 ```
 
@@ -26,14 +24,11 @@ lanista invite create --name class --group class-a --uses 20 --expires 7d --vms 
 
 * `--uses`: how many people can use the link. `--expires`: how long it works, like `7d` or `12h`.
 * `--group`: new users become members of this [group](../using-lanista/sharing.md).
-* `--ram`, `--cpu`, `--vms`, `--ranges`: [limits](./quotas.md) of each new user.
+* `--ram`, `--cpu`, `--vms`, `--ranges`: [limits](quotas.md) of each new user.
 * `--no-approval`: the accounts are made at once.
 
-:::warning
-
-Links get forwarded. Use `--no-approval` only together with `--uses` and `--expires`.
-
-:::
+> [!WARNING]
+> Links get forwarded. Use `--no-approval` only together with `--uses` and `--expires`.
 
 `lanista invite list` shows the links, and `lanista invite rm <id>` deletes one. Accounts and requests that were made with it stay.
 
@@ -45,7 +40,6 @@ ready, or come back later and sign in.
 The [Lanista client](../quick-start/using-cli-locally.md) can do the same, and saves the address of the server and the API key too:
 
 ```shell-session
-#terminal-command-local
 lanista signup 'https://203.0.113.5:8080/ui/#/signup/xxxxxxxx'
 ```
 
@@ -54,14 +48,11 @@ once they have an account.
 
 ## Approve
 
-When somebody asks for an account, admins get an [alert](./alerts.md) within ten minutes. The Admin page shows who waits, or:
+When somebody asks for an account, admins get an [alert](alerts.md) within ten minutes. The Admin page shows who waits, or:
 
 ```shell-session
-#terminal-command-local
 lanista users waiting
-#terminal-command-local
 lanista users approve JD
-#terminal-command-local
 lanista users reject XY
 ```
 
@@ -75,6 +66,12 @@ Anybody with the link can type any name. When you do not know who `JD` is, ask b
 - Until you approve, Lanista only stores the request, with the password encrypted. There is no account, no range and no access.
 - Nobody becomes an admin with a link. Use `lanista users promote` for that.
 - At most 50 people can wait at the same time. Requests that nobody answers are removed after 30 days.
-- Lanista does not ask for an e-mail address. [SSO](./sso.md), which finds people by their address, does not find these accounts.
+- Lanista does not ask for an e-mail address. [SSO](sso.md), which finds people by their address, does not find these accounts.
   For people who sign in with SSO, use `lanista users add`.
-- The [activity log](./alerts.md#activity) has who made links and who approved whom.
+- The [activity log](alerts.md#activity) has who made links and who approved whom.
+
+<!-- nav -->
+---
+
+← [Admin Notes](admin.md) · [All pages](../../README.md) · [Quotas](quotas.md) →
+<!-- /nav -->

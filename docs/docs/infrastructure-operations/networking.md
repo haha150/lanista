@@ -1,11 +1,10 @@
----
-sidebar_position: 3
-title: "🌐 Networking"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Networking
+<!-- /nav -->
 
-# 🌐 Networking
+# Networking
 
-!['The Lanista Network'](/img/network/network.png)
+!['The Lanista Network'](../../static/img/network/network.png)
 
 Lanista requires a static IP for access (a requirement inherited from Proxmox) which is set during install.
 
@@ -30,10 +29,10 @@ Lanista user routers are assigned a static IP in this network where their range 
 
 | IP | Description |
 | --- | --- |
-| 192.0.2.2 | [Nexus cache server](./nexus-cache) |
-| 192.0.2.3 | [File share server](../using-lanista/file-share) |
+| 192.0.2.2 | [Nexus cache server](nexus-cache.md) |
+| 192.0.2.3 | [File share server](../using-lanista/file-share.md) |
 | 192.0.2.4 | Guacamole |
-| 192.0.2.5 | [Git server](./git) |
+| 192.0.2.5 | [Git server](git.md) |
 
 The file share is only for ranges, the Git server is for people and ranges, and Guacamole is only for people. Ranges reach the Git server through its port of the
 Lanista server, not at its own address.
@@ -56,7 +55,6 @@ lanista:
   - vm_name: "{{ range_id }}-ad-dc-win2019-server-x64"
     hostname: "{{ range_id }}-DC01-2019"
     template: win2019-server-x64-standard-template
-    // highlight-next-line
     vlan: 10
     ip_last_octet: 11
     ram_gb: 8
@@ -109,11 +107,8 @@ lanista range deploy -t network
 
 A rule saves the address of the VM, not its name. `lanista range config edit-vm` changes the rules of a VM when it gets another address.
 
-:::note
-
-When these rules are deployed, first all the user defined rules are removed before being re-created in order to prevent rules removed from the config from remaining active. During this time the FORWARD chain is set to drop all traffic, so VMs may lose connectivity briefly during this time.
-
-:::
+> [!NOTE]
+> When these rules are deployed, first all the user defined rules are removed before being re-created in order to prevent rules removed from the config from remaining active. During this time the FORWARD chain is set to drop all traffic, so VMs may lose connectivity briefly during this time.
 
 An example of a different types of user defined firewall rules are listed below.
 
@@ -196,7 +191,7 @@ network:
       action: REJECT
 ```
 
-See more details about the range config schema (which includes the network object) [here](../configuration).
+See more details about the range config schema (which includes the network object) [here](../configuration.md).
 
 ## Testing Mode
 
@@ -216,7 +211,7 @@ Traffic to the router itself (`INPUT`) goes through `LANISTA_DEFAULTS`. Traffic 
 
 A deployment builds the new rules next to the old ones and replaces them in one step. If a rule is wrong, the deployment fails and the old rules stay. Open connections are cut, so programs may need to connect again.
 
-For the default [basic AD network](../environment-guides/basic-ad-network), when not in testing mode the iptables filter table has the following rules.
+For the default [basic AD network](../environment-guides/basic-ad-network.md), when not in testing mode the iptables filter table has the following rules.
 
 ```
 Chain INPUT (policy ACCEPT)
@@ -306,6 +301,18 @@ ACCEPT              tcp   *      10.2.10.0/24     10.2.99.0/24     tcp dpt:443 /
 REJECT              all   *      10.2.0.0/16      10.2.0.0/16      /* User Default: Inter-VLAN Rule */
 ```
 
+## Let somebody in without a Lanista account
+
+A range's router can run its own WireGuard server, for example for a guest who should only reach this range. Turn it on with
+`router.inbound_wireguard` in the [range config](../configuration.md), and deploy. Then get the files for the guests:
+
+```bash
+lanista range wireguard list                       # the clients
+lanista range wireguard config -c 1 -o guest1.conf # the file for the first one
+```
+
+To reach it from outside the server, an admin sets `inbound_wireguard_portforward: true` in `/opt/lanista/config.yml`. The port is UDP 51000 + the range number.
+
 ## Packet Capture
 
 By default, the bridge interfaces in Proxmox are MAC aware, which means they will "learn" which MACs are on which "ports" and only send traffic for a MAC to its "port." This means that VMs on the same VLAN only see traffic destined for their MAC (and broadcast) by default. If you wish to use some type of packet capture appliance like Zeek or Suricata, the `bridge-ageing` parameter needs to be set to `0` on the Proxmox host for the bridge interface of the range. This effectively turns the bridge interface into a hub, where all traffic on a VLAN is sent to all machines.
@@ -317,3 +324,9 @@ To complete this step, open up a shell to your proxmox host and enter the follow
 You can confirm this settings with the `ip -d link show vmbr10XX` command which should show `ageing_time 0`.
 
 To make this change persist reboots of the Lanista server, add `bridge-ageing 0` to the options for the interface in `/etc/network/interfaces`
+
+<!-- nav -->
+---
+
+← [Network and services](README.md) · [All pages](../../README.md) · [Range Links](range-links.md) →
+<!-- /nav -->

@@ -1,18 +1,13 @@
----
-sidebar_position: 7
-title: "🆙 Updating"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Updating Lanista
+<!-- /nav -->
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+# Updating Lanista
 
-# 🆙 Updating Lanista
-
-:::tip[Don't trust the binaries?]
-
-    Lanista binaries are built in CI, but you can always [build them from source](../developers/building-from-source) yourself.
-
-:::
+> [!TIP]
+> **Don't trust the binaries?**
+>
+> Lanista binaries are built in CI, but you can always [build them from source](../developers/building-from-source.md) yourself.
 
 ## Is there a new version?
 
@@ -22,18 +17,16 @@ Admins see it at the top of the web UI and in `lanista version`. On the server:
 sudo lanista-server --upgrade --check
 ```
 
-The server asks GitHub once a day for the newest version number and sends nothing about itself. With a [Git server](./git.md), it also
+The server asks GitHub once a day for the newest version number and sends nothing about itself. With a [Git server](git.md), it also
 asks Docker Hub for the newest GitLab. To turn that off, set
 `check_for_updates: false` in `/opt/lanista/config.yml`.
 
 ## Updating a Lanista server
 
-:::warning
+> [!WARNING]
+> Version 0.11 and older can't be updated to a newer version. The update refuses that and changes nothing: install the new version
+> from scratch, on a clean server.
 
-Version 0.11 and older can't be updated to a newer version. The update refuses that and changes nothing: install the new version
-from scratch, on a clean server.
-
-:::
 
 ```shell
 sudo lanista-server --upgrade
@@ -68,7 +61,6 @@ files back and keeps your database.
 The install script finds the server and updates it too. It saves the installed version, but doesn't put it back when the new one doesn't work.
 
 ```shell
-# terminal-command-local
 ssh user@lanista
 
 # All-in-one command
@@ -105,20 +97,16 @@ Lanista files extracted successfully
 Lanista updated to v1.2.0
 ```
 
-:::warning
-
-    The Lanista server binary will refuse to update if any `ansible` or `packer` processes are active on the machine to prevent possible interruption to active range or template activity.
-
-:::
+> [!WARNING]
+> The Lanista server binary will refuse to update if any `ansible` or `packer` processes are active on the machine to prevent possible interruption to active range or template activity.
 
 ## Updating the Lanista client
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
+**Linux**
+
 Run the update command
 
 ```shell
-#terminal-command-local
 lanista update client
 ```
 
@@ -128,27 +116,20 @@ The same installer script used to install the server/client will update the clie
 
 ```shell
 # All-in-one command
-#terminal-command-local
 curl -s https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
 
 # If you want to check out the install script
-#terminal-command-local
 curl https://raw.githubusercontent.com/haha150/lanista/main/install.sh > install.sh
-#terminal-command-local
 cat install.sh
-#terminal-command-local
 chmod +x install.sh
-#terminal-command-local
 ./install.sh
 ```
 
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+**macOS**
 
 Run the update command
 
 ```shell
-#terminal-command-local
 lanista update client
 ```
 
@@ -159,30 +140,22 @@ The same installer script used to install the server/client will update the clie
 
 ```shell
 # All-in-one command
-#terminal-command-local
 curl -s https://raw.githubusercontent.com/haha150/lanista/main/install.sh | zsh
 
 # If you want to check out the install script
-#terminal-command-local
 curl https://raw.githubusercontent.com/haha150/lanista/main/install.sh > install.sh
-#terminal-command-local
 cat install.sh
-#terminal-command-local
 chmod +x install.sh
-#terminal-command-local
 ./install.sh
 ```
-  </TabItem>
-  <TabItem value="windows" label="Windows">
+
+**Windows**
 
 Run the update command
 
 ```
 PS C:\> lanista update client
 ```
-
-  </TabItem>
-</Tabs>
 
 ## Updating a Lanista server manually
 
@@ -202,3 +175,9 @@ Extracting lanista to /opt/lanista...
 Lanista files extracted successfully
 Lanista updated to v1.2.0
 ```
+
+<!-- nav -->
+---
+
+← [Backups of Lanista](backups.md) · [All pages](../../README.md) · [Administration](../administration/README.md) →
+<!-- /nav -->

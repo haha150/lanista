@@ -1,20 +1,14 @@
----
-title: VMware Fusion
----
+<!-- nav -->
+[Docs](../../README.md) › [Where to install](README.md) › VMware Fusion
+<!-- /nav -->
 
 # VMware Fusion
 
-:::warning
+> [!WARNING]
+> Using a type 2 hypervisor is not recommended. However, using the settings below allow for acceptable performance.
 
-Using a type 2 hypervisor is not recommended. However, using the settings below allow for acceptable performance.
-
-:::
-
-:::danger
-
-Apple Silicon macs (M1, M2, M3, etc.) are not supported!
-
-:::
+> [!CAUTION]
+> Apple Silicon macs (M1, M2, M3, etc.) are not supported!
 
 ## VM Setup
 
@@ -36,4 +30,10 @@ Create a Debian 12/13 VM with the following settings (disk can be larger than 25
 
 ## Install
 
-Once Debian 12/13 is installed and running, follow [Install Lanista](../quick-start/install-lanista).
+Once Debian 12/13 is installed and running, follow [Install Lanista](../quick-start/install-lanista.md).
+
+<!-- nav -->
+---
+
+← [Hyper-V](hyper-v.md) · [All pages](../../README.md) · [Troubleshooting](../troubleshooting/README.md) →
+<!-- /nav -->

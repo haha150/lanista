@@ -1,6 +1,6 @@
----
-title: Network Issues
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Network Issues
+<!-- /nav -->
 
 # Network Issues
 
@@ -30,7 +30,6 @@ proxmox_netmask: 255.255.255.0
 proxmox_vm_storage_pool: local
 proxmox_vm_storage_format: qcow2
 proxmox_iso_storage_pool: local
-//highlight-next-line
 lanista_nat_interface: vmbr1000
 prevent_user_ansible_add: false
 ```
@@ -58,7 +57,6 @@ root@lanista:~# ip a
     link/none
     inet 198.51.100.1/24 scope global wg0
        valid_lft forever preferred_lft forever
-//highlight-next-line
 10: vmbr1000: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UNKNOWN group default qlen 1000
     link/ether 82:a4:7a:9a:10:35 brd ff:ff:ff:ff:ff:ff
     inet 192.0.2.254/24 scope global lanista
@@ -92,7 +90,6 @@ Chain OUTPUT (policy ACCEPT 328 packets, 22056 bytes)
 
 Chain POSTROUTING (policy ACCEPT 328 packets, 22056 bytes)
  pkts bytes target     prot opt in     out     source               destination
-//highlight-next-line
     0     0 MASQUERADE  0    --  *      vmbr0   192.0.2.0/24         0.0.0.0/0
 ```
 
@@ -108,7 +105,7 @@ In some cases, other programs such as `conmand` listen on port 53 which causes a
 Resolve this conflict and restart `dnsmasq`.
 Once `dnsmasq` is running, VMs should be able to get an IP address via DHCP and access the internet.
 
-For more information about how this all works, learn more about [Lanista's networking](../infrastructure-operations/networking).
+For more information about how this all works, learn more about [Lanista's networking](../infrastructure-operations/networking.md).
 
 ## Unable to access a range after granting access
 
@@ -117,3 +114,9 @@ If you have granted a user access to a range but they are unable to access the r
 1. Make sure the user has an up to date WireGuard configuration file that includes the destination range subnet. You can always pull an up to date configuration with `lanista --user <userID> user wireguard`
 
 2. Re-deploy the networking rules for the target range with `lanista --user <target range ID> range deploy -t network`. This will force a recreation of the firewall rules and should include a rule to allow the user access.
+
+<!-- nav -->
+---
+
+← [Template Issues](templates.md) · [All pages](../../README.md) · [Wireguard](wireguard.md) →
+<!-- /nav -->

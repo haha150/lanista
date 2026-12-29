@@ -191,6 +191,7 @@ pub fn command() -> Command {
         ]);
     cmd::register(&mut root);
     root.add(completion::command());
+    root.add_examples("");
     root
 }
 

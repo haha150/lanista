@@ -1,20 +1,17 @@
----
-title: 🛠️ Building from source
----
+<!-- nav -->
+[Docs](../../README.md) › [Developers](README.md) › Building from source
+<!-- /nav -->
 
-# 🛠️ Building from source
+# Building from source
 
-:::danger
-
-The main branch is not guaranteed to be stable. For guaranteed stability, use the most recent release's tag:
-
-```shell
-git clone https://github.com/haha150/lanista.git
-cd lanista
-git checkout "$(git tag -l 'v0.*' --sort=-v:refname | head -1)"
-```
-
-:::
+> [!CAUTION]
+> The main branch is not guaranteed to be stable. For guaranteed stability, use the most recent release's tag:
+>
+> ```shell
+> git clone https://github.com/haha150/lanista.git
+> cd lanista
+> git checkout "$(git tag -l 'v0.*' --sort=-v:refname | head -1)"
+> ```
 
 ## What you need
 
@@ -35,12 +32,11 @@ make build
 ```
 
 This makes `dist/lanista-server` and `dist/lanista`. Both are static programs that run on every x86_64 Linux. The server contains the
-playbooks, the Packer files and the inventory program, but not the web UI and the documentation. To add those:
+playbooks, the Packer files and the inventory program, but not the web UI. To add it:
 
 ```shell
 make webui                             # needs Node 22 or newer, or Docker
-(cd docs && yarn install --frozen-lockfile && yarn build && mv build ../lanista-api/docs)
-make build-server TAGS="embedwebui embeddocs"
+make build-server TAGS=embedwebui
 ```
 
 To install or update a server with your own build, copy `dist/lanista-server` to it and run it there: without options for a new installation,
@@ -62,3 +58,9 @@ make lint-rust test-unit
 
 The server contains the inventory program, so nothing of it compiles before that is there. The targets of `make` see to it; before you use
 `cargo` directly, run `make build-inventory` once.
+
+<!-- nav -->
+---
+
+← [Contributing Guide](contributing.md) · [All pages](../../README.md) · [Ansible Roles for Lanista](ansible-roles.md) →
+<!-- /nav -->

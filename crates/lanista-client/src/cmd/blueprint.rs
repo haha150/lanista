@@ -189,7 +189,7 @@ pub fn register(root: &mut Command) {
                      local role, copies of every template's HCL build dir, and any subscription\n\
                      references. Subscription role bytes are NOT included.\n\n\
                      The exported tarball can be imported on another Lanista instance via\n\
-                     'lanista blueprint import'.",
+                     'lanista blueprint create --import'.",
                 )
                 .args(Args::Exact(1))
                 .flag(Flag::str("output", "Output path (default <id>.tar.gz)").short('o'))

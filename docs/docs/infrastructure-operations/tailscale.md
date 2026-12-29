@@ -1,7 +1,6 @@
----
-sidebar_position: 4
-title: "Tailscale"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Tailscale
+<!-- /nav -->
 
 # Tailscale
 
@@ -9,10 +8,9 @@ A range router can join a tailnet (Tailscale, or a self-hosted [Headscale](https
 **subnet router**. Team members on the tailnet then reach the range VMs at their normal
 `10.<range number>.<vlan>.<octet>` addresses, alongside or instead of the Lanista WireGuard tunnel.
 
-:::tip
-Lanista can also run the tailnet for you, without a Tailscale account or keys: see [Tailnets](./tailnets.md).
-This page is about joining a tailnet that you manage elsewhere.
-:::
+> [!TIP]
+> Lanista can also run the tailnet for you, without a Tailscale account or keys: see [Tailnets](tailnets.md).
+> This page is about joining a tailnet that you manage elsewhere.
 
 ## Configuration
 
@@ -89,3 +87,9 @@ Restrict to domain*, or Headscale `dns.nameservers.split`). Point it at the rout
 
 `lanista range tailscale`, or the Network page of the web UI, shows whether the router is connected and which routes
 still have to be approved in the Tailscale or Headscale admin console.
+
+<!-- nav -->
+---
+
+← [Tailnets](tailnets.md) · [All pages](../../README.md) · [Outbound WireGuard](outbound-wireguard.md) →
+<!-- /nav -->

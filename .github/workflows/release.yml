@@ -20,13 +20,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-      - name: Build docs (embedded at /lanista)
-        working-directory: docs
-        run: |
-          yarn install --frozen-lockfile
-          yarn build
-          rm -f build/video/* build/img/hardware/*.mp4
-          mv build ../lanista-api/docs
       - name: Build web UI (embedded at /ui)
         if: hashFiles('webui/package.json') != ''
         working-directory: webui
@@ -36,8 +29,8 @@ jobs:
           rm -rf ../lanista-api/webUI && mv dist ../lanista-api/webUI
       - name: Build release assets
         run: |
-          tags="embeddocs"
-          [ -d lanista-api/webUI ] && tags="${tags} embedwebui"
+          tags=""
+          [ -d lanista-api/webUI ] && tags="embedwebui"
           make release VERSION="${GITHUB_REF_NAME}" TAGS="${tags}"
       - uses: actions/upload-artifact@v7
         with:

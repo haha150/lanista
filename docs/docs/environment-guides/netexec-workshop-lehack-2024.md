@@ -1,15 +1,13 @@
----
-title: "Netexec Workshop (leHACK 2024)"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Netexec Workshop (leHACK 2024)
+<!-- /nav -->
 
 # Netexec Workshop (leHACK 2024)
 
-:::success Props!
-
-Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) for creating this project and converting the leHACK 2024 workshop created by [@mpgn_x64](https://x.com/mpgn_x64) to an ansible playbook and making it work with Lanista as well!
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) for creating this project and converting the leHACK 2024 workshop created by [@mpgn_x64](https://x.com/mpgn_x64) to an ansible playbook and making it work with Lanista as well!
 
 ## Description from leHACK 2024
 
@@ -32,18 +30,14 @@ The Gallic camp was attacked by the Romans and it seems that a traitor made this
 - https://www.rayanle.cat/lehack-2024-netexec-workshop-writeup/ by [@rayanlecat](https://x.com/rayanlecat)
 - https://blog.lasne.pro/posts/netexec-workshop-lehack2024/ by [@0xFalafel](https://x.com/0xFalafel)
 
-
-
 ## Deployment
 
 ### 1. Build the Windows 2019 template
 
 ```bash
-#terminal-command-local
 lanista templates build -n debian-13-x64-server-template,win2019-server-x64-standard-template
 [INFO]  Template building started - this will take a while. Building 1 template(s) at a time.
 # Wait until the templates finish building, you can monitor them with `lanista templates logs -f` or `lanista templates status`
-#terminal-command-local
 lanista templates list
 +----------------------------------------+-------+
 |                TEMPLATE                | BUILT |
@@ -62,17 +56,13 @@ lanista templates list
 Set and deploy the configuration for the lab.
 
 ```bash
-#terminal-command-local
 git clone https://github.com/Pennyw0rth/NetExec-Lab
-#terminal-command-local
 lanista range config set -f NetExec-Lab/LeHack-2024/ad/LEHACK/providers/ludus/config.yml
-#terminal-command-local
 lanista range deploy
 # Wait for the range to successfully deploy
 # You can watch the logs with `lanista range logs -f`
 # Or check the status with `lanista range status`
 ```
-
 
 ### 3. Install requirements
 
@@ -80,15 +70,10 @@ Install ansible and its requirements for the NetExec lab on your local machine.
 
 ```shell-session
 # You can use a virtualenv here if you would like
-#terminal-command-local
 python3 -m pip install ansible-core
-#terminal-command-local
 python3 -m pip install pywinrm
-#terminal-command-local
 git clone https://github.com/Pennyw0rth/NetExec-Lab
-#terminal-command-local
 cd LeHack-2024/ansible
-#terminal-command-local
 ansible-galaxy install -r requirements.yml
 ```
 
@@ -96,79 +81,54 @@ ansible-galaxy install -r requirements.yml
 
 The inventory file is already present in the providers folder and replace RANGENUMBER with your range number with sed (commands provided below)
 
+**Linux**
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
-#terminal-command-local
 cd LeHack-2024/ansible
-# go the the ansible directory as above
-#terminal-command-local
+# go to the ansible directory as above
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `sudo apt install jq` if you don't have jq
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/LEHACK/providers/ludus/inventory.yml
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/LEHACK/providers/ludus/inventory_disableludus.yml
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
-#terminal-command-local
 cd LeHack-2024/ansible
 # paste in the inventory file above
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `brew install jq` if you don't have jq
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/LEHACK/providers/ludus/inventory.yml
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/LEHACK/providers/ludus/inventory_disableludus.yml
 ```
-  </TabItem>
-</Tabs>
-
 
 ### 5. Deploy the NetExec Workshop
 
-:::note
+> [!NOTE]
+> If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
 
-If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
+**Linux**
 
-:::
-
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
-#terminal-command-local
 cd LeHack-2024/ansible
 # in the ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/LEHACK/data/inventory -i ../ad/LEHACK/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="LEHACK"
-#terminal-command-local
 chmod +x ../scripts/provisionning.sh
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
-#terminal-command-local
 cd LeHack-2024/ansible
 # In the ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/LEHACK/data/inventory -i ../ad/LEHACK/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="LEHACK"
-#terminal-command-local
 export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-</Tabs>
 
 Now you wait. `[WARNING]` lines are ok, and some steps may take a long time, don't panic!
 
@@ -182,16 +142,13 @@ May the gods of Gaul guide you as you embark on this dangerous quest!
 
 Once install has finished disable localuser user to avoid using it and avoid unintended secrets stored (*I'm looking at you Lsassy*).
 
-:::note
+> [!NOTE]
+> You must be connected to your Lanista wireguard VPN for these commands to work
 
-You must be connected to your Lanista wireguard VPN for these commands to work
-
-:::
 ```bash
 # Still in the LeHack-2024/ansible directory
 ansible-playbook -i ../ad/LEHACK/providers/ludus/inventory_disableludus.yml disable_localuser.yml reboot.yml
 ```
-
 
 ### 6. Snapshot VMs
 
@@ -205,4 +162,10 @@ lanista snapshot create clean-setup -d "Clean setup of the netexec lab after ans
 
 Access your Kali machine at `https://10.RANGENUMBER.10.99:8444` using the creds `kali:password`.
 
-![Network Diagram](/img/envs/netexec.png)
+![Network Diagram](../../static/img/envs/netexec.png)
+
+<!-- nav -->
+---
+
+← [BarbHack CTF 2024 (Gotham City - Active Directory Lab)](barbhack-ctf-2024.md) · [All pages](../../README.md) · [Netexec Workshop (leHACK 2025)](netexec-workshop-lehack-2025.md) →
+<!-- /nav -->

@@ -1,16 +1,14 @@
----
-title: "SANS Workshop: Shadow Steps"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › SANS Workshop: Shadow Steps
+<!-- /nav -->
 
 # SANS Workshop: Shadow Steps
 ## Understanding and Detecting User Impersonation and Lateral Movement in Active Directory
 
-:::success Props!
-
-Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "SANS Workshop: Shadow Steps: Understanding and Detecting User Impersonation and Lateral Movement in Active Directory" workshop created by [Jean-François Maes](https://www.sans.org/profiles/jeanfrancois-maes/) to an ansible playbook and making it work with Lanista as well!
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "SANS Workshop: Shadow Steps: Understanding and Detecting User Impersonation and Lateral Movement in Active Directory" workshop created by [Jean-François Maes](https://www.sans.org/profiles/jeanfrancois-maes/) to an ansible playbook and making it work with Lanista as well!
 
 ## Description from SANS Workshop: Shadow Steps: Understanding and Detecting User Impersonation and Lateral Movement in Active Directory
 
@@ -31,13 +29,11 @@ Learning Objectives:
 - Token Creation
 - This hands-on workshop is ideal for Penetration Testers with limited knowledge about AD internals.
 
-
 Have fun !
 
 ### Access the workbook here:
 
 - https://sec565.gitbook.io/ad-privesc-with-empire 
-
 
 ## Deployment
 
@@ -46,24 +42,17 @@ Have fun !
 Add the `badsectorlabs.ludus_elastic_container` and `badsectorlabs.ludus_elastic_agent` roles to your Lanista server
 
 ```shell-session
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_elastic_container
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_elastic_agent
 ```
-
-
 
 ### 2. Deploy the VMs
 
 Set and deploy the configuration for the lab.
 
 ```bash
-#terminal-command-local
 git clone https://github.com/aleemladha/SANS-Workshop-LateralMovement
-#terminal-command-local
 lanista range config set -f SANS-Workshop-LateralMovement/ad/SANS/providers/ludus/config.yml
-#terminal-command-local
 lanista range deploy
 # Wait for the range to successfully deploy
 # You can watch the logs with `lanista range logs -f`
@@ -76,15 +65,10 @@ Install ansible and its requirements for the lab on your local machine.
 
 ```shell-session
 # You can use a virtualenv here if you would like
-#terminal-command-local
 python3 -m venv sans-lat-lanista
-#terminal-command-local
 source sans-lat-lanista/bin/activate
-#terminal-command-local
 python3 -m pip install ansible-core
-#terminal-command-local
 python3 -m pip install pywinrm
-#terminal-command-local
 ansible-galaxy install -r SANS-Workshop-LateralMovement/ansible/requirements.yml
 ```
 
@@ -92,69 +76,48 @@ ansible-galaxy install -r SANS-Workshop-LateralMovement/ansible/requirements.yml
 
 The inventory file is already present in the providers folder and replace RANGENUMBER with your range number with sed (commands provided below)
 
+**Linux**
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
-#terminal-command-local
 cd SANS-Workshop-LateralMovement/ansible
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `sudo apt install jq` if you don't have jq
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/SANS/providers/ludus/inventory.yml
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
-#terminal-command-local
 cd SANS-Workshop-LateralMovement/ansible
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `brew install jq` if you don't have jq
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/SANS/providers/ludus/inventory.yml
 ```
-  </TabItem>
-</Tabs>
-
 
 ### 5. Deploy the SANS Workshop
 
-:::note
+> [!NOTE]
+> If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
 
-If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
+**Linux**
 
-:::
-
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
 # in the SANS-Workshop-LateralMovement/ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/SANS/data/inventory -i ../ad/SANS/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="SANS"
-#terminal-command-local
 chmod +x ../scripts/provisionning.sh
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
 # In the SANS-Workshop-LateralMovement/ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/SANS/data/inventory -i ../ad/SANS/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="SANS"
-#terminal-command-local
 export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-</Tabs>
 
 Now you wait. `[WARNING]` lines are ok, and some steps may take a long time, don't panic!
 
@@ -166,11 +129,8 @@ The Empire's dominion is complete! But Rebel operatives remain hidden. Your miss
 
 ### 6. Snapshot VMs
 
-:::note
-
-You must be connected to your Lanista wireguard VPN for these commands to work
-
-:::
+> [!NOTE]
+> You must be connected to your Lanista wireguard VPN for these commands to work
 
 Take snapshots via the proxmox web UI or SSH run the following lanista command:
 
@@ -188,13 +148,10 @@ Then [Setup Empire & Starkiller](https://logout.gitbook.io/lateral-movement-in-a
 
 Once done, follow lab 2 in the workbook above, without the need to use any OpenVPN configuration.
 
-:::note
-
-Replace this part with your RANGENUMBER `xfreerdp /v:10.RANGENUMBER.20.11 /u:Administrator /p:'AnsibleAutomation123!' +clipboard /dynamic-resolution`
-
-You can also use a standard RDP client on your local machine if your WireGuard is connected.
-
-:::
+> [!NOTE]
+> Replace this part with your RANGENUMBER `xfreerdp /v:10.RANGENUMBER.20.11 /u:Administrator /p:'AnsibleAutomation123!' +clipboard /dynamic-resolution`
+>
+> You can also use a standard RDP client on your local machine if your WireGuard is connected.
 
 If you want a challenge and want to do the lab with defender enabled, edit the `ad/SANS/data/inventory` file and change the last part to look like this
 
@@ -212,3 +169,8 @@ srv02
 [defender_off]
 ```
 
+<!-- nav -->
+---
+
+← [SANS Workshop: Active Directory Privilege Escalation with Empire!](sans-workshop-active-directory-privilege-escalation-with-empire.md) · [All pages](../../README.md) · [Where to install](../deployment-options/README.md) →
+<!-- /nav -->

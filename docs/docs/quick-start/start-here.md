@@ -1,6 +1,6 @@
----
-sidebar_position: 0
----
+<!-- nav -->
+[Docs](../../README.md) › [Start](README.md) › Start here
+<!-- /nav -->
 
 # Start here
 
@@ -13,15 +13,13 @@ Everything on this page has been tested on a real server, including Windows doma
 ## 1. Install the server
 
 You need a 64-bit Intel or AMD machine with a network cable, at least 32 GB of RAM and 200 GB of disk. For GOAD, plan
-64 GB of RAM and 300 GB of disk. See all the [requirements](./install-lanista.md).
+64 GB of RAM and 300 GB of disk. See all the [requirements](install-lanista.md).
 
 1. Install Debian 13 with only **SSH server** and **standard system utilities** selected.
 2. Log in as root and run:
 
    ```shell
-   # terminal-command-root-at-debian
    apt update && apt install -y curl sudo ca-certificates
-   # terminal-command-root-at-debian
    curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
    ```
 
@@ -38,7 +36,7 @@ Is Proxmox already on the machine? Read [this page](../deployment-options/proxmo
 When the install is done, run this as root on the server:
 
 ```shell-session
-#terminal-command-lanista-root
+# On the server, as root
 lanista-install-status
 ```
 
@@ -54,20 +52,17 @@ Install the client:
 
 ```bash
 # Linux and macOS. Answer n if it asks about installing the server
-# terminal-command-local
 curl -sSf https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
 ```
 
 ```powershell
 # Windows, in PowerShell
-# terminal-command-powershell
 irm https://raw.githubusercontent.com/haha150/lanista/main/install.ps1 | iex
 ```
 
 Tell it where the server is:
 
 ```shell-session
-#terminal-command-local
 lanista config set url <server IP>
 ```
 
@@ -76,9 +71,7 @@ This is saved in `.config/lanista/config.yml` in your home folder (on Windows to
 Then save your API key and check that it works:
 
 ```shell-session
-#terminal-command-local
 lanista apikey
-#terminal-command-local
 lanista version
 ```
 
@@ -87,7 +80,6 @@ On a Linux machine without a desktop, `lanista apikey` can't store the key. Use 
 This lets you control the server. To reach the machines in your range, also set up the VPN, once:
 
 ```shell-session
-#terminal-command-local
 lanista user wireguard > lanista.conf
 ```
 
@@ -99,11 +91,8 @@ Import the file in the [WireGuard app](https://www.wireguard.com/install/) and t
 Templates are the clean machines that ranges are made of. A new server has none built. Start with one:
 
 ```shell-session
-#terminal-command-local
 lanista templates list
-#terminal-command-local
 lanista templates build -n debian-13-x64-server-template
-#terminal-command-local
 lanista templates logs -f
 ```
 
@@ -130,13 +119,9 @@ lanista:
 ```
 
 ```shell-session
-#terminal-command-local
 lanista range config set -f range.yml
-#terminal-command-local
 lanista range plan
-#terminal-command-local
 lanista range deploy
-#terminal-command-local
 lanista range logs -f
 ```
 
@@ -149,9 +134,7 @@ lanista range logs -f
 With WireGuard on:
 
 ```shell-session
-#terminal-command-local
 lanista connect
-#terminal-command-local
 lanista connect web01
 ```
 
@@ -164,10 +147,8 @@ Admins see in the web UI and in `lanista version` when there is a new version.
 
 ```shell-session
 # On the server
-#terminal-command-lanista
 sudo lanista-server --upgrade
 # On your computer
-#terminal-command-local
 lanista update client
 ```
 
@@ -176,9 +157,15 @@ The upgrade saves the old version with its database, and goes back to it if the 
 
 ## What's next
 
-- [Add your team](./create-a-user.md), and [share ranges](../using-lanista/sharing.md)
-- [Range configuration](../configuration.mdx): Windows domains, more networks and firewall rules
-- [Testing mode](./testing-mode.md): take a snapshot, cut off the internet, and go back afterwards
+- [Add your team](create-a-user.md), and [share ranges](../using-lanista/sharing.md)
+- [Range configuration](../configuration.md): Windows domains, more networks and firewall rules
+- [Testing mode](testing-mode.md): take a snapshot, cut off the internet, and go back afterwards
 - [Blueprints](../using-lanista/blueprints.md): ready-made ranges, such as [GOAD](../environment-guides/goad.md)
 - [Tailnets](../infrastructure-operations/tailnets.md): reach ranges with the Tailscale app, and share them
 - [All commands](../using-lanista/cli.md)
+
+<!-- nav -->
+---
+
+← [What is Lanista?](../intro.md) · [All pages](../../README.md) · [Install Lanista](install-lanista.md) →
+<!-- /nav -->

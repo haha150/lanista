@@ -47,8 +47,8 @@ INVENTORY := lanista-server/ansible/range-management/dynamic-inventory
 CARGO_OUT := $(or $(CARGO_TARGET_DIR),target)
 CARGO_REGISTRY := $(or $(CARGO_HOME),$(HOME)/.cargo)/registry/src
 
-# TAGS keeps the names of the Go build: embedwebui, embeddocs
-FEATURES = $(subst embedwebui,embed-webui,$(subst embeddocs,embed-docs,$(TAGS)))
+# TAGS=embedwebui puts the web UI into the server
+FEATURES = $(subst embedwebui,embed-webui,$(TAGS))
 
 RELEASE_ENV = LANISTA_VERSION="$(VERSION)" LANISTA_COMMIT="$(COMMIT)"
 # zig has the C libraries of every platform, so one Linux machine builds everything and needs no other compiler.
@@ -169,7 +169,7 @@ $(DENY):
 ##@ Tests (fast: run on every commit)
 
 .PHONY: lint
-lint: lint-rust lint-licenses lint-shell lint-yaml lint-schema lint-templates lint-packer lint-no-paywall lint-names ## L0: all static checks
+lint: lint-rust lint-licenses lint-shell lint-yaml lint-schema lint-templates lint-packer lint-no-paywall lint-names lint-docs ## L0: all static checks
 
 .PHONY: templates
 templates: ## Regenerate the Windows templates from templates/_generator
@@ -240,6 +240,9 @@ test-install-script: build-client ## L1: run install.sh against a fake local rel
 .PHONY: test-docs
 test-docs: build-client ## L1: every lanista command in the docs must exist in the client
 	python3 scripts/check-doc-commands.py dist/lanista
+	@sum() { find docs -name '*.md' | sort | xargs cat | sha256sum; }; before=$$(sum); \
+		python3 scripts/gen-cli-docs.py dist/lanista && python3 scripts/docs.py nav && \
+		{ [ "$$before" = "$$(sum)" ] || { echo 'The CLI reference was out of date. It is right now: commit it'; exit 1; }; }
 
 # $(call rust_text,CONSTANT): its value in the code that installs Headscale; rustfmt may put it on the next line
 rust_text = $(shell tr '\n' ' ' <crates/lanista-api/src/headscale.rs | sed -nE 's/.*const $(1): *&str *= *"([^"]*)".*/\1/p')
@@ -320,4 +323,13 @@ test-all: test test-install test-api test-templates test-e2e test-browser test-b
 
 .PHONY: cli-docs
 cli-docs: build-client ## Regenerate the CLI reference in docs/
-	scripts/gen-cli-docs.sh dist/lanista
+	python3 scripts/gen-cli-docs.py dist/lanista
+	python3 scripts/docs.py nav
+
+.PHONY: docs
+docs: ## Write the menus and links of docs/ after you added, moved or renamed a page (docs/menu.json)
+	python3 scripts/docs.py nav
+
+.PHONY: lint-docs
+lint-docs: ## L0: every link in the docs works, and GitHub can show every page
+	python3 scripts/docs.py check

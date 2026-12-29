@@ -40,4 +40,3 @@ tar.workspace = true
 [features]
 default = []
 embed-webui = ["lanista-api/embed-webui"]
-embed-docs = ["lanista-api/embed-docs"]

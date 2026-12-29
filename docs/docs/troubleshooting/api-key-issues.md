@@ -1,6 +1,8 @@
----
-title: Lost API Key
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Lost API Key
+<!-- /nav -->
+
+# Lost API Key
 
 ### Recover an API key for a user if an admin key is known
 
@@ -14,3 +16,9 @@ title: Lost API Key
 ```
 LANISTA_API_KEY='ROOT.o>T3BMm!^\As_0Fhve8B\VrD&zqc#kCk&B&?e|aF' lanista user apikey --user <userID>
 ```
+
+<!-- nav -->
+---
+
+← [Lanista CLI Issues](client.md) · [All pages](../../README.md) · [Creating an admin user with the ROOT API Key](create-admin.md) →
+<!-- /nav -->

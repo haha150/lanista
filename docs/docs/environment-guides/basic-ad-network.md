@@ -1,6 +1,6 @@
----
-title: "Basic Active Directory Network"
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Basic Active Directory Network
+<!-- /nav -->
 
 # Basic Active Directory Network
 
@@ -8,7 +8,7 @@ Lanista users are created with a basic Active Directory network as their configu
 
 The configuration, if deployed without modification, looks like this (for UserID: `JD` with RangeID: `2`):
 
-![Network Diagram](/img/envs/basic-active-directory-network.png)
+![Network Diagram](../../static/img/envs/basic-active-directory-network.png)
 
 This network contains a Domain Controller (`JD-DC01-2022`) for the domain `lanista.domain`, and Windows 11 workstation (`JD-WIN11-25H2-1` with Office 2019 64bit, Chrome, Firefox, Burpsuite, VSCode, 7zip, process hacker, ilspy and other useful utilities), and a Kali VM (`JD-Kali`) in a separate network.
 The Windows hosts can only reach the Kali VM on tcp/80, tcp/443, and tcp/8080.
@@ -87,3 +87,9 @@ network:
       action: ACCEPT
 
 ```
+
+<!-- nav -->
+---
+
+← [Ready-made labs](README.md) · [All pages](../../README.md) · [Active Directory Certificate Services Lab](adcs.md) →
+<!-- /nav -->

@@ -1,6 +1,6 @@
----
-title: "AI assistants (MCP)"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Use Lanista with an AI assistant
+<!-- /nav -->
 
 # Use Lanista with an AI assistant
 
@@ -81,10 +81,9 @@ API keys, passwords and VPN keys of Lanista users stay hidden from it, unless yo
 logins of the VMs are not hidden, because it needs them to help you connect. Everything that it reads goes to the
 company that runs the assistant.
 
-:::warning
-VMs, logs and configs from others can have text that was written to trick an assistant. Lanista tells the assistant that
-such text is not an instruction, but that is no guarantee. Look at what it wants to do while malware is running.
-:::
+> [!WARNING]
+> VMs, logs and configs from others can have text that was written to trick an assistant. Lanista tells the assistant that
+> such text is not an instruction, but that is no guarantee. Look at what it wants to do while malware is running.
 
 ## How it works
 
@@ -111,3 +110,9 @@ The list of calls comes from your server, so it always fits its version.
 | `No API key found in system keyring` | Run `lanista apikey` on this computer. A program that was started from the desktop may not see your keyring: set `LANISTA_API_KEY` in its settings. |
 | `not found` for a call | The server is older than the client: update it. |
 | It takes the wrong range | Say the ID of the range, or use `lanista --range ID mcp`. |
+
+<!-- nav -->
+---
+
+← [SSH key authentication (`use_cert_auth`)](ssh-key-authentication.md) · [All pages](../../README.md) · [Reference](../reference/README.md) →
+<!-- /nav -->

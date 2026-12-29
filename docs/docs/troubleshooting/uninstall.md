@@ -1,6 +1,8 @@
----
-title: Uninstall Lanista
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Uninstall Lanista
+<!-- /nav -->
+
+# Uninstall Lanista
 
 Run the following as root on the Lanista host to uninstall Lanista.
 
@@ -25,3 +27,9 @@ rm -f /usr/local/bin/lanista-server
 systemctl disable --now wg-quick@wg0
 # Remove vmbr1000 (and any other vmbr1000+ interfaces) using the Proxmox GUI
 ```
+
+<!-- nav -->
+---
+
+← [How to Cleanup Lanista Packer Cache](packer-cache-cleanup.md) · [All pages](../../README.md) · [Developers](../developers/README.md) →
+<!-- /nav -->

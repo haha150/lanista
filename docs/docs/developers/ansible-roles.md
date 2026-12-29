@@ -1,17 +1,15 @@
----
-title: 🎭 Ansible Roles
----
+<!-- nav -->
+[Docs](../../README.md) › [Developers](README.md) › Ansible Roles for Lanista
+<!-- /nav -->
 
-# 🎭 Ansible Roles for Lanista
+# Ansible Roles for Lanista
 
 ## Role structure
 
 Ansible roles should follow the [standard structure](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_reuse_roles.html#role-directory-structure) and must have a `meta` folder with a `main.yml` file.
 
-:::tip
-
-Use this [role template](https://github.com/badsectorlabs/ludus_ansible_role_template) to quickly get started.
-:::
+> [!TIP]
+> Use this [role template](https://github.com/badsectorlabs/ludus_ansible_role_template) to quickly get started.
 
 Example roles can be found in the table on the [roles page](../using-lanista/roles.md)
 
@@ -37,9 +35,7 @@ lanista:
     domain:
       fqdn: lanista.domain
       role: primary-dc
-    // highlight-next-line
     roles:
-    // highlight-next-line
       - testing_role
       - a_stable_role
       - another_stable_role
@@ -49,7 +45,6 @@ lanista:
 If you wish to only run the `testing_role` role on `JD-ad-dc-win2022-server-x64-1` (assuming range_id is JD) you would run:
 
 ```shell-session
-#terminal-command-local
 lanista range deploy -t user-defined-roles --limit JD-ad-dc-win2022-server-x64-1 \
  --only-roles testing_role
 ```
@@ -78,3 +73,9 @@ lanista_dc_hostname         # The hostname of the VM that is the primary DC for 
 ```
 
 All other [ansible variables](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_vars_facts.html) (i.e. `ansible_hostname`) and Lanista variables are also available to custom roles, such as `defaults`, `lanista`, or `network` as defined in the user's config.
+
+<!-- nav -->
+---
+
+← [Building from source](building-from-source.md) · [All pages](../../README.md) · [Developer Tips and Tricks](developer-tips.md) →
+<!-- /nav -->

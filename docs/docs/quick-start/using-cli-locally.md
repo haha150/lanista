@@ -1,9 +1,6 @@
----
-sidebar_position: 6
----
-
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Start](README.md) › Use the CLI locally
+<!-- /nav -->
 
 # Use the CLI locally
 
@@ -16,9 +13,9 @@ Admins can get WireGuard configurations for other users with the `user wireguard
 
 Once connected, the lanista client's default url (`https://198.51.100.1:8080`)
 will work for all future commands. Without WireGuard, tell the client where the server is, once: `lanista config set url <server IP>`.
+`lanista config` shows all settings, and `lanista config unset url` goes back to the default.
 
 ```shell-session
-#terminal-command-lanista
 lanista user wireguard | tee lanista.conf
 [Interface]
 PrivateKey = KBxrT+PFLClI+uJo9a6XLm/b23vbqL5KmNQ5Ac6uwGI=
@@ -35,64 +32,47 @@ PersistentKeepalive = 25
 
 ## Setting up the Lanista client locally
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
+**Linux**
 
 The same installer script used to install the server will install the client on a Linux machine.
 
 ```shell
 # All-in-one command
-#terminal-command-local
 curl -s https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
 
 # If you want to check out the install script
-#terminal-command-local
 curl https://raw.githubusercontent.com/haha150/lanista/main/install.sh > install.sh
-#terminal-command-local
 cat install.sh
-#terminal-command-local
 chmod +x install.sh
-#terminal-command-local
 ./install.sh
 ```
 
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+**macOS**
 
 The same installer script used to install the server will install the client on a macOS machine.
 
 
 ```shell
 # All-in-one command
-#terminal-command-local
 curl -s https://raw.githubusercontent.com/haha150/lanista/main/install.sh | zsh
 
 # If you want to check out the install script
-#terminal-command-local
 curl https://raw.githubusercontent.com/haha150/lanista/main/install.sh > install.sh
-#terminal-command-local
 cat install.sh
-#terminal-command-local
 chmod +x install.sh
-#terminal-command-local
 ./install.sh
 ```
 
-</TabItem>
-<TabItem value="windows" label="Windows">
-:::note
+**Windows**
 
-This documentation assumes the use of the Windows Terminal and Powershell (not cmd.exe and batch).
-
-:::
+> [!NOTE]
+> This documentation assumes the use of the Windows Terminal and Powershell (not cmd.exe and batch).
 
 The installer gets the newest release, checks it and puts it in `%LOCALAPPDATA%\Programs\Lanista`. It needs no administrator rights.
 
 ```shell-session
-# terminal-command-powershell
 irm https://raw.githubusercontent.com/haha150/lanista/main/install.ps1 | iex
 
-# terminal-command-powershell
 lanista
 Lanista client v1.2.0
 
@@ -103,63 +83,48 @@ This application can manage users as well as ranges.
 
 If you don't want to use the powershell script you can copy the correct Lanista client binary (get it [here](https://github.com/haha150/lanista/releases)) to your Windows device and place it in your PATH.
 
-  </TabItem>
-</Tabs>
-
 ## Set the API Key
 
 With an [invite link](../administration/invite-links.md) you need neither this nor the address of the server: `lanista signup '<link>'` makes your account and saves both.
 
 Using the key from the previous step, run `lanista apikey` and provide the user API key.
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
+**Linux**
+
 ```shell-session
-#terminal-command-local
 lanista apikey
 [INFO]  Enter your Lanista API Key for https://198.51.100.1:8080:
 JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt
 [INFO]  Lanista API key set successfully
 ```
 
-:::tip
+> [!TIP]
+> On headless Linux systems or Linux systems without a keyring, save the key in the config file instead: `lanista config set api_key`
+>
+> The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
 
-On headless Linux systems or Linux systems without a keyring, save the key in the config file instead: `lanista config set api_key`
-
-The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
-
-:::
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+**macOS**
 
 ```shell-session
-#terminal-command-local
 lanista apikey
 [INFO]  Enter your Lanista API Key for https://198.51.100.1:8080:
 JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt
 [INFO]  Lanista API key set successfully
 ```
 
-:::tip
+> [!TIP]
+> On headless macOS systems or macOS systems without a keyring, save the key in the config file instead: `lanista config set api_key`
+>
+> The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
 
-On headless macOS systems or macOS systems without a keyring, save the key in the config file instead: `lanista config set api_key`
-
-The key is not encrypted there, but only you can read the file. The environment variable `LANISTA_API_KEY` works too.
-
-:::
-  </TabItem>
-  <TabItem value="windows" label="Windows">
+**Windows**
 
 ```shell-session
-#terminal-command-powershell
 lanista apikey
 [INFO]  Enter your Lanista API Key for https://198.51.100.1:8080:
 JD._7Gx2T5kTUSD%uTWZ*lFi=Os6MpFR^OrG+yT94Xt
 [INFO]  Lanista API key set successfully
 ```
-
-  </TabItem>
-</Tabs>
 
 With the API key set, all user commands are available!
 
@@ -167,4 +132,8 @@ You can manage your range, enter/exit testing mode, and more from your local mac
 
 `lanista -h` will show you all the options.
 
+<!-- nav -->
+---
 
+← [Create Additional Users](create-a-user.md) · [All pages](../../README.md) · [Build Templates](build-templates.md) →
+<!-- /nav -->

@@ -1,20 +1,18 @@
----
-title: "ADCS"
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Active Directory Certificate Services Lab
+<!-- /nav -->
 
 # Active Directory Certificate Services Lab
 
 1. Add the `badsectorlabs.ludus_adcs` role to your Lanista server
 
 ```shell-session
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_adcs
 ```
 
 2. Modify your lanista config to add the role to a Windows server VM
 
 ```shell-session
-#terminal-command-local
 lanista range config get > config.yml
 ```
 
@@ -32,27 +30,23 @@ lanista:
     domain:
       fqdn: lanista.domain
       role: primary-dc
-    // highlight-next-line
     roles:
-    // highlight-next-line
       - badsectorlabs.ludus_adcs
 ```
 
 ```shell-session
-#terminal-command-local
 lanista range config set -f config.yml
 ```
 
 3. Deploy the range
 
 ```shell-session
-#terminal-command-local
 lanista range deploy
 ```
 
 4. Enjoy your ESC1,2,3,4,5,6,7,8,9,11,13, and 15 attack paths!
 
-![ESC Templates](/img/envs/adcs-templates.png)
+![ESC Templates](../../static/img/envs/adcs-templates.png)
 
 ---
 
@@ -83,3 +77,9 @@ ESC11: Exploitable by `Domain Users`.
 ESC13: Exploitable by `Domain Users` via the `ESC13` template. Users in `esc13group` have GenericAll over `Enterprise Admins`.
 
 ESC15: Exploitable by `Domain Users` via the `WebServer` template.
+
+<!-- nav -->
+---
+
+← [Basic Active Directory Network](basic-ad-network.md) · [All pages](../../README.md) · [SCCM Lab](sccm.md) →
+<!-- /nav -->

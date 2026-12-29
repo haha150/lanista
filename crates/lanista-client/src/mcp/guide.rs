@@ -21,7 +21,7 @@ const PAGES: &[(&str, &str, &str)] = &[
     page!(
         "range-config",
         "the range config with all of its keys, by example",
-        "docs/configuration.mdx"
+        "docs/configuration.md"
     ),
     page!(
         "range-config-schema",

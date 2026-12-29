@@ -31,7 +31,7 @@ pub fn register(root: &mut Command) {
                     .args(Args::None)
                     .flags([
                         vms("names or IDs of the VMs, separated by commas"),
-                        Flag::str("profile", "the PC that they look like, see `lanista antisandbox profiles`")
+                        Flag::str("profile", "the PC that they look like, see 'lanista antisandbox profiles'")
                             .default("dell-optiplex"),
                         Flag::str("owner", "who Windows is registered to (default: a made-up name)"),
                         Flag::str("org", "the organization that Windows is registered to"),

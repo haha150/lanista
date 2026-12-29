@@ -1,14 +1,11 @@
----
-title: Getting callbacks to WireGuard clients
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › How to enable callbacks to WireGuard clients
+<!-- /nav -->
 
 # How to enable callbacks to WireGuard clients
 
-:::tip
-
-Lanista 2 changed the `wireguard_vlan_default` from `ACCEPT` to `REJECT`
-
-:::
+> [!TIP]
+> Lanista 2 changed the `wireguard_vlan_default` from `ACCEPT` to `REJECT`
 
 Lanista user's WireGuard clients can initiate and maintain connections with VMs (i.e. RDP, SSH, VNC), but by default VMs cannot initiate connections to WireGuard clients.
 
@@ -48,3 +45,9 @@ network:
 ```
 
 Once you make this change in the range config you can apply it by running `lanista range deploy -t network`. For more information on deploy tags see [tags](../using-lanista/tags.md).
+
+<!-- nav -->
+---
+
+← [Wireguard](wireguard.md) · [All pages](../../README.md) · [Lanista CLI Issues](client.md) →
+<!-- /nav -->

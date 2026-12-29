@@ -1,7 +1,6 @@
----
-sidebar_position: 3
-title: "Tailnets (Lanista)"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Tailnets
+<!-- /nav -->
 
 # Tailnets
 
@@ -10,7 +9,7 @@ Tailscale-compatible servers ([Headscale](https://headscale.net)), one per tailn
 needed**. People use the normal Tailscale app. You can have as many tailnets as you like: one for the whole
 team, and separate ones for clients.
 
-To use Tailscale's own service or an existing Headscale instead, see [Tailscale](./tailscale.md).
+To use Tailscale's own service or an existing Headscale instead, see [Tailscale](tailscale.md).
 
 ## Set one up
 
@@ -45,7 +44,7 @@ lanista tailnet devices team
 |---|---|
 | A person's device | The ranges **that person has access to in Lanista**, and all services. Admins: every range on the tailnet |
 | A range VM | The services, on their ports |
-| A range | Never another range (use a [range link](./range-links.md)), never people's devices |
+| A range | Never another range (use a [range link](range-links.md)), never people's devices |
 | A person's device | Never another person's device |
 
 Access follows Lanista within 30 seconds: share a range and the user reaches it, remove the user and their
@@ -64,6 +63,16 @@ lanista tailnet devices team                        # shows its address, for exa
 VMs then open `\\100.64.0.7\share`. Ranges pick up new services on their next deploy. The service sees the
 range router's address, not the VM's. This traffic counts as internet traffic: it follows the range's
 `external_default` and is blocked in testing mode, unless the service has `--allow-in-testing`.
+
+## Look at it and clean up
+
+```bash
+lanista tailnet list                       # the tailnets you can use
+lanista tailnet devices team               # its devices, with their IDs
+lanista tailnet remove-device team 7       # a laptop that is lost, for example
+lanista tailnet service rm team wiki       # admin: a shared service
+lanista tailnet rm team                    # admin: the tailnet, and disconnects all its devices
+```
 
 ## Reaching the server
 
@@ -91,3 +100,9 @@ own port can stay closed.
 
 Devices connect directly when they can. When they cannot, Tailscale's public relays pass on the traffic, which
 is encrypted end to end. The devices and the Lanista server need internet access for that.
+
+<!-- nav -->
+---
+
+← [DNS](DNS.md) · [All pages](../../README.md) · [Tailscale](tailscale.md) →
+<!-- /nav -->

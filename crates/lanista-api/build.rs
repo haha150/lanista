@@ -1,4 +1,4 @@
-//! Lists the files of the web UI and the documentation, so that they become part of the program.
+//! Lists the files of the web UI, so that they become part of the program.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -9,11 +9,6 @@ fn main() {
     // Relative to this package: with an absolute path, working copies that share a target folder use each other's files
     let api = Path::new("../../lanista-api");
     embed("webui", &api.join("webUI"), "make webui");
-    embed(
-        "docs",
-        &api.join("docs"),
-        "yarn build in docs/ (see release.yml)",
-    );
 }
 
 /// Writes `NAME_files.rs`: a sorted list of names and contents, or nothing when the feature is off.

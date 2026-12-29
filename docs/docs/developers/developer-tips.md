@@ -1,8 +1,8 @@
----
-title: "🪄 Developer Tips and Tricks"
----
+<!-- nav -->
+[Docs](../../README.md) › [Developers](README.md) › Developer Tips and Tricks
+<!-- /nav -->
 
-# 🪄 Developer Tips and Tricks
+# Developer Tips and Tricks
 
 ## Try a change
 
@@ -23,9 +23,8 @@ Lanista logs at the INFO level by default, but you can get DEBUG logging by sett
 To set one:
 
 ```shell-session
-# terminal-command-lanista-root
+# On the server, as root
 systemctl set-environment LANISTA_DEBUG=1
-# terminal-command-lanista-root
 systemctl restart lanista lanista-admin
 ```
 
@@ -36,9 +35,8 @@ The following environment variable can be used to enable DEBUG level logging:
 To unset the variables, use
 
 ```shell-session
-# terminal-command-lanista-root
+# On the server, as root
 systemctl unset-environment LANISTA_DEBUG
-# terminal-command-lanista-root
 systemctl restart lanista lanista-admin
 ```
 
@@ -48,3 +46,9 @@ These variables are set/unset the same way as Lanista DEBUG variables
 
 - `LANISTA_SECRET_*` variables are injected into the environment for Ansible
 - `LANISTA_ANSIBLE_BINARY` can be used to overwrite the default `ansible-playbook` binary (if you are using your own in a venv)
+
+<!-- nav -->
+---
+
+← [Ansible Roles for Lanista](ansible-roles.md) · [All pages](../../README.md)
+<!-- /nav -->

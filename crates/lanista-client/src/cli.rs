@@ -329,6 +329,23 @@ impl Command {
         self.short
     }
 
+    #[cfg(test)]
+    pub fn example_text(&self) -> &'static str {
+        self.example
+    }
+
+    /// Gives the commands below this one the examples of examples.rs. `parents` is their path with a space at the end.
+    pub fn add_examples(&mut self, parents: &str) {
+        for sub in &mut self.subs {
+            let path = format!("{parents}{}", sub.name());
+            if let Some(text) = crate::examples::of(&path) {
+                debug_assert!(sub.example.is_empty(), "{path} has two lists of examples");
+                sub.example = text;
+            }
+            sub.add_examples(&format!("{path} "));
+        }
+    }
+
     fn sub_named(&self, name: &str) -> Option<&Command> {
         self.subs
             .iter()

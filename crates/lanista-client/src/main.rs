@@ -7,6 +7,7 @@ mod cli;
 mod cmd;
 mod completion;
 mod editor;
+mod examples;
 mod keyring;
 mod log;
 mod mcp;

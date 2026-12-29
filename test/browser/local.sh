@@ -24,4 +24,4 @@ grep -q ' serving$' "$out/log" || { cat "$out/log"; exit 1; }
 address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")
 LANISTA_API_KEY=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["key.admin"])' "$out/run/keys.json")
 export LANISTA_API_KEY LANISTA_URL=https://$address:8080
-"${PYTHON:-python3}" test/browser/test_webui.py "$@"
+"${PYTHON:-python3}" "${SCRIPT:-test/browser/test_webui.py}" "$@"

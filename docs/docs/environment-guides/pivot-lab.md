@@ -1,14 +1,13 @@
----
-title: "Pivot Lab"
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Pivot Lab
+<!-- /nav -->
 
 # Pivot Lab
 
-:::tip Props!
-
-Pivot Lab was created by [CleverNamesTaken](https://github.com/CleverNamesTaken). The content below is a combination of the project README and Conops documents with minor edits.
-
-:::
+> [!TIP]
+> **Props!**
+>
+> Pivot Lab was created by [CleverNamesTaken](https://github.com/CleverNamesTaken). The content below is a combination of the project README and Conops documents with minor edits.
 
 Project Link: [PivotLab on GitHub](https://github.com/CleverNamesTaken/PivotLab)
 
@@ -66,14 +65,11 @@ Broadly speaking, this lab includes the use of three different types of tools:
 
 The lab consists of three jump boxes with different web servers, and two "target" machines for exploitation.  All of the machines except for one of the targets is Debian-based.  The three web servers include a tomcat server for jsp webshells, an apache server for php webshells, and an nginx server.  All of the machines can be administered through the ssh key provided on the kali attack box as the root user, including the two "target" machines.
 
-
-
 ## Getting Started
 
 This guide assumes the user already has Promox and Lanista installed.
 
 ### Installation
-
 
 1. Clone the repo
    ```sh
@@ -151,7 +147,7 @@ Whether you use tmux, terminator, zellij, wezterm or something else, I highly re
 
 ## Objective
 
-Hit the targets through whatever weird tunnels you like.  The linux target at 10.X.22.50 has a web server that will attempt to call back to you on the IP, port and protocol of your choosing.  If you use the lab-provided kali machine or run the the `prepareTools.sh` script, you will have a bash script called `callMe.sh. in your path that will make the POST request for you.  If you choose not to use script, you can also make the request by visiting `http://10.RANGENUMBER.22.50` in a browser.
+Hit the targets through whatever weird tunnels you like.  The linux target at 10.X.22.50 has a web server that will attempt to call back to you on the IP, port and protocol of your choosing.  If you use the lab-provided kali machine or run the `prepareTools.sh` script, you will have a bash script called `callMe.sh` in your path that will make the POST request for you.  If you choose not to use script, you can also make the request by visiting `http://10.RANGENUMBER.22.50` in a browser.
 
 As a super lame example with no pivoting, do this:
 
@@ -172,7 +168,6 @@ cat /tmp/PROOF
 
 ## Conops
 
-
 | Tool        | Live Off the Land | Root required | Platform          | Socks | Tun   | Notes |
 | ----------- | ----------------- | ------------- | ----------------- | ----- | ------| -----------------|
 | ssh         | true              | false*        | linux/windows     | true  | true* | Bread and butter |
@@ -188,7 +183,6 @@ cat /tmp/PROOF
 | weevely3    | false             | false         | php               | false | false | webshell, only http proxying but tons of post-exploitation functionality|
 
 `*` These tools can do pivoting without root privileges, but can be used with greater effectiveness with root privileges or the ability to make iptables rules and allow ip forwarding.
-
 
 The goal is provide basic functionality of each tool, although there are certainly many more advanced features that will be left to the reader to explore.  Iptables will be an exception -- we will demonstrate simple port forwarding, and then use the nat table for more advanced pivoting as a part of other tools.  If you are unfamiliar with these tools, I suggest doing at least ssh, iptables, and socat, and then jumping around to whatever seems interesting.
 
@@ -210,7 +204,6 @@ sed -i 's:GatewayPorts no:GatewayPorts yes:' /etc/ssh/sshd_config
 sed -i 's:AllowForwarding no:AllowForwarding yes:' /etc/ssh/sshd_config
     #This will allow you to forward traffic.  If you are not able to forward traffic, you will not be able to pivot with SSH.
 ```
-
 
 ### ProxyJumps
 
@@ -472,7 +465,6 @@ cat /tmp/PROOF
 	#notice a request from nginx, even though we sent the request to loopback on port 9999.
 ```
 
-
 ### tun interface
 
 First we setup a tls server
@@ -617,7 +609,6 @@ exit
 
 ## gost
 
-
 Gost is probably the easiest way to just throw up a binary and have it start doing socks proxying, but it is also like socat in the amount of strange combinations of things that it can do. Let's just do a smattering of the possibilities.
 
 ### simple socks
@@ -682,7 +673,6 @@ ssh root@tom 'iptables -t nat -I POSTROUTING -s 192.168.123.0/24 ! -o tun0 -j MA
 ssh root@tom "iptables -I FORWARD --src 192.168.123.2 -j ACCEPT"
 ```
 
-
 #### Clean up
 
 ```
@@ -730,7 +720,6 @@ env GOOS=windows GOARCH=amd64 go build -o chisel-x64.exe -ldflags "-s -w"
 scp chisel root@tom:
 ssh root@tom chmod +x ./chisel
 ```
-
 
 #### Socks
 
@@ -827,13 +816,11 @@ cd tools/ssf/ssf-linux-x86_64-3.0.0
 [[ SSF~Prep ]]
 openssl req -newkey rsa:4096 -nodes -keyout private.key -out certificate.csr -subj '/C=IN/ST=State/L=Local/O=Company/OU=IT/CN=foo.bar'
 
-
 openssl rsa -in private.key -out private.key -aes256 -passout pass:passphrase
 
 openssl dhparam -dsaparam -out dh4096.pem 4096 #[] add this line
 
 openssl req -x509 -nodes -newkey rsa:4096 -keyout ca.key -out ca.crt -days 3650 -subj '/C=IN/ST=State/L=Local/O=Company/OU=IT/CN=foo.bar'
-
 
 cat << EOF > extfile.txt
 [ v3_req_p ]
@@ -901,7 +888,6 @@ lsof -i tcp:5555
 nc 127.0.0.1 5555
 ```
 
-
 #### clean up
 
 ```
@@ -964,9 +950,6 @@ cat /tmp/PROOF
 	#Notice we got a callback through our socks proxy
 ```
 
-
-
-
 ## Neo-reGeorg
 
 ```
@@ -993,7 +976,6 @@ cat /tmp/PROOF
 	#Notice we got a callback through our socks proxy
 ```
 
-
 ## Weevely
 
 ```
@@ -1012,7 +994,6 @@ lsof -i tcp:4444
 	socat -u tcp-listen:4444,fork open:/tmp/PROOF,create,append &
 cat /tmp/PROOF
 
-
 lsof -i tcp:8080
     #Lets make sure our http proxy is working correctly
 
@@ -1028,7 +1009,6 @@ cat /tmp/PROOF
 pkill weevely.py
 lsof -i tcp:8080
 ```
-
 
 ### Exploitation
 
@@ -1070,4 +1050,8 @@ root:PivotLab1!
 - https://www.sans.org/blog/using-the-ssh-konami-code-ssh-control-sequences/
 - https://gitbook.seguranca-informatica.pt/cheat-sheet-1/stuff/pivoting
 
+<!-- nav -->
+---
 
+← [Malware Lab (xz backdoor)](malware-lab.md) · [All pages](../../README.md) · [Vulhub](vulhub.md) →
+<!-- /nav -->

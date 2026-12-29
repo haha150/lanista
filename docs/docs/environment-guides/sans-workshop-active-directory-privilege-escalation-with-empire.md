@@ -1,15 +1,13 @@
----
-title: "SANS Workshop: Active Directory Privilege Escalation with Empire"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › SANS Workshop: Active Directory Privilege Escalation with Empire!
+<!-- /nav -->
 
 # SANS Workshop: Active Directory Privilege Escalation with Empire!
 
-:::success Props!
-
-Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "SANS Workshop: Active Directory Privilege Escalation with Empire" workshop created by [Jean-François Maes](https://www.sans.org/profiles/jeanfrancois-maes/) to an ansible playbook and making it work with Lanista as well!
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@ladhaAleem](https://twitter.com/LadhaAleem) converting the "SANS Workshop: Active Directory Privilege Escalation with Empire" workshop created by [Jean-François Maes](https://www.sans.org/profiles/jeanfrancois-maes/) to an ansible playbook and making it work with Lanista as well!
 
 ## Description from SANS Workshop: Active Directory Privilege Escalation with Empire
 
@@ -28,18 +26,14 @@ Attacks Covered:
 - SID History Abuse – Hopping across parent/child domain trusts
 - Unconstrained Delegation Abuse – Capturing privileged credentials
 
-:::note
-
-The following lab only uses of Empire & Starkiller and no other tools
-
-:::
+> [!NOTE]
+> The following lab only uses of Empire & Starkiller and no other tools
 
 Have fun !
 
 ### Access the workbook here:
 
 - https://logout.gitbook.io/ad-privesc-with-empire 
-
 
 ## Deployment
 
@@ -48,11 +42,8 @@ Have fun !
 Set and deploy the configuration for the lab.
 
 ```bash
-#terminal-command-local
 git clone https://github.com/aleemladha/SANS-Workshop-Lab
-#terminal-command-local
 lanista range config set -f SANS-Workshop-Lab/ad/SANS/providers/ludus/config.yml
-#terminal-command-local
 lanista range deploy
 # Wait for the range to successfully deploy
 # You can watch the logs with `lanista range logs -f`
@@ -65,15 +56,10 @@ Install ansible and its requirements for the lab on your local machine.
 
 ```shell-session
 # You can use a virtualenv here if you would like
-#terminal-command-local
 python3 -m venv sans-lanista
-#terminal-command-local
 source sans-lanista/bin/activate
-#terminal-command-local
 python3 -m pip install ansible-core
-#terminal-command-local
 python3 -m pip install pywinrm
-#terminal-command-local
 ansible-galaxy install -r SANS-Workshop-Lab/ansible/requirements.yml
 ```
 
@@ -81,69 +67,48 @@ ansible-galaxy install -r SANS-Workshop-Lab/ansible/requirements.yml
 
 The inventory file is already present in the providers folder and replace RANGENUMBER with your range number with sed (commands provided below)
 
+**Linux**
 
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
-#terminal-command-local
 cd SANS-Workshop-Lab/ansible
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `sudo apt install jq` if you don't have jq
-#terminal-command-local
 sed -i "s/RANGENUMBER/$RANGENUMBER/g" ../ad/SANS/providers/ludus/inventory.yml
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
-#terminal-command-local
 cd SANS-Workshop-Lab/ansible
-#terminal-command-local
 export RANGENUMBER=$(lanista range list --json | jq '.rangeNumber')
 # `brew install jq` if you don't have jq
-#terminal-command-local
 sed -i '' "s/RANGENUMBER/$RANGENUMBER/g" ../ad/SANS/providers/ludus/inventory.yml
 ```
-  </TabItem>
-</Tabs>
-
 
 ### 4. Deploy the SANS Workshop
 
-:::note
+> [!NOTE]
+> If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
 
-If not running on the Lanista host, you must be connected to your Lanista wireguard VPN for these commands to work
+**Linux**
 
-:::
-
-<Tabs groupId="operating-systems">
-  <TabItem value="linux" label="Linux">
 ```bash
 # in the SANS-Workshop-Lab/ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/SANS/data/inventory -i ../ad/SANS/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="SANS"
-#terminal-command-local
 chmod +x ../scripts/provisionning.sh
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-  <TabItem value="macos" label="macOS">
+
+**macOS**
+
 ```bash
 # In the SANS-Workshop-Lab/ansible folder perform the following
-#terminal-command-local
 export ANSIBLE_COMMAND="ansible-playbook -i ../ad/SANS/data/inventory -i ../ad/SANS/providers/ludus/inventory.yml"
-#terminal-command-local
 export LAB="SANS"
-#terminal-command-local
 export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
-#terminal-command-local
 ../scripts/provisionning.sh
 ```
-  </TabItem>
-</Tabs>
 
 Now you wait. `[WARNING]` lines are ok, and some steps may take a long time, don't panic!
 
@@ -152,11 +117,8 @@ This will take a few hours. You'll know it is done when you see:
 ```
 The Empire's dominion is complete! But Rebel operatives remain hidden. Your mission: eliminate them.
 ```
-:::note
-
-You must be connected to your Lanista wireguard VPN for these commands to work
-
-:::
+> [!NOTE]
+> You must be connected to your Lanista wireguard VPN for these commands to work
 
 ### 5. Snapshot VMs
 
@@ -174,13 +136,10 @@ Then [Setup Empire & Starkiller](https://logout.gitbook.io/ad-privesc-with-empir
 
 Once done, follow lab 2 in the workbook above, without the need to use any OpenVPN configuration.
 
-:::note
-
-Replace this part with your RANGENUMBER `xfreerdp /v:10.RANGENUMBER.20.10 /u:jross /p:'0nz2xQ44GumoWpl' +clipboard`
-
-You can also use a standard RDP client on your local machine if your WireGuard is connected.
-
-:::
+> [!NOTE]
+> Replace this part with your RANGENUMBER `xfreerdp /v:10.RANGENUMBER.20.10 /u:jross /p:'0nz2xQ44GumoWpl' +clipboard`
+>
+> You can also use a standard RDP client on your local machine if your WireGuard is connected.
 
 If you want a challange and want to do the lab with defender enabled, edit the `ad/SANS/data/inventory` file and change the last part to look like this
 
@@ -198,3 +157,8 @@ srv02
 [defender_off]
 ```
 
+<!-- nav -->
+---
+
+← [Netexec Workshop (leHACK 2025)](netexec-workshop-lehack-2025.md) · [All pages](../../README.md) · [SANS Workshop: Shadow Steps](shadow-steps.md) →
+<!-- /nav -->

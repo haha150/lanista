@@ -1,14 +1,11 @@
----
-title: Proxmox
----
+<!-- nav -->
+[Docs](../../README.md) › [Where to install](README.md) › Proxmox
+<!-- /nav -->
 
 # Proxmox
 
-:::warning
-
-Using an existing Proxmox installation may cause issues with existing customizations as it is impossible for Lanista to account for every Proxmox setup. If starting from scratch the [bare metal Debian 12/13 install](./bare-metal) is recommended.
-
-:::
+> [!WARNING]
+> Using an existing Proxmox installation may cause issues with existing customizations as it is impossible for Lanista to account for every Proxmox setup. If starting from scratch the [bare metal Debian 12/13 install](bare-metal.md) is recommended.
 
 Existing Proxmox 8/9 servers can install Lanista without a reboot.
 
@@ -46,7 +43,6 @@ chmod +x install.sh
 
 2. Follow the Quick start guide as normal starting at [Create a User](../quick-start/create-a-user.md).
 
-
 If you made a mistake, you can update the values in `/opt/lanista/config.yml` to reflect the install.
 After updating the config, restart the lanista processes with `systemctl restart lanista-admin` and `systemctl restart lanista`.
 
@@ -58,3 +54,9 @@ pveum acl modify /storage/<your new storage> -group lanista_admins -roles PVEDat
 ```
 
 If you encounter networking issues like VMs not getting IP addresses or having internet access, see [this guide](../troubleshooting/network.md).
+
+<!-- nav -->
+---
+
+← [Bare Metal (recommended)](bare-metal.md) · [All pages](../../README.md) · [Google Cloud Platform (GCP)](google-cloud.md) →
+<!-- /nav -->

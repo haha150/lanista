@@ -1,6 +1,6 @@
----
-title: Range Links
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Range Links
+<!-- /nav -->
 
 # Range Links
 
@@ -48,3 +48,9 @@ Range routers share the `192.0.2.0/24` bridge. A link adds a route to the other 
 via its router, skips NAT between the two (VMs see each other's real IPs), and puts the rules in the
 `LANISTA_LINKS` iptables chain. VMs are not touched or redeployed. When the last link is removed, the
 router is left exactly as it was.
+
+<!-- nav -->
+---
+
+← [Networking](networking.md) · [All pages](../../README.md) · [DNS](DNS.md) →
+<!-- /nav -->

@@ -1,18 +1,14 @@
----
-sidebar_position: 3
-title: "🆔 SSO"
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › SSO
+<!-- /nav -->
 
-# 🆔 SSO
+# SSO
 
 The Lanista server can check sign-ins of Google, Microsoft, GitHub, GitLab, and any service with OpenID Connect.
 
-:::note
-
-The Lanista web UI has no button for this yet. A page or program of your own can use the API:
-`GET /api/collections/users/auth-methods` lists the services, and `POST /api/collections/users/auth-with-oauth2` signs in.
-
-:::
+> [!NOTE]
+> The Lanista web UI has no button for this yet. A page or program of your own can use the API:
+> `GET /api/collections/users/auth-methods` lists the services, and `POST /api/collections/users/auth-with-oauth2` signs in.
 
 ## Configure a service
 
@@ -33,7 +29,7 @@ sso_providers:
 ```
 
 ```shell-session
-#terminal-command-lanista-root
+# On the server, as root
 systemctl restart lanista lanista-admin
 ```
 
@@ -69,12 +65,15 @@ sso_require_existing_user: false
 create_default_range: false
 ```
 
-`create_default_range` defaults to `true` when omitted and applies to all new users, not just SSO users. It does not change existing ranges. See [Default ranges for new users](./admin.md#default-ranges-for-new-users).
+`create_default_range` defaults to `true` when omitted and applies to all new users, not just SSO users. It does not change existing ranges. See [Default ranges for new users](admin.md#default-ranges-for-new-users).
 
-:::warning
-
-With `sso_require_existing_user: false`, any user who can authenticate to a configured OAuth2 provider can create a Lanista account. On first login, Lanista provisions a PAM user and Proxmox token. A default range is also created unless `create_default_range` is `false`.
-
-:::
+> [!WARNING]
+> With `sso_require_existing_user: false`, any user who can authenticate to a configured OAuth2 provider can create a Lanista account. On first login, Lanista provisions a PAM user and Proxmox token. A default range is also created unless `create_default_range` is `false`.
 
 Automatically created SSO users are standard users. When default range creation is enabled, they initially have access only to their own range. With `create_default_range: false`, they start without a default range. Admins can add them to groups, share ranges and blueprints with them, or grant access to other resources as needed.
+
+<!-- nav -->
+---
+
+← [Security](security.md) · [All pages](../../README.md) · [Ready-made labs](../environment-guides/README.md) →
+<!-- /nav -->

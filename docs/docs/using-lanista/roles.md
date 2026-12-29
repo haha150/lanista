@@ -1,25 +1,22 @@
----
-sidebar_position: 5
-title: "🎭 Roles"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Roles
+<!-- /nav -->
+
+# Roles
 
 ## How to use Roles
 
-:::tip
-
-Looking to create your own roles? Check out the [role developer](../developers/ansible-roles) page!
-
-:::
+> [!TIP]
+> Looking to create your own roles? Check out the [role developer](../developers/ansible-roles.md) page!
 
 Roles are Ansible roles that are applied to VMs in Lanista after they are deployed and configured. It's easy to add a role to a Lanista VM, simply add the role to Lanista and then define the `roles` key in the config.
 
 Roles are unique to each user on a Lanista host, which allows users to have different versions of roles, custom roles, etc without overwriting or breaking each other's roles.
 
-:::tip Ansible Galaxy
-
-Any ansible role (35,000+) can be used with Lanista, as long as it is compatible with the OS of the VM and the roles pre-requisites are met. You can search for roles on [Ansible Galaxy](https://galaxy.ansible.com/ui/standalone/roles/).
-
-:::
+> [!TIP]
+> **Ansible Galaxy**
+>
+> Any ansible role (35,000+) can be used with Lanista, as long as it is compatible with the OS of the VM and the roles pre-requisites are met. You can search for roles on [Ansible Galaxy](https://galaxy.ansible.com/ui/standalone/roles/).
 
 In the web UI, use the **Roles** page. A role you upload there is a `.tar.gz` whose file name is the role's name.
 
@@ -49,34 +46,37 @@ To add a role to Lanista, use the client as the user that will deploy the role (
 
 ```bash
 # Add directly from Ansible Galaxy
-#terminal-command-local
 lanista ansible role add badsectorlabs.ludus_adcs
 
 # Add from a local directory
-#terminal-command-local
 lanista ansible role add -d ./my_role
 
 # Add a role for another user/range (as an admin)
-#terminal-command-local
 lanista ansible role add badsectorlabs.ludus_adcs --user USER2
 
 # Add a role globally for all users (admin only)
-#terminal-command-local
 lanista ansible role add badsectorlabs.ludus_adcs --global
 ```
 
 ```bash
 # Add from Git: address, version and name. This also works when Ansible Galaxy is down
-#terminal-command-local
 lanista ansible role add "git+https://github.com/geerlingguy/ansible-role-ntp.git,4.0.0,geerlingguy.ntp"
 
 # Replace a role with another version
-#terminal-command-local
 lanista ansible role add geerlingguy.ntp --version 4.0.0 --force
 ```
 
 The web UI takes the same text for Git roles in the field on the **Roles** page. Tick **replace it if it is there already** to replace
 a role. Machines get the new version when you run their roles again: `lanista range deploy -t user-defined-roles`.
+
+```bash
+# The roles you can use
+lanista ansible role list
+
+# Admins: make one of your roles available to everybody, or take it back. --copy keeps the original
+lanista ansible role scope global geerlingguy.docker
+lanista ansible role scope local geerlingguy.docker
+```
 
 Roles added from a directory will be listed as the directory name, regardless of what is in `meta/main.yml`. This is how `ansible-galaxy` works when installing roles.
 
@@ -92,9 +92,7 @@ lanista:
     ram_gb: 8
     cpus: 4
     linux: true
-    //highlight-next-line
     roles:                  # This key is an array of user-defined roles that will be installed on this VM. Roles must exist on the Lanista server and can be installed with `lanista ansible role add`
-    //highlight-next-line
       - geerlingguy.docker  # Arbitrary role name, as it appears in `lanista ansible roles list`
     role_vars:              # This key contains `key: value` pairs of variables that are passed to ALL user-defined roles.
       docker_edition: ce    # Arbitrary variables for user-defined roles. Do *not* use hyphens to prefix these variables, the role_vars key *must* be a dictionary!
@@ -112,25 +110,20 @@ Manage them with `lanista ansible collection` (alias `collections`):
 
 ```bash
 # Add from Ansible Galaxy (pin a version with --version)
-#terminal-command-local
 lanista ansible collection add community.windows
 
 # Add globally for all users (admin only)
-#terminal-command-local
 lanista ansible collection add community.windows --global
 
 # Add from a .tar.gz collection artifact URL
-#terminal-command-local
 lanista ansible collection add https://example.com/my_namespace-my_collection-1.0.0.tar.gz
 
 # List your installed collections
-#terminal-command-local
 lanista ansible collection list
 
 # Remove a collection by its FQCN (namespace.name). ansible-galaxy has no
 # "collection remove", so Lanista deletes the collection's directory. Admins can
 # add --global to remove an instance-wide copy.
-#terminal-command-local
 lanista ansible collection rm community.windows
 ```
 
@@ -146,13 +139,13 @@ Most Ansible roles work with Lanista. The roles below were made by the community
 
 | Role | Description | Author | Notes |
 | ---- | ----------- | ------ | ----- |
-| [badsectorlabs.ludus_vulhub](https://github.com/badsectorlabs/ludus_vulhub) | Runs [Vulhub](https://vulhub.org/) environments on a Linux system. | Bad Sector Labs | See [the env guide](../environment-guides/vulhub) |
-| [badsectorlabs.ludus_adcs](https://github.com/badsectorlabs/ludus_adcs) | Installs ADCS on Windows Server and optionally configures Certified Preowned templates. | Bad Sector Labs | See [the env guide](../environment-guides/adcs) |
+| [badsectorlabs.ludus_vulhub](https://github.com/badsectorlabs/ludus_vulhub) | Runs [Vulhub](https://vulhub.org/) environments on a Linux system. | Bad Sector Labs | See [the env guide](../environment-guides/vulhub.md) |
+| [badsectorlabs.ludus_adcs](https://github.com/badsectorlabs/ludus_adcs) | Installs ADCS on Windows Server and optionally configures Certified Preowned templates. | Bad Sector Labs | See [the env guide](../environment-guides/adcs.md) |
 | [badsectorlabs.ludus_bloodhound_ce](https://github.com/badsectorlabs/ludus_bloodhound_ce) | Installs Bloodhound CE on a Debian based system. | Bad Sector Labs ||
 | [badsectorlabs.ludus_mssql](https://github.com/badsectorlabs/ludus_mssql) | Installs MSSQL on Windows systems. | Bad Sector Labs ||
-| [badsectorlabs.ludus_elastic_container](https://github.com/badsectorlabs/ludus_elastic_container) | Installs "The Elastic Container Project" on a Linux system. | Bad Sector Labs | See [the env guide](../environment-guides/elastic) |
-| [badsectorlabs.ludus_elastic_agent](https://github.com/badsectorlabs/ludus_elastic_agent) | Installs an Elastic Agent on a Windows, Debian, or Ubuntu system | Bad Sector Labs | See [the env guide](../environment-guides/elastic) |
-| [badsectorlabs.ludus_xz_backdoor](https://github.com/badsectorlabs/ludus_xz_backdoor) | Installs the xz backdoor (CVE-2024-3094) on a Debian host and optionally installs the xzbot tool. | Bad Sector Labs | See [the env guide](../environment-guides/malware-lab) |
+| [badsectorlabs.ludus_elastic_container](https://github.com/badsectorlabs/ludus_elastic_container) | Installs "The Elastic Container Project" on a Linux system. | Bad Sector Labs | See [the env guide](../environment-guides/elastic.md) |
+| [badsectorlabs.ludus_elastic_agent](https://github.com/badsectorlabs/ludus_elastic_agent) | Installs an Elastic Agent on a Windows, Debian, or Ubuntu system | Bad Sector Labs | See [the env guide](../environment-guides/elastic.md) |
+| [badsectorlabs.ludus_xz_backdoor](https://github.com/badsectorlabs/ludus_xz_backdoor) | Installs the xz backdoor (CVE-2024-3094) on a Debian host and optionally installs the xzbot tool. | Bad Sector Labs | See [the env guide](../environment-guides/malware-lab.md) |
 | [badsectorlabs.ludus_commandovm](https://github.com/badsectorlabs/ludus_commandovm) | Sets up Commando VM on Windows >= 10 hosts | Bad Sector Labs | |
 | [badsectorlabs.ludus_flarevm](https://github.com/badsectorlabs/ludus_flarevm) | Installs Flare VM on Windows >= 10 hosts | Bad Sector Labs | |
 | [badsectorlabs.ludus_remnux](https://github.com/badsectorlabs/ludus_remnux) | Installs REMnux on Ubuntu 20.04 systems | Bad Sector Labs | Available as a [template](https://github.com/badsectorlabs/ludus-source-bsl/tree/main/templates/remnux) |
@@ -204,3 +197,9 @@ Most Ansible roles work with Lanista. The roles below were made by the community
 | [mojeda101.ludus_win_privesc](https://github.com/mojeda101/ludus_win_privesc) | Configures a Windows host with intentional privilege escalation misconfigurations for hands-on security training, based on the [Windows-Local-Privilege-Escalation-Cookbook](https://github.com/nickvourd/Windows-Local-Privilege-Escalation-Cookbook) by [@nickvourd](https://github.com/nickvourd). |
 | [whispergate.ludus_nginx_redirector](https://github.com/Whispergate/ludus_nginx_redirector) | Deploy and configure a malleable Nginx-based HTTP/HTTPS redirector | [Whispergate](https://github.com/Whispergate) ||
 | [bu5h-d.ludus_kubernetes_goat](https://github.com/bu5h-d/ludus_kubernetes_goat) | Installs [Kubernetes Goat](https://github.com/madhuakula/kubernetes-goat) on a Debian based Lanista VM using k3s and Helm | [bu5h](https://github.com/bu5h-d) ||
+
+<!-- nav -->
+---
+
+← [Templates](templates.md) · [All pages](../../README.md) · [Deploy Tags](tags.md) →
+<!-- /nav -->

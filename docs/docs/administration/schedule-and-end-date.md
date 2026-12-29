@@ -1,9 +1,8 @@
----
-sidebar_position: 6
-title: "📅 Schedule and End Date"
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › Schedule and End Date
+<!-- /nav -->
 
-# 📅 Schedule and End Date
+# Schedule and End Date
 
 Forgotten ranges fill up a server. Two settings of a range help:
 
@@ -11,7 +10,7 @@ Forgotten ranges fill up a server. Two settings of a range help:
 - The **end date** deletes its VMs at a time that you choose.
 
 Whoever may use a range may set both, on the **Range** page of the web UI or with the commands below. Add `-r <rangeID>` for
-another range than your default one. To turn off ranges that nobody uses, see [Auto Shutdown](./auto-shutdown.md).
+another range than your default one. To turn off ranges that nobody uses, see [Auto Shutdown](auto-shutdown.md).
 
 All times are in the **time zone of the server**, which every answer names.
 
@@ -47,11 +46,9 @@ What happens at these times:
 
 ## End date
 
-:::warning
+> [!WARNING]
+> At the end date Lanista deletes **all VMs of the range with everything on them**, like `lanista range rm`. This cannot be undone.
 
-At the end date Lanista deletes **all VMs of the range with everything on them**, like `lanista range rm`. This cannot be undone.
-
-:::
 
 ```bash
 # In five days
@@ -81,8 +78,14 @@ range again at any time.
   Between the end date and the end of the deleting, a deploy is refused.
 - Lanista waits while the range is being deployed or a playbook runs for it. When Lanista was not running at that time, it
   deletes the VMs as soon as it runs again.
-- When deleting fails, Lanista tries again every 30 minutes, and admins get an [alert](./alerts.md).
-- Admins see in the [activity log](./alerts.md) who set or removed a date, and what Lanista deleted.
+- When deleting fails, Lanista tries again every 30 minutes, and admins get an [alert](alerts.md).
+- Admins see in the [activity log](alerts.md) who set or removed a date, and what Lanista deleted.
 
 Backups of Lanista contain both settings. When a backup is restored, end dates that have passed since are removed and nothing is
 deleted because of them; the restore lists these ranges.
+
+<!-- nav -->
+---
+
+← [Auto Shutdown](auto-shutdown.md) · [All pages](../../README.md) · [Security](security.md) →
+<!-- /nav -->

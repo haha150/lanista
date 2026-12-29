@@ -1,6 +1,8 @@
----
-title: Flare-VM
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Flare-VM
+<!-- /nav -->
+
+# Flare-VM
 
 ## Disable Defender 1 Error (Blocked by antivirus)
 
@@ -16,8 +18,12 @@ Microsoft Defender blocks the role. Turn it off by hand and deploy that VM again
 2. Deploy only this VM. Replace `JD-flare` with its name:
 
 ```bash
-#terminal-command-local
 lanista range deploy --limit localhost,JD-flare
-#terminal-command-local
 lanista range logs -f
 ```
+
+<!-- nav -->
+---
+
+← [KasmVNC](kasmvnc.md) · [All pages](../../README.md) · [How to Cleanup Lanista Packer Cache](packer-cache-cleanup.md) →
+<!-- /nav -->

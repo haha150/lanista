@@ -1,6 +1,6 @@
----
-sidebar_position: 4
----
+<!-- nav -->
+[Docs](../../README.md) › [Start](README.md) › Testing mode
+<!-- /nav -->
 
 # Testing mode
 
@@ -10,22 +10,19 @@ This is accomplished by enabling "testing." When a user enables testing, the fol
 1. VMs without a `testing` key defined (default) or VMs with a `testing.snapshot` key that is set to `true` are snapshotted in Proxmox.
 2. VMs without a `testing` key defined (default) or VMs with a `testing.block_internet` key that is set to `true` are blocked from sending traffic outside of the Lanista range.
 
-:::note
-Domain joined Windows VMs use their Domain Controller as their DNS server.
-If a domain joined Windows VM has `testing.block_internet: false` set, but its DC does not, it will not be able to resolve addresses.
-
-Either also set `testing.block_internet: false` on the DC, or change the DNS server to `10.X.Y.254` on the Windows VM to resolve addresses.
-:::
+> [!NOTE]
+> Domain joined Windows VMs use their Domain Controller as their DNS server.
+> If a domain joined Windows VM has `testing.block_internet: false` set, but its DC does not, it will not be able to resolve addresses.
+>
+> Either also set `testing.block_internet: false` on the DC, or change the DNS server to `10.X.Y.254` on the Windows VM to resolve addresses.
 
 ## Entering Testing Mode
 
 To enter testing mode, run `lanista testing start`. You can check testing status with `lanista testing status`.
 
 ```shell-session
-#terminal-command-lanista
 lanista testing start
 [INFO]  Testing started
-#terminal-command-lanista
 lanista testing status
 +-----------------+--------------------+------------------------+
 | TESTING ENABLED |    ALLOWED IPS     |    ALLOWED DOMAINS     |
@@ -54,30 +51,28 @@ Sometimes when testing, select internet access is required. In these situations,
 
 `lanista testing allow` accepts a comma separate list of domains with `-d`, a comma separated list of IPs with `-i`, or a file containing domains and/or IPs with `-f`.
 
-:::tip Why did Lanista allow 4 domains when I asked for 1?!
+> [!TIP]
+> **Why did Lanista allow 4 domains when I asked for 1?!**
+>
+> Allowing a domain will also allow any domains listed as certificate revocation list domains and [OCSP](https://en.wikipedia.org/wiki/Online_Certificate_Status_Protocol) domains in the specified domain's certificate. This is required to allow applications to accept the certificate.
 
-Allowing a domain will also allow any domains listed as certificate revocation list domains and [OCSP](https://en.wikipedia.org/wiki/Online_Certificate_Status_Protocol) domains in the specified domain's certificate. This is required to allow applications to accept the certificate.
+> [!WARNING]
+> **IP "Pinning"**
+>
+> Allowing a domain will "pin" the domain's IP (and the domain's CRL IPs) in DNS provided by the router VM.
+> This prevents clients from looking up a domain, getting a different IP than the "allowed" IP and being unable to reach the domain.
+>
+> This pinned IP is shown in parenthesis in the Allowed Domains column of `testing status`.
+>
+> If a domain's IP changes while in testing mode, deny it then allow it again to update the pinned IP.
 
-:::
-
-:::warning IP "Pinning"
-
-Allowing a domain will "pin" the domain's IP (and the domain's CRL IPs) in DNS provided by the router VM.
-This prevents clients from looking up a domain, getting a different IP than the "allowed" IP and being unable to reach the domain.
-
-This pinned IP is shown in parenthesis in the Allowed Domains column of `testing status`.
-
-If a domain's IP changes while in testing mode, deny it then allow it again to update the pinned IP.
-:::
 
 ```shell-session
-#terminal-command-lanista
 lanista testing allow -d example.com
 [INFO]  Allowed: example.com
 [INFO]  Allowed: crl3.digicert.com
 [INFO]  Allowed: crl4.digicert.com
 [INFO]  Allowed: ocsp.digicert.com
-#terminal-command-lanista
 lanista testing status
 +-----------------+--------------------+---------------------------------------+
 | TESTING ENABLED |    ALLOWED IPS     |            ALLOWED DOMAINS            |
@@ -93,15 +88,20 @@ lanista testing status
 
 Similarly, domains and IPs can be denied during testing. This only applies to manually allowed domains and IPs, as all domains and IPs are denied by default.
 
-The `testing deny` command takes the same arguments as `testing allow`.
+The `testing deny` command takes the same arguments as `testing allow`: `lanista testing deny -d example.com`
 
 ## Exiting Testing Mode
 
 To revert all the testing VMs back to their snapshots and allow them to connect to any domain or IP again, run `lanista testing stop`.
 
-:::danger
+> [!CAUTION]
+> Exiting/Stopping testing mode reverts VMs without a `testing` key defined (default) or VMs with
+> a `testing.snapshot` key that is set to `true` to a snapshot taken when testing mode was started.
+>
+> Be sure to save off any files/notes/code from VMs before stopping testing!
 
-Exiting/Stopping testing mode reverts VMs without a `testing` key defined (default) or VMs with
-a `testing.snapshot` key that is set to `true` to a snapshot taken when testing mode was started.
+<!-- nav -->
+---
 
-Be sure to save off any files/notes/code from VMs before stopping testing!
+← [Deploy a range](deploy-range.md) · [All pages](../../README.md) · [Congratulations!](congratulations.md) →
+<!-- /nav -->

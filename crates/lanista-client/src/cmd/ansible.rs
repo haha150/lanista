@@ -65,7 +65,7 @@ pub fn register(root: &mut Command) {
                 .run(|ctx, _| list(ctx, "collection")),
         )
         .sub(
-            Command::new("add", "Add an ansible collection to the lanista host")
+            Command::new("add <collection | url>", "Add an ansible collection to the lanista host")
                 .long("Specify a collection name (to pull from galaxy.ansible.com), or a URL to a tar.gz collection artifact")
                 .args(Args::Between(0, 1))
                 .flags([

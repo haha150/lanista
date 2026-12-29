@@ -1,11 +1,8 @@
----
-sidebar_position: 6
-title: "📊 Quotas"
-description: "Manage per-user resource quotas for RAM, CPU, VMs, and ranges"
-keywords: [quotas, limits, resources, ram, cpu, vms, ranges]
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › Quotas
+<!-- /nav -->
 
-# 📊 Quotas
+# Quotas
 
 ## Overview
 
@@ -44,7 +41,6 @@ The config-set warning allows users to plan ahead — they may intend to destroy
 ### View Your Own Quotas
 
 ```shell-session
-#terminal-command-local
 lanista quotas view
 ```
 
@@ -62,7 +58,6 @@ lanista quotas view
 ### View All Users (Admin)
 
 ```shell-session
-#terminal-command-local
 lanista quotas view users
 ```
 
@@ -82,7 +77,6 @@ Cells show `used/limit (source)`. A `-` means unlimited with no usage.
 ### View Group Defaults (Admin)
 
 ```shell-session
-#terminal-command-local
 lanista quotas view groups
 ```
 
@@ -98,7 +92,6 @@ lanista quotas view groups
 ### View System Defaults (Admin)
 
 ```shell-session
-#terminal-command-local
 lanista quotas view defaults
 ```
 
@@ -113,28 +106,24 @@ All `view` commands support `--json` for machine-readable output.
 Set quotas for one user:
 
 ```shell-session
-#terminal-command-local
 lanista quotas user set -i JD --ram 64 --cpu 16 --vms 10 --ranges 3
 ```
 
 Set quotas for multiple users at once:
 
 ```shell-session
-#terminal-command-local
 lanista quotas user set -i JD,AB,TU --ram 64 --cpu 16
 ```
 
 Only the flags you provide are changed — omitted quotas are left as-is. To remove a limit, use the `reset` command:
 
 ```shell-session
-#terminal-command-local
 lanista quotas user reset -i JD --ram
 ```
 
 To reset all quotas for a user:
 
 ```shell-session
-#terminal-command-local
 lanista quotas user reset -i JD
 ```
 
@@ -143,14 +132,12 @@ lanista quotas user reset -i JD
 Group defaults apply to all members who don't have explicit per-user quotas. This is the recommended way to manage quotas for large groups of users (e.g., students in a course).
 
 ```shell-session
-#terminal-command-local
 lanista quotas group set -g students --ram 32 --cpu 8 --vms 5 --ranges 2
 ```
 
 To set up quotas for a new course:
 
 ```shell-session
-#terminal-command-local
 lanista groups create fall-2026-cs450 --description "CS450 Fall 2026"
 lanista quotas group set -g fall-2026-cs450 --ram 32 --cpu 8 --vms 5 --ranges 2
 lanista groups add user student1,student2,student3 fall-2026-cs450
@@ -172,7 +159,7 @@ default_quota_ranges: 3
 Restart the Lanista service after changing the config:
 
 ```shell-session
-#terminal-command-lanista-root
+# On the server, as root
 systemctl restart lanista
 ```
 
@@ -208,3 +195,9 @@ systemctl restart lanista
 | `--ranges` | Remove ranges limit |
 
 Omit all flags to reset every quota at once.
+
+<!-- nav -->
+---
+
+← [Invite Links](invite-links.md) · [All pages](../../README.md) · [Alerts and Activity](alerts.md) →
+<!-- /nav -->

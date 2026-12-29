@@ -1,6 +1,6 @@
----
-title: How to Cleanup Lanista Packer Cache
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › How to Cleanup Lanista Packer Cache
+<!-- /nav -->
 
 # How to Cleanup Lanista Packer Cache
 
@@ -144,3 +144,9 @@ du -sh /opt/lanista/users/$LANISTA_USER/packer/packer_cache
 ```
 
 Whether implemented with specialized tools or built-in commands, this approach provides a practical solution to the Packer cache growth issue while ensuring necessary files remain available during active development periods.
+
+<!-- nav -->
+---
+
+← [Flare-VM](flarevm.md) · [All pages](../../README.md) · [Uninstall Lanista](uninstall.md) →
+<!-- /nav -->

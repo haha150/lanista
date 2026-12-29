@@ -1,6 +1,6 @@
----
-title: Azure
----
+<!-- nav -->
+[Docs](../../README.md) › [Where to install](README.md) › Azure
+<!-- /nav -->
 
 # Azure
 
@@ -14,16 +14,14 @@ However, this configuration will only be functional for basic labs (~4 VMs). For
 
 In order to select the NVMe disk controller, the `Security type` must be set to `Standard`.
 
-
 ## Install
 
 1. Copy the `lanista-server` binary to the VM once it has deployed (scp or other method).
 2. Make the `lanista-server` binary executable with `chmod +x lanista-server`.
 3. Run `sudo ./lanista-server` and read each option carefully. Change the public IP to that of the Azure instance: the one it suggests is likely wrong.
 4. When the VM reboots, SSH back in and run `lanista-install-status` as root to monitor the install.
-5. Once the install succeeds, follow the Quick start guide as normal starting at [Create a User](../quick-start/create-a-user).
+5. Once the install succeeds, follow the Quick start guide as normal starting at [Create a User](../quick-start/create-a-user.md).
 6. Make sure port 51820 UDP is open on the Azure firewall for the Lanista instance in order to use WireGuard.
-
 
 ## Troubleshooting
 
@@ -369,3 +367,9 @@ These json files can be used to automate the deployment of a small Lanista compa
     }
 }
 ```
+
+<!-- nav -->
+---
+
+← [Google Cloud Platform (GCP)](google-cloud.md) · [All pages](../../README.md) · [Hyper-V](hyper-v.md) →
+<!-- /nav -->

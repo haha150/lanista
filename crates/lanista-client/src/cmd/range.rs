@@ -236,7 +236,7 @@ pub fn register(root: &mut Command) {
     );
     range.add(
         Command::new(
-            "taskoutput",
+            "taskoutput <task name>",
             "Get the output of a task by name from the latest deploy logs",
         )
         .args(Args::Exact(1))

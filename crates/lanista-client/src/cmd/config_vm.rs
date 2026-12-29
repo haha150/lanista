@@ -190,7 +190,7 @@ fn vm_flags() -> [Flag; 21] {
     [
         Flag::str(
             "template",
-            "the template, with or without \"-template\" at the end (see `lanista templates list`)",
+            "the template, with or without \"-template\" at the end (see 'lanista templates list')",
         )
         .short('t'),
         Flag::int("vlan", "the network, 2 to 255 (default for a new VM: 10)"),
@@ -224,7 +224,7 @@ fn vm_flags() -> [Flag; 21] {
         ),
         Flag::slice(
             "roles",
-            "Ansible roles, separated by commas (see `lanista ansible roles list`)",
+            "Ansible roles, separated by commas (see 'lanista ansible role list')",
         ),
         Flag::array(
             "role-var",

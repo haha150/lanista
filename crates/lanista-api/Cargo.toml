@@ -67,4 +67,3 @@ rcgen.workspace = true
 [features]
 default = []
 embed-webui = []
-embed-docs = []

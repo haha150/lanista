@@ -1,40 +1,33 @@
----
-title: "SCCM Lab"
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › SCCM Lab
+<!-- /nav -->
 
 # SCCM Lab
 
-:::success Props!
-
-Shout out to Zach Stein ([@synzack21](https://twitter.com/synzack21)) for collaborating to create the SCCM Ansible collection!
-
-:::
+> [!TIP]
+> **Props!**
+>
+> Shout out to Zach Stein ([@synzack21](https://twitter.com/synzack21)) for collaborating to create the SCCM Ansible collection!
 
 This guide will create a [Configuration Manager](https://learn.microsoft.com/en-us/mem/configmgr/core/understand/introduction) environment and install Configuration Manager agents on multiple endpoints.
 For more information, see the [blog post](https://posts.specterops.io/automating-sccm-with-ludus-a-configuration-manager-for-your-configuration-manager-c8f4d8e40473) by Zach Stein ([@synzack21](https://twitter.com/synzack21)).
 
-
 1. Add the `synzack.ludus_sccm` collection to your Lanista server 
 
 ```shell-session
-#terminal-command-local
 lanista ansible collection add synzack.ludus_sccm
 ```
 
 2. Modify your lanista config to add the appropriate SCCM roles to servers.
 
-:::caution
+> [!CAUTION]
+> - Due to unknown issues with SCCM, .local domain suffixes will not work properly. We recommend using something else such as .domain or .lab for your domain suffix
+> - If you wish to add client push to the DC, you will need to enable Remote Scheduled Tasks Management firewall rules or use the disable_firewall role
+> - At this time, all 4 site server roles are needed to deploy SCCM, there is no standalone option yet
+> - All SCCM VM hostnames MUST be 15 characters or less
 
-- Due to unknown issues with SCCM, .local domain suffixes will not work properly. We recommend using something else such as .domain or .lab for your domain suffix
-- If you wish to add client push to the DC, you will need to enable Remote Scheduled Tasks Management firewall rules or use the disable_firewall role
-- At this time, all 4 site server roles are needed to deploy SCCM, there is no standalone option yet
-- All SCCM VM hostnames MUST be 15 characters or less
-
-
-:::
 
 ```shell-session
-#terminal-command-local
 lanista range config get > config.yml
 ```
 
@@ -185,31 +178,25 @@ lanista:
 ```
 
 ```shell-session
-#terminal-command-local
 lanista range config set -f config.yml
 ```
 
 3. Deploy the range
 
 ```bash
-#terminal-command-local
 lanista range deploy
 # Wait for the range to successfully deploy
 # You can watch the logs with `lanista range logs -f`
 # Or check the status with `lanista range status`
 ```
-:::tip
-
-If you'd like to watch the progress of the SCCM install, open a console or RDP into the sccm-sitesrv VM and run:
-
-```
-Get-Content C:\ConfigMgrSetup.log -Wait
-```
-
-This will "tail" the log file as SCCM installs.
-
-:::
-
+> [!TIP]
+> If you'd like to watch the progress of the SCCM install, open a console or RDP into the sccm-sitesrv VM and run:
+>
+> ```
+> Get-Content C:\ConfigMgrSetup.log -Wait
+> ```
+>
+> This will "tail" the log file as SCCM installs.
 
 4. Use [Misconfiguration Manager](https://github.com/subat0mik/Misconfiguration-Manager) to explore all the ways to pwn SCCM!
 
@@ -217,11 +204,13 @@ Our favorite SCCM tools are [SharpSCCM](https://github.com/Mayyhem/SharpSCCM) by
 
 The main way to access SCCM is on the Site Server (sccm-sitesrv) with the Configuration Manager Console.
 
-:::tip
+> [!TIP]
+> Using the configuration above, the `domainadmin` user is the user that has permissions in SCCM. To access the Configuration Manager Console. Log into the sccm-sitesrv VM as `domainadmin` (which should be the user that automatically logs in to the Site Server).
 
-Using the configuration above, the `domainadmin` user is the user that has permissions in SCCM. To access the Configuration Manager Console. Log into the sccm-sitesrv VM as `domainadmin` (which should be the user that automatically logs in to the Site Server).
+![Opening Cfgmgr](../../static/img/envs/sccm-cfgmgr.png)
 
-:::
+<!-- nav -->
+---
 
-![Opening Cfgmgr](/img/envs/sccm-cfgmgr.png)
-
+← [Active Directory Certificate Services Lab](adcs.md) · [All pages](../../README.md) · [Game of Active Directory (GOAD)](goad.md) →
+<!-- /nav -->

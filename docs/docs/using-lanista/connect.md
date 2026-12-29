@@ -1,13 +1,12 @@
----
-title: "🔌 Connect to Your Machines"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Connect to Your Machines
+<!-- /nav -->
 
 # Connect to Your Machines
 
-`lanista connect` shows everything you need to reach a range from your own computer. The **Connect** page of the [web UI](./web-ui.md) shows the same.
+`lanista connect` shows everything you need to reach a range from your own computer. The **Connect** page of the [web UI](web-ui.md) shows the same.
 
 ```shell-session
-#terminal-command-local
 lanista connect
 1. Connect this computer to range JS (10.2.0.0/16), once:
 
@@ -30,7 +29,6 @@ The tailnet line is there when the range is on a [tailnet](../infrastructure-ope
 ## Log in to a machine
 
 ```bash
-# terminal-command-local
 lanista connect web01                                  # SSH; you can leave out the range ID
 lanista connect web01 --login root --key ~/.ssh/mykey  # another account
 lanista connect ws01                                   # Windows: saves ws01.rdp and opens it
@@ -40,11 +38,11 @@ On Linux the remote desktop file is only saved; open it with an app such as Remm
 
 If ssh says that the host identification has changed, the machine was rebuilt since your last login. Remove the old entry with `ssh-keygen -R <address>`.
 
-With [SSH key authentication](./ssh-key-authentication.md), get the range's key with `lanista range machine-credentials` and add `--key`.
+With [SSH key authentication](ssh-key-authentication.md), get the range's key with `lanista range machine-credentials` and add `--key`.
 
 ## In the browser
 
-Without WireGuard or a tailnet, use **remote desktop here** or **SSH here** on the **Connect** page of the [web UI](./web-ui.md#use-your-machines). They need remote desktop (port 3389) or SSH (port 22) to be on in the machine, as Lanista's templates have it.
+Without WireGuard or a tailnet, use **remote desktop here** or **SSH here** on the **Connect** page of the [web UI](web-ui.md#use-your-machines). They need remote desktop (port 3389) or SSH (port 22) to be on in the machine, as Lanista's templates have it.
 
 If your server has [Guacamole](../infrastructure-operations/guacamole.md), `lanista guacamole open web01` opens a machine there. It adds
 file transfer and sharing a session with a colleague.
@@ -58,3 +56,9 @@ file transfer and sharing a session with a colleague.
 ## Which logins it shows
 
 The accounts Lanista sets up: the template's own account, and the domain accounts from the range config. It does not know about passwords you change on a machine, about accounts that roles create, or about machines that are `unmanaged` or not in the range config.
+
+<!-- nav -->
+---
+
+← [Web UI](web-ui.md) · [All pages](../../README.md) · [Manage VMs](manage-vms.md) →
+<!-- /nav -->

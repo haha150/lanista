@@ -1,9 +1,8 @@
----
-sidebar_position: 8
-title: "📂 File Share"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › File Share
+<!-- /nav -->
 
-# 📂 File Share
+# File Share
 
 For Lanista servers with more than one user, or frequent sharing of files between ranges, it is beneficial to have
 a persistent file share that all user's ranges can access.
@@ -37,18 +36,18 @@ not lead your own computer to them. Copy a file to a machine of your range first
 
 On the file share server, the shares are at `/srv/samba/readonlyshare` and `/srv/samba/readwriteshare`.
 
-:::note Windows additional steps
-
-Windows won't allow anonymous share access by default. To allow anonymous access to the shares you can do either of the following:
-
-1. Add the `anon_share_access` GPO to the primary domain controller of the range (if the Windows machines are in the domain). See [Configuration](../configuration) for more information.
-2. Run `lanista range deploy -t allow-share-access` which will run the following commands on each Windows VM:
-
-```
-Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -Confirm:$false
-Set-SmbClientConfiguration -RequireSecuritySignature $false -Confirm:$false
-```
-:::
+> [!NOTE]
+> **Windows additional steps**
+>
+> Windows won't allow anonymous share access by default. To allow anonymous access to the shares you can do either of the following:
+>
+> 1. Add the `anon_share_access` GPO to the primary domain controller of the range (if the Windows machines are in the domain). See [Configuration](../configuration.md) for more information.
+> 2. Run `lanista range deploy -t allow-share-access` which will run the following commands on each Windows VM:
+>
+> ```
+> Set-SmbClientConfiguration -EnableInsecureGuestLogons $true -Confirm:$false
+> Set-SmbClientConfiguration -RequireSecuritySignature $false -Confirm:$false
+> ```
 
 On Linux machines, these shares can be accessed by entering the following in the file manager `Connect` dialog:
 
@@ -67,7 +66,8 @@ mkdir readwriteshare
 sudo mount -t cifs //192.0.2.3/readwriteshare readwriteshare -o noperm
 ```
 
+<!-- nav -->
+---
 
-
-
-
+← [Anti-sandbox](antisandbox.md) · [All pages](../../README.md) · [Default Passwords](passwords.md) →
+<!-- /nav -->

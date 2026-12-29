@@ -1,20 +1,14 @@
----
-sidebar_position: 1
----
+<!-- nav -->
+[Docs](../../README.md) › [Start](README.md) › Install Lanista
+<!-- /nav -->
 
 # Install Lanista
 
-:::warning
+> [!WARNING]
+> Lanista will be installed directly on the host. Docker should not be installed on the host as it interferes with networking.
 
-Lanista will be installed directly on the host. Docker should not be installed on the host as it interferes with networking.
-
-:::
-
-:::danger
-
-Lanista is not supported on hosts that are connected to the network via WiFi. Please connect via ethernet.
-
-:::
+> [!CAUTION]
+> Lanista is not supported on hosts that are connected to the network via WiFi. Please connect via ethernet.
 
 Lanista can **only** be installed on a host that meets the following requirements:
 
@@ -33,39 +27,31 @@ At the screen below during install, uncheck `Debian desktop environment` and che
 If you already have a Debian with a desktop, it works too. Lanista takes over the wired network connection from the desktop
 and gives the machine a fixed address: the one it has now.
 
-![A screenshot of the Debian 12 install page with SSH Server and standard system utilities checked](/img/intro/debian-12-install.png)
+![A screenshot of the Debian 12 install page with SSH Server and standard system utilities checked](../../static/img/intro/debian-12-install.png)
 
 To install lanista, use the installer script on a Debian machine as shown below. It will extract files into /opt/lanista and walk through the configuration
 values during install.
 
-:::tip[Don't trust the binaries?]
+> [!TIP]
+> **Don't trust the binaries?**
+>
+> Lanista binaries are built in CI, but you can always [build them from source](../developers/building-from-source.md) yourself.
 
-    Lanista binaries are built in CI, but you can always [build them from source](../developers/building-from-source.md) yourself.
-
-:::
 
 ```shell
-# terminal-command-local
 ssh user@debian
 
-# terminal-command-user-at-debian
 su -
 # Enter root password to elevate to root, then install the prerequisites
-# terminal-command-root-at-debian
 apt update && apt install curl sudo ca-certificates
 
 # All-in-one command
-# terminal-command-root-at-debian
 curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/haha150/lanista/main/install.sh | bash
 
 # If you want to check out the install script
-# terminal-command-root-at-debian
 curl https://raw.githubusercontent.com/haha150/lanista/main/install.sh > install.sh
-# terminal-command-root-at-debian
 cat install.sh
-# terminal-command-root-at-debian
 chmod +x install.sh
-# terminal-command-root-at-debian
 ./install.sh
 ```
 
@@ -75,12 +61,9 @@ Follow the interactive installer. If you are unsure of any option, just accept t
 prevent accidents: choose `I Understand` on the first screen and `Install` on the last one with the arrow keys. If you quit by
 accident, run the script again. The installer will start and reboot the machine.
 
-:::note
-
-The installer switches off sleep and hibernation. A Debian with a desktop would otherwise go to sleep after 15 minutes
-without keyboard or mouse, even while VMs run.
-
-:::
+> [!NOTE]
+> The installer switches off sleep and hibernation. A Debian with a desktop would otherwise go to sleep after 15 minutes
+> without keyboard or mouse, even while VMs run.
 
 If people reach the server at another address than its own, for example behind NAT, enter that address as the public IP.
 
@@ -90,7 +73,7 @@ the machine, elevate to root, and run `lanista-install-status`.
 ## After the install
 
 `lanista-install-status` shows the first admin's user ID, password and API key. With those you can sign in to the web UI at
-`https://<server IP>:8080/ui`, or [connect your own computer](./start-here.md#3-connect-your-own-computer). Next, [build templates](./build-templates.md).
+`https://<server IP>:8080/ui`, or [connect your own computer](start-here.md#3-connect-your-own-computer). Next, [build templates](build-templates.md).
 
 ## Customizing the install
 
@@ -100,9 +83,8 @@ ZFS, etc.
 To have the Lanista server processes pick up any changes to the config file, you must restart the Lanista services with:
 
 ```shell-session
-#terminal-command-lanista-root
+# On the server, as root
 systemctl restart lanista
-#terminal-command-lanista-root
 systemctl restart lanista-admin
 ```
 
@@ -143,3 +125,9 @@ sdn_zone: lanista                   # The SDN Zone name Lanista will use for the
 vxlan_tag_base: 0                 # The number that will be added to the VXLAN tag used for each range's VNet (vxlan_tag_base + range_number = Range VNet VXLAN tag)
 max_log_history: 100              # The number of log entries to keep per range and user (user logs for template builds)
 ```
+
+<!-- nav -->
+---
+
+← [Start here](start-here.md) · [All pages](../../README.md) · [Create Additional Users](create-a-user.md) →
+<!-- /nav -->

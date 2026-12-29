@@ -1,16 +1,13 @@
----
-title: "GOAD - NHA"
----
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Game of Active Directory (GOAD) - NHA - Ninja Hacker Academy
+<!-- /nav -->
 
 # Game of Active Directory (GOAD) - NHA - Ninja Hacker Academy
 
-:::success Props!
-
-Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to create GOAD NHA!
-
-:::
+> [!TIP]
+> **Props!**
+>
+> Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to create GOAD NHA!
 
 ## Description from GOAD
 
@@ -31,11 +28,9 @@ Huge shout out to [@M4yFly](https://twitter.com/M4yFly) for all the hard work to
 ### 1. Build the Windows 2019 template
 
 ```bash
-#terminal-command-local
 lanista templates build -n debian-13-x64-server-template,win2019-server-x64-standard-template
 [INFO]  Template building started - this will take a while. Building 1 template(s) at a time.
 # Wait until the templates finish building, you can monitor them with `lanista templates logs -f` or `lanista templates status`
-#terminal-command-local
 lanista templates list
 +----------------------------------------+-------+
 |                TEMPLATE                | BUILT |
@@ -51,16 +46,14 @@ lanista templates list
 
 ### 2. On the Lanista host, clone and setup the GOAD project
 
-:::tip
+> [!TIP]
+> By default, GOAD will use Lanista to create a new users (`GOADxxxx`) for each new lab. If you want to use a specific name/user:
+> 1. Create the user with Lanista
+> 2. Set the API key for that user
+> 3. Disable impersonation by setting `use_impersonation = no` in `~/.goad/goad.ini`
+>
+> GOAD will deploy to whatever user you currently "are" (based on exported Lanista API key).
 
-By default, GOAD will use Lanista to create a new users (`GOADxxxx`) for each new lab. If you want to use a specific name/user:
-1. Create the user with Lanista
-2. Set the API key for that user
-3. Disable impersonation by setting `use_impersonation = no` in `~/.goad/goad.ini`
-
-GOAD will deploy to whatever user you currently "are" (based on exported Lanista API key).
-
-:::
 
 ```bash
 git clone https://github.com/Orange-Cyberdefense/GOAD.git
@@ -124,3 +117,9 @@ lanista --user GOADd126ca snapshot create clean-setup -d "Clean GOAD NHA setup a
 ### 4. Hack!
 
 With your WireGuard connected on a client machine (your laptop, etc.), access your Kali machine (if you deployed one) at `https://10.RANGENUMBER.10.99:8444` using the creds `kali:password`. Or you can access the lab directly from your client machine with WireGuard connected and attack the 10.RANGENUMBER.10.X subnet.
+
+<!-- nav -->
+---
+
+← [Game of Active Directory (GOAD)](goad.md) · [All pages](../../README.md) · [Game of Active Directory (GOAD) - SCCM](goad-sccm.md) →
+<!-- /nav -->

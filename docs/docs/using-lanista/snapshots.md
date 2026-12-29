@@ -1,9 +1,8 @@
----
-sidebar_position: 4
-title: "📸 Snapshots"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Snapshots
+<!-- /nav -->
 
-# 📸 Snapshots
+# Snapshots
 
 Lanista provides snapshot functionality for VMs in your range. Snapshots allow you to save the state of a VM at a point in time and revert back to it later.
 
@@ -138,3 +137,9 @@ lanista snapshots rm old-snapshot
 - If you revert to a snapshot that does not include RAM (taken with `-r or --noRAM`), the VM will be powered off
 - When ZFS storage is used for VMs, [snapshots must be reverted in the order they were taken](https://forum.proxmox.com/threads/cannt-get-snapshot-branches-task-error-cant-rollback-____-is-not-most-recent-snapshot.81416/). Directory (default) and LVM-thin storage types do not have this limitation and users can create "branching" snapshots.
 - Testing mode uses the snapshot name `lanista_automated_clean_snapshot`. If you remove this snapshot while in testing mode, you will not be able to stop testing. Lanista does not prevent you from creating or modifying a snapshot with this name.
+
+<!-- nav -->
+---
+
+← [Manage VMs](manage-vms.md) · [All pages](../../README.md) · [Share a range](sharing.md) →
+<!-- /nav -->

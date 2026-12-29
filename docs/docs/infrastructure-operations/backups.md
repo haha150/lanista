@@ -1,9 +1,8 @@
----
-sidebar_position: 13
-title: "💾 Backups"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Backups of Lanista
+<!-- /nav -->
 
-# 💾 Backups of Lanista
+# Backups of Lanista
 
 Lanista can back up itself, and put a backup back on the same server or on a new one. A backup is one encrypted file, usually
 smaller than 100 MB.
@@ -14,30 +13,29 @@ smaller than 100 MB.
 | Range configs, and the SSH keys of their VMs | Built templates: build them again |
 | Your own templates, Ansible roles, collections and sources | ISO files |
 | `config.yml` | |
-| VPN keys, tailnets with their devices, and the Guacamole settings | Recorded Guacamole sessions, and [repositories on the Git server](./git.md#backups) |
+| VPN keys, tailnets with their devices, and the Guacamole settings | Recorded Guacamole sessions, and [repositories on the Git server](git.md#backups) |
 
 ## Every day
 
 Choose a folder on another disk or on a network share. If it is on the disk of Lanista, the backups are lost together with it.
 
 ```shell
-#terminal-command-lanista-root
+# On the server, as root
 lanista-server --backup-daily /mnt/backup
 ```
 
 It asks for a password, makes the first backup at once, and from then on one every day. The newest 7 stay; to keep more, set
 `backup_keep: 30` in `/opt/lanista/config.yml`. Several Lanista servers can use the same folder.
 
-:::warning[Keep the password somewhere else too]
-Without the password nobody can open the backup. The server has it in `/etc/lanista/backup-password`, which is gone together with the server.
-:::
+> [!WARNING]
+> **Keep the password somewhere else too**
+>
+> Without the password nobody can open the backup. The server has it in `/etc/lanista/backup-password`, which is gone together with the server.
 
 Admins see on the **Admin** page of the web UI when the last backup was made, and on every page if it fails. In the terminal:
 
 ```shell
-#terminal-command-local
 lanista backup status
-#terminal-command-local
 lanista backup run
 ```
 
@@ -48,7 +46,7 @@ lanista backup run
 ## Once
 
 ```shell
-#terminal-command-lanista-root
+# On the server, as root
 lanista-server --backup /mnt/usb
 ```
 
@@ -59,7 +57,7 @@ Lanista keeps running. Scripts can give the password in the environment variable
 ### On the same server
 
 ```shell
-#terminal-command-lanista-root
+# On the server, as root
 lanista-server --restore /mnt/backup/lanista-backup-pve1-20261226-030000.tar.gz.gpg
 ```
 
@@ -91,6 +89,11 @@ A restore can be repeated: solve the problem that it shows and run the same comm
 The backup is a normal archive, encrypted with [GnuPG](https://gnupg.org). To look into it without Lanista:
 
 ```shell
-#terminal-command-local
 gpg -d lanista-backup-pve1-20261226-030000.tar.gz.gpg | tar -tz
 ```
+
+<!-- nav -->
+---
+
+← [Lanista behind a web proxy](web-proxy.md) · [All pages](../../README.md) · [Updating Lanista](updating.md) →
+<!-- /nav -->

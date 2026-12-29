@@ -1,6 +1,6 @@
----
-title: Elastic Security
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Elastic Security Lab
+<!-- /nav -->
 
 # Elastic Security Lab
 
@@ -9,16 +9,13 @@ This guide will create an [Elastic Security](https://www.elastic.co/security) se
 1. Add the `badsectorlabs.ludus_elastic_container` and `badsectorlabs.ludus_elastic_agent` roles to your Lanista server
 
 ```shell-session
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_elastic_container
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_elastic_agent
 ```
 
 2. Modify your lanista config to add the `badsectorlabs.ludus_elastic_container` role to a Debian or Ubuntu VM and the `badsectorlabs.ludus_elastic_agent` on Debian-based or Windows VMs
 
 ```shell-session
-#terminal-command-local
 lanista range config get > config.yml
 ```
 
@@ -35,13 +32,9 @@ lanista:
     testing:
       snapshot: false
       block_internet: false
-    // highlight-next-line
     roles:
-    // highlight-next-line
       - badsectorlabs.ludus_elastic_container
-    // highlight-next-line
     role_vars:
-    // highlight-next-line
       ludus_elastic_password: "thisisapassword"
 
   - vm_name: "{{ range_id }}-debian"
@@ -55,9 +48,7 @@ lanista:
     testing:
       snapshot: false
       block_internet: false
-    // highlight-next-line
     roles:
-    // highlight-next-line
       - badsectorlabs.ludus_elastic_agent
 
   - vm_name: "{{ range_id }}-win11-25h2-pro-x64-1"
@@ -69,30 +60,28 @@ lanista:
     cpus: 4
     windows:
       install_additional_tools: false
-    // highlight-next-line
     roles:
-    // highlight-next-line
       - badsectorlabs.ludus_elastic_agent
 ```
 
 ```shell-session
-#terminal-command-local
 lanista range config set -f config.yml
 ```
 
-:::note
-
-The `badsectorlabs.ludus_elastic_agent` will automatically find the enrollment token and URL for the elastic server and enroll the agent.
-You can set the token and URL manually using role_vars if you wish. See [the readme](https://github.com/badsectorlabs/ludus_elastic_agent) for more info.
-
-:::
+> [!NOTE]
+> The `badsectorlabs.ludus_elastic_agent` will automatically find the enrollment token and URL for the elastic server and enroll the agent.
+> You can set the token and URL manually using role_vars if you wish. See [the readme](https://github.com/badsectorlabs/ludus_elastic_agent) for more info.
 
 3. Deploy the range
 
 ```shell-session
-#terminal-command-local
 lanista range deploy
 ```
 
 4. Enjoy your Elastic Security server with agents enrolled and detections enabled! You can access the elastic web interface via HTTPS on port 5601 or the VM with the `badsectorlabs.ludus_elastic_container` role. The creds are `elastic:elasticpassword` unless you set the password with role variables.
 
+<!-- nav -->
+---
+
+← [Game of Active Directory (GOAD) - DRACARYS](goad-dracarys.md) · [All pages](../../README.md) · [Splunk Attack Range](splunk-attack-range.md) →
+<!-- /nav -->

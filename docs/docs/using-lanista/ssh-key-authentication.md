@@ -1,14 +1,14 @@
----
-sidebar_position: 12
-title: "🔑 SSH Key Authentication"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › SSH key authentication (`use_cert_auth`)
+<!-- /nav -->
 
 # SSH key authentication (`use_cert_auth`)
 
-:::warning Not tested on macOS
-Tested on real Linux and Windows Server 2022 VMs. The macOS part has not been run on a real machine yet.
-It replaces or removes the template account, so try it on a range you can rebuild first.
-:::
+> [!WARNING]
+> **Not tested on macOS**
+>
+> Tested on real Linux and Windows Server 2022 VMs. The macOS part has not been run on a real machine yet.
+> It replaces or removes the template account, so try it on a range you can rebuild first.
 
 Lanista can replace the templates' well-known provisioning passwords (`debian`/`debian`,
 `localuser`/`password`, ...) with a per-range SSH key. Use it for ranges where guessable passwords are a
@@ -114,24 +114,21 @@ ssh -i ssh/lanista_ed25519 -o IdentitiesOnly=yes root@10.2.10.10
 
 ## Caveats
 
-:::caution
-
-- Template passwords stop working for SSH, WinRM, the console and RDP. Windows template autologon is
-  disabled and template RDP files are no longer generated. Setting `use_cert_auth: false` later does
-  **not** bring deleted accounts or old passwords back.
-- Back up `/opt/lanista/ranges/<rangeID>/machine-credentials` and the
-  `.machine-credentials-initialized` marker next to it. If the key is lost the server refuses to make a
-  new one for already provisioned VMs.
-- Only revert to snapshots taken **after** provisioning. An older snapshot brings back the template
-  password while the server believes it is retired.
-- Set `windows.sysprep: true` before the first cert-auth deploy. Sysprep is skipped (with a warning)
-  on VMs that already use the key; recreate the VM to sysprep it.
-- On macOS, password changes are refused while FileVault is on. macOS templates need Remote Login and
-  Python 3.
-- SSH key sessions on Windows have no reusable network credentials. Roles that reach other machines
-  (file shares, remote AD) need explicit credentials, for example `ansible_become_password`.
-
-:::
+> [!CAUTION]
+> - Template passwords stop working for SSH, WinRM, the console and RDP. Windows template autologon is
+>   disabled and template RDP files are no longer generated. Setting `use_cert_auth: false` later does
+>   **not** bring deleted accounts or old passwords back.
+> - Back up `/opt/lanista/ranges/<rangeID>/machine-credentials` and the
+>   `.machine-credentials-initialized` marker next to it. If the key is lost the server refuses to make a
+>   new one for already provisioned VMs.
+> - Only revert to snapshots taken **after** provisioning. An older snapshot brings back the template
+>   password while the server believes it is retired.
+> - Set `windows.sysprep: true` before the first cert-auth deploy. Sysprep is skipped (with a warning)
+>   on VMs that already use the key; recreate the VM to sysprep it.
+> - On macOS, password changes are refused while FileVault is on. macOS templates need Remote Login and
+>   Python 3.
+> - SSH key sessions on Windows have no reusable network credentials. Roles that reach other machines
+>   (file shares, remote AD) need explicit credentials, for example `ansible_become_password`.
 
 ## Tests
 
@@ -141,3 +138,9 @@ ssh -i ssh/lanista_ed25519 -o IdentitiesOnly=yes root@10.2.10.10
   nothing.
 - `make test-e2e FEATURE=certauth` deploys `test/fixtures/ranges/certauth-linux.yml` on a lab server;
   `LANISTA_CERTAUTH_WINDOWS=1` adds the Windows fixture (needs `win2022-server-x64-standard-template`).
+
+<!-- nav -->
+---
+
+← [Default Passwords](passwords.md) · [All pages](../../README.md) · [Use Lanista with an AI assistant](mcp.md) →
+<!-- /nav -->

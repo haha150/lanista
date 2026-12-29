@@ -1,18 +1,16 @@
----
-sidebar_position: 6
-title: "🌿 Git Server"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Git Server
+<!-- /nav -->
 
-# 🌿 Git Server
+# Git Server
 
 Lanista can run one Git server for everybody: repositories, merge requests, issues, wikis and packages. It is
 [GitLab Community Edition](https://about.gitlab.com/install/), which is open source (MIT licence). It is optional, and off until an admin
 deploys it. How to use GitLab itself is in [its documentation](https://docs.gitlab.com/).
 
-:::note
-Lanista before v1.7.0 used other software for the Git server. Run `lanista git remove` before the update; the repositories do not move
-over by themselves.
-:::
+> [!NOTE]
+> Lanista before v1.7.0 used other software for the Git server. Run `lanista git remove` before the update; the repositories do not move
+> over by themselves.
 
 ## Deploy it (admins)
 
@@ -125,10 +123,9 @@ lanista source add https://lanista.example.com:8082/red-team/blueprints.git
 
 ## Backups
 
-:::warning
-[Lanista's backup](./backups.md) does not contain the repositories. They are in the VM `ADMIN-git`. Add that VM to a backup job in
-Proxmox, under **Datacenter** and **Backup**.
-:::
+> [!WARNING]
+> [Lanista's backup](backups.md) does not contain the repositories. They are in the VM `ADMIN-git`. Add that VM to a backup job in
+> Proxmox, under **Datacenter** and **Backup**.
 
 ## Remove it
 
@@ -137,3 +134,9 @@ lanista git remove
 ```
 
 This deletes the VM with **all repositories, issues and packages of everybody**.
+
+<!-- nav -->
+---
+
+← [Guacamole](guacamole.md) · [All pages](../../README.md) · [Nexus Cache](nexus-cache.md) →
+<!-- /nav -->

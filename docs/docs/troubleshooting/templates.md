@@ -1,6 +1,6 @@
----
-title: Template Issues
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Template Issues
+<!-- /nav -->
 
 # Template Issues
 
@@ -98,3 +98,9 @@ iso_download_pve = false
 The MTU of your Lanista host may be less than the standard 1500, which is the MTU for the `vmbr100` "WAN" network and each range network.
 
 If this is the case, you can add `mtu 1420` (or the value of your WAN interface's MTU) to `/etc/network/interfaces`. To make this change apply to users created in the future, edit the template in `/opt/lanista/ansible/user-management/vmbr-management.yml` to add the MTU value to the interface block.
+
+<!-- nav -->
+---
+
+← [Ansible Issues](ansible.md) · [All pages](../../README.md) · [Network Issues](network.md) →
+<!-- /nav -->

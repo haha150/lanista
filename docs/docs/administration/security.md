@@ -1,9 +1,8 @@
----
-sidebar_position: 2
-title: "🛡️ Security"
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › Security
+<!-- /nav -->
 
-# 🛡️ Security
+# Security
 
 The nature of Lanista, allowing users to add Ansible and Packer templates, presents security risks.
 While efforts have been made to secure Lanista against malicious users, only trusted users should be granted access to Lanista.
@@ -33,7 +32,6 @@ network:
   always_blocked_networks:   # Define any networks that ranges should never be able to reach (i.e. the LAN where the Lanista host is located)
     - 192.168.1.0/24         # entries must be in CIDR format
 ```
-
 
 ## SSH Access
 
@@ -104,3 +102,9 @@ Lanista is designed for individual or team use, and not to be shared with untrus
 In order to allow admins to impersonate users (act on their behalf), user Proxmox tokens are stored encrypted in the database and are readable by the `lanista` user. Malicious users could deploy custom Ansible roles to read other user's Proxmox credentials.
 
 Simple passwords (often literally `password`) are used throughout Lanista virtual machines. Lanista VMs are meant for testing and not serious infrastructure deployment.
+
+<!-- nav -->
+---
+
+← [Schedule and End Date](schedule-and-end-date.md) · [All pages](../../README.md) · [SSO](sso.md) →
+<!-- /nav -->

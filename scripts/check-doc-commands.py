@@ -69,7 +69,7 @@ files = ["README.md", "templates/README.md"]
 files += glob.glob("docs/docs/**/*.md*", recursive=True) + glob.glob("source/**/*.md", recursive=True)
 checked = wrong = 0
 for name in sorted(files):
-    if name.endswith("using-lanista/cli.md"):  # generated from the client
+    if "using-lanista/cli/" in name:  # generated from the client, and tested there
         continue
     with open(name, encoding="utf-8") as f:
         for number, line in enumerate(f, 1):

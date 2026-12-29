@@ -1,9 +1,8 @@
----
-sidebar_position: 6
-title: "⏱️ Auto Shutdown"
----
+<!-- nav -->
+[Docs](../../README.md) › [Administration](README.md) › Auto Shutdown
+<!-- /nav -->
 
-# ⏱️ Auto Shutdown
+# Auto Shutdown
 
 ## Overview
 
@@ -16,13 +15,10 @@ Inactivity is determined by two signals:
 
 A range is only powered off when **both** signals are idle for longer than the configured timeout.
 
-:::note
+> [!NOTE]
+> VMs without the QEMU guest agent installed (e.g. anti-sandbox VMs, EDR appliances) cannot report connections. Ranges composed entirely of such VMs fall back to API activity as the sole signal.
 
-VMs without the QEMU guest agent installed (e.g. anti-sandbox VMs, EDR appliances) cannot report connections. Ranges composed entirely of such VMs fall back to API activity as the sole signal.
-
-:::
-
-To turn a range on and off at fixed times, or to delete its VMs at a date, see [Schedule and End Date](./schedule-and-end-date.md).
+To turn a range on and off at fixed times, or to delete its VMs at a date, see [Schedule and End Date](schedule-and-end-date.md).
 
 ## Configuration
 
@@ -95,3 +91,9 @@ lanista range auto-shutdown set --timeout 0
 ```bash
 lanista range auto-shutdown reset
 ```
+
+<!-- nav -->
+---
+
+← [Alerts and Activity](alerts.md) · [All pages](../../README.md) · [Schedule and End Date](schedule-and-end-date.md) →
+<!-- /nav -->

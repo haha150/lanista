@@ -1,9 +1,8 @@
----
-sidebar_position: 1
-title: "🏘️ Cluster Support"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Cluster Support
+<!-- /nav -->
 
-# 🏘️ Cluster Support
+# Cluster Support
 
 Lanista can use all servers (nodes) of a Proxmox cluster. You install it on **one** of them; the others only need Proxmox. A range can have VMs on several nodes: they still reach each other, their router and the internet.
 
@@ -24,7 +23,6 @@ If the node with Lanista is off, VMs on the other nodes keep running, but Lanist
 4. **Check it**:
 
 ```shell-session
-#terminal-command-local
 lanista cluster check
 ✅ Nodes: 3 nodes, all online
 ✅ Lanista: Uses the networks of the cluster
@@ -43,7 +41,6 @@ Where something is missing, it says what to do. `lanista cluster status` shows h
 Join the node to the cluster in Proxmox (or remove it there), then run this. Running VMs are not interrupted:
 
 ```shell-session
-#terminal-command-local
 lanista cluster setup
 ```
 
@@ -126,9 +123,7 @@ lanista:
 You can also set `target_node` for the `router` key. The Builder in the web UI has it as **Node**, and the command line as `--node`:
 
 ```shell-session
-#terminal-command-local
 lanista range config edit-vm web01 --node pve2
-#terminal-command-local
 lanista range config router --node pve2
 ```
 
@@ -156,3 +151,9 @@ sdn_zone: lanista
 # Base VXLAN tag; range 1 gets tag 1, range 2 gets tag 2, etc.
 vxlan_tag_base: 0
 ```
+
+<!-- nav -->
+---
+
+← [Nexus Cache](nexus-cache.md) · [All pages](../../README.md) · [Storage](storage.md) →
+<!-- /nav -->

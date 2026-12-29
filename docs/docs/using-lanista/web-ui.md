@@ -1,6 +1,6 @@
----
-title: "🌐 Web UI"
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Web UI
+<!-- /nav -->
 
 # Web UI
 
@@ -12,7 +12,7 @@ The web UI is optional: everything on it can be done with the `lanista` command.
 
 Your browser warns about the certificate the first time, because the server made it itself.
 
-![The Connect page: how to connect your computer, and every machine with its login](/img/webui/connect.png)
+![The Connect page: how to connect your computer, and every machine with its login](../../static/img/webui/connect.png)
 
 At the top left, the **Range** list chooses which range the pages show. On a phone, the menu button opens it and the page list.
 
@@ -20,10 +20,9 @@ The three buttons at the bottom left set the theme: same as your computer, light
 
 ## Pages
 
-
 | Page | What you can do |
 |---|---|
-| Connect | [Connect your device and log in to your machines](./connect.md), or use them [in the browser](#use-your-machines) |
+| Connect | [Connect your device and log in to your machines](connect.md), or use them [in the browser](#use-your-machines) |
 | Screens | The live screens of all running VMs on one page; click one to use it |
 | Range | Deploy, watch the logs and read those of earlier deploys, shut down, restart and delete VMs, open a VM console, testing mode and what it allows, [auto-shutdown](../administration/auto-shutdown.md), [schedule and end date](../administration/schedule-and-end-date.md) |
 | Ranges | Create, share and delete ranges, choose your default range |
@@ -31,12 +30,12 @@ The three buttons at the bottom left set the theme: same as your computer, light
 | Config | Edit the range config and preview what a deploy would change |
 | Network | See the range's network, manage [range links](../infrastructure-operations/range-links.md), Tailscale status |
 | Tailnets | Add your devices to a [tailnet](../infrastructure-operations/tailnets.md); admins create and manage them |
-| Blueprints | Use a [blueprint](./blueprints.md), save, copy and share your own, export and import them as files, add [sources](./sources.md) |
-| Roles | Add [Ansible roles](./roles.md) and collections from Ansible Galaxy, a Git URL, a folder or a file, share them with everyone (admins), and remove them |
+| Blueprints | Use a [blueprint](blueprints.md), save, copy and share your own, export and import them as files, add [sources](sources.md) |
+| Roles | Add [Ansible roles](roles.md) and collections from Ansible Galaxy, a Git URL, a folder or a file, share them with everyone (admins), and remove them |
 | Templates | Build and delete templates, [add your own](#add-your-own-template), read the logs of earlier builds, add and delete ISO files (admins) |
-| Snapshots | Create, roll back and remove [snapshots](./snapshots.md) of all or some VMs |
-| Anti-sandbox | Make Windows VMs [look like real PCs](./antisandbox.md) for malware analysis, and go back |
-| Golden, Exercises | [Golden ranges](./golden-ranges.md) and [exercises](./exercises.md); admins create, assign and delete exercises |
+| Snapshots | Create, roll back and remove [snapshots](snapshots.md) of all or some VMs |
+| Anti-sandbox | Make Windows VMs [look like real PCs](antisandbox.md) for malware analysis, and go back |
+| Golden, Exercises | [Golden ranges](golden-ranges.md) and [exercises](exercises.md); admins create, assign and delete exercises |
 | User | Your quota, WireGuard config, password and API key |
 | Groups, Admin | Users, [invite links](#let-people-make-their-own-account-admins), groups and their [limits](#limit-what-people-use-admins), [Guacamole](../infrastructure-operations/guacamole.md) (admins only) |
 
@@ -45,7 +44,7 @@ The three buttons at the bottom left set the theme: same as your computer, light
 1. On **Templates**, tick the templates you need.
 2. Press **Build selected**. The log below shows the progress; you can leave the page, the build goes on.
 
-![The Templates page](/img/webui/templates.png)
+![The Templates page](../../static/img/webui/templates.png)
 
 With the command: `lanista templates build -n debian-13-x64-server-template`
 
@@ -65,7 +64,7 @@ On **Builder**, you make a range without writing its config yourself.
 
 1. A new range has a few example VMs. Press **start empty** to remove them.
 2. Drag a system from the left onto a network, or click it to add it to the marked network. Only templates that are built are listed.
-3. Click a VM to change its name, system, CPU, RAM, address, Active Directory role, programs and [roles](./roles.md). Drag it to
+3. Click a VM to change its name, system, CPU, RAM, address, Active Directory role, programs and [roles](roles.md). Drag it to
    another network to move it.
    A VM with a role also has **Role settings**: the role's variables, one `name: value` per line. The role's own page lists them.
    **More settings** has the user that Windows signs in by itself, extra tools, Sysprep, more DNS names, and what
@@ -76,7 +75,7 @@ On **Builder**, you make a range without writing its config yourself.
    With **Add a rule** you make exceptions, for example one port of one VM. If more than one rule fits, the lowest in the list wins.
 6. Press **Save and deploy**. It first says how many VMs it will create.
 
-![The Builder page with a small Active Directory range](/img/webui/builder.png)
+![The Builder page with a small Active Directory range](../../static/img/webui/builder.png)
 
 The builder and the Config page change the same range config. The builder keeps the settings and comments it doesn't show, such as
 the router's VPN settings. CPU, RAM, network and system only change for VMs that don't exist yet, and a VM you remove here
@@ -103,12 +102,12 @@ lanista range deploy
 2. Press **Preview deploy** to see what would be created or changed. This changes nothing.
 3. On **Range**, press **Deploy**. The state becomes `SUCCESS` when everything is ready.
 
-![The Config page with a preview of the deploy](/img/webui/config.png)
+![The Config page with a preview of the deploy](../../static/img/webui/config.png)
 
 With the command: `lanista range config set -f range.yml`, `lanista range plan`, `lanista range deploy`
 
 Did you change one thing in a range that is deployed already? Open **Choose what to deploy** on **Range** or **Builder**, and tick only
-the steps you need, such as `network` for firewall rules. [Deploy tags](./tags.md) has common choices.
+the steps you need, such as `network` for firewall rules. [Deploy tags](tags.md) has common choices.
 
 With the command: `lanista range deploy -t network`
 
@@ -126,7 +125,7 @@ In the browser, without WireGuard:
   file transfer and shared sessions. The two links above then use it too. See
   [Guacamole](../infrastructure-operations/guacamole.md).
 
-![The Range page](/img/webui/range.png)
+![The Range page](../../static/img/webui/range.png)
 
 **all remote desktop files** and **names of the machines for your hosts file** below the list are for your own programs.
 
@@ -136,11 +135,17 @@ With the command: `lanista connect`, `lanista range rdp`, `lanista range etc-hos
 
 On **Range**, tick the machines in the list. Every button of the page is then only for them, also **Deploy**.
 
-- **Run roles again** runs their [Ansible roles](./roles.md), after you changed a role or its settings. Nothing else is deployed.
+- **Run roles again** runs their [Ansible roles](roles.md), after you changed a role or its settings. Nothing else is deployed.
 - **Windows updates** installs all updates on the Windows machines that are on. This can take an hour or more, and the machines
   restart by themselves. The deploy log shows when it is done.
 
 With the command: `lanista range deploy -t user-defined-roles --limit DEV-web01`, `lanista testing update -n DEV-pc01`
+
+## See the network
+
+**Network** draws the range: its router, its VLANs and the machines in them. You can also [link it with another range](../infrastructure-operations/range-links.md) there.
+
+![The Network page](../../static/img/webui/network.png)
 
 ## Take a snapshot and go back
 
@@ -160,6 +165,12 @@ With the command: `lanista source add community`, `lanista blueprint apply <ID>`
 
 To take a blueprint to another server, open its **Details**, press **Export as a file**, and use **Import a file** on the other one.
 With the command: `lanista blueprint export <ID>`, `lanista blueprint create --import <file>`
+
+## Play an exercise
+
+On **Exercises**, open one, look around in the machines and send your answers. A hint costs points. See [Exercises](exercises.md).
+
+![The Exercises page with objectives, hints and the scoreboard](../../static/img/webui/exercises.png)
 
 ## Add a user (admins)
 
@@ -181,6 +192,8 @@ Without **An admin must approve**, everybody who has the link gets an account at
 
 **Delete** makes a link useless. Accounts that were made with it stay.
 
+![The Admin page](../../static/img/webui/admin.png)
+
 ## Limit what people use (admins)
 
 **Limits** on the Admin page sets how much RAM and CPU and how many VMs and ranges a user may have. The same table on the Groups
@@ -193,3 +206,9 @@ With the command: `lanista quotas user set`, `lanista quotas group set`
 
 A bar at the top says when there is a new version and how to update. **Hide** hides it until the next one. See
 [Updating](../infrastructure-operations/updating.md).
+
+<!-- nav -->
+---
+
+← [Using Lanista](README.md) · [All pages](../../README.md) · [Connect to Your Machines](connect.md) →
+<!-- /nav -->

@@ -1,9 +1,8 @@
----
-sidebar_position: 5
-title: "🥑 Guacamole"
----
+<!-- nav -->
+[Docs](../../README.md) › [Network and services](README.md) › Guacamole
+<!-- /nav -->
 
-# 🥑 Guacamole
+# Guacamole
 
 [Apache Guacamole](https://guacamole.apache.org/) shows remote desktops and SSH sessions in the browser. Lanista can run one for the
 whole server. It is optional.
@@ -103,12 +102,11 @@ Lanista server and sign in first if they have not yet. They can use the keyboard
 
 ### Recordings
 
-:::warning Privacy
-
-A recording shows everything on the screen, and may hold passwords and personal data. Tell everybody before you turn it on, and
-check whether the rules where you work allow it.
-
-:::
+> [!WARNING]
+> **Privacy**
+>
+> A recording shows everything on the screen, and may hold passwords and personal data. Tell everybody before you turn it on, and
+> check whether the rules where you work allow it.
 
 Admins can play them in Guacamole, under **Settings**, **History**. The files are on the Guacamole VM, in `/var/lib/guacamole/recordings`. Lanista deletes them after the number of days you set.
 They are also deleted when you remove Guacamole. Copy those you want to keep.
@@ -149,3 +147,9 @@ This deletes the VM **with all recordings**. Your ranges are not changed, and th
 | A machine does not connect | Check that it is on, and that remote desktop (port 3389) or SSH (port 22) is on in it |
 | The login is refused | Somebody changed the password on the machine. Lanista only knows the passwords it set up |
 | The address from `lanista guacamole open` does not work | It works once, for one minute. Run the command again |
+
+<!-- nav -->
+---
+
+← [Outbound WireGuard](outbound-wireguard.md) · [All pages](../../README.md) · [Git Server](git.md) →
+<!-- /nav -->

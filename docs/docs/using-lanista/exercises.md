@@ -1,6 +1,6 @@
----
-title: Exercises
----
+<!-- nav -->
+[Docs](../../README.md) › [Using Lanista](README.md) › Exercises
+<!-- /nav -->
 
 # Exercises
 
@@ -28,8 +28,11 @@ objectives:
 ```bash
 # admin
 lanista exercise set corp-breach corp-breach.yml
+lanista exercise list
 lanista exercise assign corp-breach TEAM1 TEAM2
 lanista exercise export corp-breach > challenges.csv   # for CTFd's CSV import (contains the answers)
+
+lanista exercise rm corp-breach                        # deletes it with all scores
 
 # player
 lanista exercise show corp-breach
@@ -42,3 +45,9 @@ lanista exercise scoreboard corp-breach
 - A hint's cost is deducted once the objective is solved. On equal points, whoever got there first leads.
 - After 10 wrong answers to an objective within a minute, a team has to wait.
 - Saving an exercise again keeps the scores; removed objectives no longer count.
+
+<!-- nav -->
+---
+
+← [Golden ranges](golden-ranges.md) · [All pages](../../README.md) · [Anti-sandbox](antisandbox.md) →
+<!-- /nav -->

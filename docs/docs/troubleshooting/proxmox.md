@@ -1,6 +1,6 @@
----
-title: Proxmox Issues
----
+<!-- nav -->
+[Docs](../../README.md) › [Troubleshooting](README.md) › Proxmox Issues
+<!-- /nav -->
 
 # Proxmox Issues
 
@@ -22,10 +22,15 @@ Either use `pvesh` from a root shell as it bypasses `pveproxy`, or modify `/usr/
          $w = http_request(
              $method => $target,
              headers => $headers,
-//highlight-next-line
              timeout => 90, # was previously 30
              proxy => undef, # avoid use of $ENV{HTTP_PROXY}
              persistent => $persistent,
 ```
 
 then restart `pveproxy` with `systemctl restart pveproxy`.
+
+<!-- nav -->
+---
+
+← [Creating an admin user with the ROOT API Key](create-admin.md) · [All pages](../../README.md) · [Kali](kali.md) →
+<!-- /nav -->

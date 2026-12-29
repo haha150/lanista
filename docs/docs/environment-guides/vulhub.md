@@ -1,13 +1,12 @@
----
-title: "Vulhub"
----
+<!-- nav -->
+[Docs](../../README.md) › [Ready-made labs](README.md) › Vulhub
+<!-- /nav -->
 
 # Vulhub
 
 1. Add the [vulhub role](https://github.com/badsectorlabs/ludus_vulhub) to your Lanista server
 
 ```shell-session
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_vulhub
 ```
 
@@ -26,40 +25,34 @@ lanista:
     testing:
       snapshot: false
       block_internet: false
-    // highlight-next-line
     roles:
-      // highlight-next-line
       - badsectorlabs.ludus_vulhub
-    // highlight-next-line
     role_vars:
-      // highlight-next-line
       vulhub_envs:
-        // highlight-next-line
         - confluence/CVE-2023-22527
-        // highlight-next-line
         - airflow/CVE-2020-11978
 ```
 
 ```shell-session
-#terminal-command-local
 lanista ansible roles add badsectorlabs.ludus_vulhub
-#terminal-command-local
 lanista range config get > config.yml
 # Edit config to add the role to the VMs you wish to install vulhub on and define your desired vulhub_envs (see above)
-#terminal-command-local
 lanista range config set -f config.yml
 ```
 
 3. Deploy the range
 
-:::note
+> [!NOTE]
+> The `user-defined-roles` tag will only run the ansible to add roles to VMs
+> you can always run a "full deploy" without any -t argument if you wish, but it will run every step
 
-The `user-defined-roles` tag will only run the ansible to add roles to VMs
-you can always run a "full deploy" without any -t argument if you wish, but it will run every step
-
-:::
 
 ```shell-session
-#terminal-command-local
 lanista range deploy -t user-defined-roles
 ```
+
+<!-- nav -->
+---
+
+← [Pivot Lab](pivot-lab.md) · [All pages](../../README.md) · [BarbHack CTF 2024 (Gotham City - Active Directory Lab)](barbhack-ctf-2024.md) →
+<!-- /nav -->
