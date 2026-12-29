@@ -93,7 +93,6 @@ Networks, VPNs, shared services, backups and updates.
 | [Outbound WireGuard](docs/infrastructure-operations/outbound-wireguard.md) | Send a range's internet traffic through a VPN |
 | [Guacamole](docs/infrastructure-operations/guacamole.md) | All machines in the browser, for everybody |
 | [Git Server](docs/infrastructure-operations/git.md) | A GitLab for your users |
-| [Nexus Cache](docs/infrastructure-operations/nexus-cache.md) | Keep Windows packages on the server |
 | [Cluster Support](docs/infrastructure-operations/cluster.md) | Use several Proxmox servers |
 | [Storage](docs/infrastructure-operations/storage.md) | Use other disks |
 | [Lanista behind a web proxy](docs/infrastructure-operations/web-proxy.md) | A server without direct internet |

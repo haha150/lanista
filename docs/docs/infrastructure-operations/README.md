@@ -16,7 +16,6 @@ Networks, VPNs, shared services, backups and updates.
 | [Outbound WireGuard](outbound-wireguard.md) | Send a range's internet traffic through a VPN |
 | [Guacamole](guacamole.md) | All machines in the browser, for everybody |
 | [Git Server](git.md) | A GitLab for your users |
-| [Nexus Cache](nexus-cache.md) | Keep Windows packages on the server |
 | [Cluster Support](cluster.md) | Use several Proxmox servers |
 | [Storage](storage.md) | Use other disks |
 | [Lanista behind a web proxy](web-proxy.md) | A server without direct internet |

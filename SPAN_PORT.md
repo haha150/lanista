@@ -94,7 +94,7 @@ Same `ip link del range-tap` on the sensor.
 
 ---
 
-**If you also want to drop the whole NAT net** (templates, Nexus, not just `.254`), change the expression to:
+**If you also want to drop the whole NAT net** (templates, the file share, not just `.254`), change the expression to:
 
 `vlan and not net 192.0.2.0/24 and not net 198.51.100.0/24`
 

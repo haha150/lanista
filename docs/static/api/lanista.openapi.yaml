@@ -1873,7 +1873,6 @@ paths:
                     - host-payload
                     - install-office
                     - install-visual-studio
-                    - nexus
                     - opstations
                     - redirectors
                     - services

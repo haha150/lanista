@@ -53,7 +53,6 @@ const TAGS: &[&str] = &[
     "install-visual-studio",
     "linux-packages",
     "network",
-    "nexus",
     "share",
     "sysprep",
     "user-defined-roles",

@@ -190,7 +190,7 @@
     numeric: true
     rule_num: 6
 
-# Templates are built in this network, and other routers are in it. The Nexus cache (.2) and the file share (.3) are for ranges.
+# Templates are built in this network, and other routers are in it. The file share (.3) is for ranges.
 - name: Deny range traffic to the other machines in the network of the routers
   ansible.builtin.iptables:
     chain: LANISTA_DEFAULTS_NEW

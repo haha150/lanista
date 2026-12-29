@@ -155,5 +155,5 @@ vxlan_tag_base: 0
 <!-- nav -->
 ---
 
-← [Nexus Cache](nexus-cache.md) · [All pages](../../README.md) · [Storage](storage.md) →
+← [Git Server](git.md) · [All pages](../../README.md) · [Storage](storage.md) →
 <!-- /nav -->

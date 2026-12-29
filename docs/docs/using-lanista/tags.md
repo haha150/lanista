@@ -31,7 +31,6 @@ Tags belong to one deploy and are not saved in the range config. In the web UI, 
 | install-office | Install Microsoft Office on Windows VMs |
 | install-visual-studio | Install Visual Studio on Windows VMs |
 | network | Setup all VLANs and network rules on the router, including any firewall rules, inbound, and outbound WireGuard. Does **not** setup DNS rewrites (use `dns-rewrites` for that) |
-| nexus | Deploy [Nexus cache](../infrastructure-operations/nexus-cache.md) VM |
 | share | Deploy Lanista Share VM - exposes `readonlyshare` and `readwriteshare`. Consider using the `anon_share_access` gpo to allow anonymous access to SMB shares on all Windows VMs |
 | sysprep | Run Sysprep on Windows VMs with a sysprep key set to `true` |
 | tailscale | Set up or remove [Tailscale](../infrastructure-operations/tailscale.md) on the router. Part of `network` |
@@ -46,7 +45,7 @@ Tags belong to one deploy and are not saved in the range config. In the web UI, 
 lanista range gettags
 access-control, additional-tools, allow-share-access, assign-ip, bootstrap-auth, custom-choco, custom-groups, dcs,
 debug, dns-rewrites, domain-join, generate-rdp, install-office, install-visual-studio, links, linux-packages, network,
-nexus, share, sysprep, tailscale, user-defined-roles, user-management, vm-deploy, windows
+share, sysprep, tailscale, user-defined-roles, user-management, vm-deploy, windows
 ```
 
 ## Using Deploy Tags
@@ -69,12 +68,6 @@ The `network` tag is required in the event the VM is in a VLAN that was not prev
 lanista range deploy -t vm-deploy,network,dns-rewrites
 lanista range deploy --limit <VM NAME>
 ```
-
-### Setting up the Nexus cache
-
-```shell-session
-lanista range deploy -t nexus
-``` 
 
 ### Setting up the Lanista Share
 

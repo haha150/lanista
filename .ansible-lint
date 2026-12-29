@@ -4,7 +4,6 @@ skip_list:
   - yaml[line-length]
 
 mock_roles:
-  - ansible-thoteam.nexus3-oss
   - lae.proxmox
   - geerlingguy.packer
 

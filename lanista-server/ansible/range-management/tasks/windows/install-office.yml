@@ -1,26 +1,4 @@
 ---
-- name: Test for a chocolatey cache
-  delegate_to: localhost
-  ansible.builtin.wait_for:
-    host: 192.0.2.2
-    port: 8081
-    timeout: 2
-  register: choco_test
-  ignore_errors: true
-
-- name: Set chocolatey source
-  ansible.builtin.set_fact:
-    chocolatey_source: http://192.0.2.2:8081/repository/chocolatey/
-  when: not choco_test.failed
-
-# https://github.com/chocolatey/chocolatey-ansible/issues/18
-- name: Bootstrap chocolatey by hand
-  chocolatey.chocolatey.win_chocolatey:
-    name:
-      - chocolatey
-    source: http://192.0.2.2:8081/repository/raw/install.ps1
-  when: not choco_test.failed
-
 - include_tasks: tasks/windows/update-dotnet-framework.yml
 
 # TODO: use the URL module and clean this up
@@ -37,14 +15,12 @@
   chocolatey.chocolatey.win_chocolatey:
     name: officeproplus2013
     package_params: "--version=15.0.4747"
-    source: "{{ chocolatey_source | default('') }}"
   when: office_version == "2013" and office_arch == "32bit"
 
 - name: Install Office Pro Plus 2016 64 bit
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/64bit /Product:ProPlusRetail /Exclude:Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2016" and office_arch == "64bit"
   register: result
@@ -54,7 +30,6 @@
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/Product:ProPlusRetail /Exclude:Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2016" and office_arch == "32bit"
   register: result
@@ -64,7 +39,6 @@
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/64bit /Product:ProPlus2019Volume /Exclude:Publisher,Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2019" and office_arch == "64bit"
   register: result
@@ -74,7 +48,6 @@
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/Product:ProPlus2019Volume /Exclude:Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2019" and office_arch == "32bit"
   register: result
@@ -84,7 +57,6 @@
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/64bit /Product:ProPlus2021Volume /Exclude:Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2021" and office_arch == "64bit"
   register: result
@@ -94,7 +66,6 @@
   chocolatey.chocolatey.win_chocolatey:
     name: microsoft-office-deployment
     package_params: "/Product:ProPlus2021Volume /Exclude:Lync,Groove"
-    source: "{{ chocolatey_source | default('') }}"
     version: "{{ latest_office_chocolatey_version.stdout }}"
   when: office_version == "2021" and office_arch == "32bit"
   register: result

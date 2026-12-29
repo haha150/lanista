@@ -55,7 +55,3 @@ roles:
     version: 1.0.2
     git: https://github.com/geerlingguy/ansible-role-packer
     commit: ea7446da235640e8c2add4bb6da5fd328ae091ea
-  - name: ansible-thoteam.nexus3-oss
-    version: v2.5.2
-    git: https://github.com/ansible-ThoTeam/nexus3-oss
-    commit: 2702f440bb6ce09907a8f9751b53a7707114e08b

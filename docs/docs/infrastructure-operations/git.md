@@ -138,5 +138,5 @@ This deletes the VM with **all repositories, issues and packages of everybody**.
 <!-- nav -->
 ---
 
-← [Guacamole](guacamole.md) · [All pages](../../README.md) · [Nexus Cache](nexus-cache.md) →
+← [Guacamole](guacamole.md) · [All pages](../../README.md) · [Cluster Support](cluster.md) →
 <!-- /nav -->

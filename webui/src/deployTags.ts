@@ -44,7 +44,6 @@ const GROUPS: [string, [tag: string, does: string][]][] = [
     [
       ['share', 'Create the file share VM'],
       ['allow-share-access', 'Let Windows VMs open file shares without a password'],
-      ['nexus', 'Create the Nexus cache VM'],
     ],
   ],
 ];

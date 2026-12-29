@@ -10,18 +10,6 @@ use crate::utils::{base_name, decode, print_result, split_ids, tar_directory};
 use crate::{info, warn};
 
 pub fn register(root: &mut Command) {
-    let role_flags = || {
-        [
-            Flag::str(
-                "directory",
-                "the path to the local directory of the role to install",
-            )
-            .short('d'),
-            Flag::bool("force", "force the role to be added").short('f'),
-            Flag::str("version", "the role version to install"),
-            Flag::bool("global", "install the role for all users").short('g'),
-        ]
-    };
     let role = Command::new("role", "Perform actions related to ansible roles")
         .aliases(&["roles"])
         .sub(
@@ -35,16 +23,21 @@ pub fn register(root: &mut Command) {
             Command::new("add <rolename | roleurl | -d directory>", "Add an ansible role to the lanista host")
                 .long("Specify a role name (to pull from galaxy.ansible.com), a URL, or a local path to a role directory")
                 .args(Args::Between(0, 1))
-                .flags(role_flags())
-                .run(|ctx, m| change_role(ctx, m, "install")),
+                .flags([
+                    Flag::str("directory", "the path to the local directory of the role to install").short('d'),
+                    Flag::bool("force", "force the role to be added").short('f'),
+                    Flag::str("version", "the role version to install"),
+                    Flag::bool("global", "install the role for all users").short('g'),
+                ])
+                .run(add_role),
         )
         .sub(
             Command::new("rm <rolename>", "Remove an ansible role from the lanista host")
                 .long("Specify a role name to remove from the lanista host")
                 .aliases(&["remove", "del"])
-                .args(Args::Between(0, 1))
-                .flags(role_flags())
-                .run(|ctx, m| change_role(ctx, m, "remove")),
+                .args(Args::Exact(1))
+                .flag(Flag::bool("global", "remove the role that is installed for all users").short('g'))
+                .run(remove_role),
         )
         .sub(
             Command::new(
@@ -111,18 +104,23 @@ fn list(ctx: &mut Ctx, kind: &str) -> Result<()> {
     Ok(())
 }
 
-fn change_role(ctx: &mut Ctx, m: &Matches, action: &str) -> Result<()> {
+fn remove_role(ctx: &mut Ctx, m: &Matches) -> Result<()> {
+    let body = json!({"role": m.args[0], "action": "remove", "global": m.bool("global")});
+    print_result(&ctx.post("/ansible/role", &body)?)
+}
+
+fn add_role(ctx: &mut Ctx, m: &Matches) -> Result<()> {
     let dir = m.str("directory");
     match (m.args.first(), dir) {
         (None, "") => bail!("No role name or role directory specified"),
         (Some(role), "") => {
             let body = json!({
-                "role": role, "force": m.bool("force"), "version": m.str("version"), "action": action,
+                "role": role, "force": m.bool("force"), "version": m.str("version"), "action": "install",
                 "global": m.bool("global"),
             });
             print_result(&ctx.post("/ansible/role", &body)?)
         }
-        (None, dir) if action == "install" => {
+        (None, dir) => {
             let tar = tar_directory(dir.as_ref())
                 .map_err(|e| anyhow!("Could not tar directory: {dir}, error: {e}"))?;
             let file = Upload {
@@ -136,7 +134,6 @@ fn change_role(ctx: &mut Ctx, m: &Matches, action: &str) -> Result<()> {
                     .upload("PUT", &ctx.path("/ansible/role/fromtar"), &file, &fields);
             print_result(&ctx.finish(answer)?)
         }
-        (None, _) => bail!("Specify the name of the role to remove, not a directory"),
         _ => bail!("You cannot specify a role name and a directory at the same time"),
     }
 }

@@ -51,7 +51,6 @@
     ["outbound-wireguard.md", "Send a range's internet traffic through a VPN"],
     ["guacamole.md", "All machines in the browser, for everybody"],
     ["git.md", "A GitLab for your users"],
-    ["nexus-cache.md", "Keep Windows packages on the server"],
     ["cluster.md", "Use several Proxmox servers"],
     ["storage.md", "Use other disks"],
     ["web-proxy.md", "A server without direct internet"],

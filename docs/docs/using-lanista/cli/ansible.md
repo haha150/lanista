@@ -162,10 +162,7 @@ lanista ansible role rm geerlingguy.docker
 
 | Option | Meaning |
 | --- | --- |
-| `-d`, `--directory <text>` | the path to the local directory of the role to install |
-| `-f`, `--force` | force the role to be added |
-| `-g`, `--global` | install the role for all users |
-| `--version <text>` | the role version to install |
+| `-g`, `--global` | remove the role that is installed for all users |
 
 Also: `remove`, `del`
 

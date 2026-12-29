@@ -1,28 +1,6 @@
 ---
-- name: Test for a chocolatey cache
-  delegate_to: localhost
-  ansible.builtin.wait_for:
-    host: 192.0.2.2
-    port: 8081
-    timeout: 2
-  register: choco_test
-  ignore_errors: true
-
-- name: Set chocolatey source
-  ansible.builtin.set_fact:
-    chocolatey_source: http://192.0.2.2:8081/repository/chocolatey/
-  when: not choco_test.failed
-
 - name: Update dotnet framework if needed for Chocolatey 2.0+
   ansible.builtin.include_tasks: tasks/windows/update-dotnet-framework.yml
-
-# https://github.com/chocolatey/chocolatey-ansible/issues/18
-- name: Bootstrap chocolatey by hand
-  chocolatey.chocolatey.win_chocolatey:
-    name:
-      - chocolatey
-    source: http://192.0.2.2:8081/repository/raw/install.ps1
-  when: not choco_test.failed
 
 - name: Install Additional Tools
   chocolatey.chocolatey.win_chocolatey:
@@ -39,7 +17,6 @@
       - croc
     ignore_checksums: "{{ true if ignore_chocolatey_checksums is defined and ignore_chocolatey_checksums else false }}"
     state: present
-    source: "{{ chocolatey_source | default('') }}"
 
 - name: Install Google Chrome
   chocolatey.chocolatey.win_chocolatey:
@@ -52,11 +29,9 @@
       # See: https://github.com/chocolatey-community/chocolatey-packages/tree/master/automatic/googlechrome
     ignore_checksums: true
     state: present
-    source: "{{ chocolatey_source | default('') }}"
 
 - name: Install sysinternals to C:\Tools
   chocolatey.chocolatey.win_chocolatey:
     name: sysinternals
     package_params: /InstallDir:C:\Tools
     ignore_checksums: "{{ true if ignore_chocolatey_checksums is defined and ignore_chocolatey_checksums else false }}"
-    source: "{{ chocolatey_source | default('') }}"

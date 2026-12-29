@@ -4,9 +4,38 @@
 
 # Networking
 
-!['The Lanista Network'](../../static/img/network/network.png)
+```mermaid
+flowchart LR
+  pc["Your computer<br>198.51.100.x (WireGuard)"] <--> wg
+  subgraph host["Lanista server (Proxmox)"]
+    wg["WireGuard<br>198.51.100.1"]
+    subgraph nat["vmbr1000: 192.0.2.0/24"]
+      share["File share, optional<br>192.0.2.3"]
+      guac["Guacamole, optional<br>192.0.2.4"]
+      git["Git server, optional<br>192.0.2.5"]
+    end
+    subgraph r1["Range 1: 10.1.0.0/16"]
+      router1["Router<br>192.0.2.101 and 10.1.VLAN.254"]
+      vms1["VMs in up to 254 VLANs<br>10.1.VLAN.x"]
+      router1 --- vms1
+    end
+    subgraph r2["Range 2: 10.2.0.0/16"]
+      router2["Router<br>192.0.2.102 and 10.2.VLAN.254"]
+      vms2["VMs in up to 254 VLANs<br>10.2.VLAN.x"]
+      router2 --- vms2
+    end
+    wg --> router1
+    wg --> router2
+    router1 --> share
+    router2 --> share
+  end
+```
 
 Lanista requires a static IP for access (a requirement inherited from Proxmox) which is set during install.
+
+The arrows show who opens connections. Ranges reach the Git server through the address of the Lanista server, and people
+open Guacamole through the web UI. Everything else between a range and other machines on the server is blocked, except
+[links between ranges](range-links.md).
 
 ## Default Networks
 
@@ -14,7 +43,7 @@ Lanista uses [RFC 5735](https://www.rfc-editor.org/rfc/rfc5735#section-4) define
 
 ### WireGuard Network (wg0)
 
-The WireGuard interface, `198.51.100.0/24` on `wg0`, is set up during Lanista install. The Lanista host is always `198.51.100.1`. Users will be assigned static IPs in this network starting at the `.2` and incrementing as users are added. The last octet of a user's WireGuard IP will match their range number.
+The WireGuard interface, `198.51.100.0/24` on `wg0`, is set up during Lanista install. The Lanista host is always `198.51.100.1`. Users will be assigned static IPs in this network starting at the `.2` and incrementing as users are added. This number belongs to the user, not to a range: it can differ from the range number.
 
 The user's router VM only allows traffic in from the user's WireGuard IP. Additionally, the router VM always allows related or established traffic back out to the user's WireGuard IP, regardless of any user defined rules or testing status. This allows a user to RDP, SSH, VNC, or otherwise access VMs at all times.
 
@@ -29,7 +58,6 @@ Lanista user routers are assigned a static IP in this network where their range 
 
 | IP | Description |
 | --- | --- |
-| 192.0.2.2 | [Nexus cache server](nexus-cache.md) |
 | 192.0.2.3 | [File share server](../using-lanista/file-share.md) |
 | 192.0.2.4 | Guacamole |
 | 192.0.2.5 | [Git server](git.md) |
@@ -41,10 +69,10 @@ The remaining IPs in the `.1 - .50` range are reserved for future use.
 
 ## User Networks
 
-Lanista assigns a unique Linux bridge interface in Proxmox to each user which is capable of supporting 255 VLANs (1-255). The user's `vmbr` number is 1000 + their Lanista range number (e.g. a Lanista user with range number 2 would have `vmbr1002`).
+Lanista assigns a unique Linux bridge interface in Proxmox to each user which is capable of supporting 254 VLANs (2-255). The user's `vmbr` number is 1000 + their Lanista range number (e.g. a Lanista user with range number 2 would have `vmbr1002`).
 This interface can be thought of conceptually as a virtual switch. If you wish to capture packets on this interface see [Packet Capture](#packet-capture).
 
-All user networks are /16 with VLANs of /24 in the format `10.{{ lanista range number }}.{{ VLAN }}.{{ ip_last_octet }}`. Because all user networks are within 10.0.0.0/8, admins deploying Lanista into a network within 10.0.0.0/8 will need to avoid issuing users with a range number that overlaps the existing range. Lanista admins should set the `reserved_range_numbers` array in `/opt/lanista/config.yml` for any networks that would conflict. For example, if the Lanista server itself has an IP of 10.10.0.123, the tenth created user will cause routing issues if the user is also on the 10.10.0.0/16 network. The admin should set `reserved_range_numbers: [10]` to prevent this.
+All user networks are /16 with VLANs of /24 in the format `10.{{ lanista range number }}.{{ VLAN }}.{{ ip_last_octet }}`. Because all user networks are within 10.0.0.0/8, admins deploying Lanista into a network within 10.0.0.0/8 will need to avoid issuing users with a range number that overlaps the existing range. Lanista admins should set the `reserved_range_numbers` array in `/opt/lanista/config.yml` for any networks that would conflict. For example, if the Lanista server itself has an IP of 10.10.0.123, range number 10 will cause routing issues for people who are also on the 10.10.0.0/16 network. The admin should set `reserved_range_numbers: [10]` to prevent this.
 
 VMs are limited to a single network interface when deployed with Lanista.
 

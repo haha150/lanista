@@ -372,16 +372,16 @@ router:
 | Phase | Item | Status | Notes |
 |---|---|---|---|
 | 0 | Name and repo | ✅ | `haha150/lanista` (public since 2026-12-22). Merge pull requests locally and push `main`: GitHub stamps its own merge commits with the account's main address |
-| 0 | Lanista name | ✅ | Everywhere, internal names included. Versions before v0.3.0 are not supported any more. The old name is left in legal notices, real names and addresses of community projects, and the code that reads their configs (`lanista-api/community_content.go`, `group_vars/all/community-roles.yml`). |
+| 0 | Lanista name | ✅ | Everywhere, internal names included. Versions before v0.3.0 are not supported any more. The old name is left in legal notices, real names and addresses of community projects, and the code that reads their configs (`group_vars/all/community-roles.yml`). |
 | 0 | Build from source (`make build`, `make release`) | ✅ | Release assets: `lanista-server`, `lanista-client_<os>-<arch>`, checksums |
 | 0 | Lab host + seeds | ✅ | Scripts ready (`test/lab/seed.sh`, `test/lab/test_install.sh`); needs the physical lab host **Lab 2026-12-21:** `test/lab/local_vm.sh` gives a throwaway nested Proxmox (VM disk in RAM). L5 install test passes 10/10, `--update` works. |
-| 0 | Test skeleton + baseline E2E | ✅ | L0–L2 run locally and pass; L3–L6 suites written, not yet run (no lab) |
+| 0 | Test skeleton + baseline E2E | ✅ | L0–L2 run locally and in CI; the lab suites (L3–L6) ran in part, see the rows below |
 | 0 | CI (hosted + self-hosted) | ✅ | `ci.yml` (L0–L2 + build), `release.yml`, `lab.yml` (self-hosted, never on fork PRs) |
 | 0 | `install.sh` from GitHub Releases | ✅ | Installs `lanista`; tested against a fake release server |
 | 1 | Nine non-eval templates (Win10 and 11 Pro/Enterprise, Server 2019 Std, 2022/2025 Std/DC) | ✅ | They download from Microsoft: Windows 11 ISO, Windows 10 ESD (the server makes an ISO), Server evaluation ISOs converted with DISM. Installed for real without Proxmox by `test/lab/windows_template.sh`: all seven passed on 2026-12-22. **Server 2026-12-23:** the first seven built through Proxmox (L6); Windows 10 Enterprise and Server 2019 too. Server 2016 cannot be converted (DISM error 1168), so configs that name it get 2019. All are on every server; every config that names an evaluation version gets the full one (`fullWindows` in `community_content.go`), and templates that install one are not listed, accepted or built (`lanista_evaluation.go`). |
 | 1 | `templates build --var` / `--var-file` | ✅ | Values go through a 0600 `.pkrvars.hcl` (HCL-escaped, never the shell string); server-set vars rejected; undeclared vars rejected. Unit-tested. **Lab 2026-12-21:** Debian 13 built with `--var vm_memory=1024` in 7 minutes; reserved and unknown variables refused. |
 | 1 | ISO upload / download / list / rm CLI | ✅ | `lanista templates iso ...`; chunked, resumable, sha256-verified upload (avoids PocketBase buffering whole bodies); admin-only writes. The web UI sends the same pieces and confirms the size, because a browser cannot hash files of several GB. **Server 2026-12-23:** upload, list and delete in the web UI. |
-| 1 | L6 verifier + AD fixture | ✅ | `TestTemplatesNonEval` (EditionID, not `*Eval`), `TestTemplatesADNonEval` (`ad-noneval.yml`); not yet run (no lab). **Server 2026-12-23:** all seven Windows and three Linux templates built through Proxmox and checked; a domain with a Windows 11 member. |
+| 1 | L6 verifier + AD fixture | ✅ | `TestTemplatesNonEval` (EditionID, not `*Eval`), `TestTemplatesADNonEval` (`ad-noneval.yml`). **Server 2026-12-23:** all seven Windows and three Linux templates built through Proxmox and checked; a domain with a Windows 11 member. |
 | 1 | Download URL health | ✅ | `make check-downloads` (Debian/Kali data sources + every `iso_url`), weekly `downloads.yml`; Debian 13 base URL overridable (`--var debian_iso_base_url=...`). |
 | 2 | Remove entitlements, router roles | ✅ | License server, keygen deps, enterprise-plugin download, subscription-role catalog, installer license prompt/EULA, `/kms` + `/antisandbox` routes and client cmds, all Ansible entitlement asserts removed; quotas always enforced (0 = unlimited); `lanista update client` now uses GitHub releases (checksum-verified). Guard: `make lint-no-paywall`. Router-roles E2E written, not run (no lab). **Lab 2026-12-21:** router role with `role_vars` ran on a real router. |
 | 3 | Tailscale | ✅ | `router.tailscale` (auth key, Headscale `login_server`, `advertise_vlans`, `exit_node`, tags); own iptables chains; L2 green incl. removal. `exit_node: true` = the router offers itself as an exit node; it never uses one. Not run: real tailnet/Headscale login (L4 `FEATURE=tailscale`). **Lab 2026-12-21:** real router joined a Headscale tailnet; range VM reached from a second device; testing mode, idempotent redeploy and removal checked. |
@@ -409,9 +409,8 @@ router:
 | 7 | VMs, ranges and blueprints in the web UI | ✅ | Clean shutdown and restart (`lanista power shutdown/restart`, `--force`), delete VMs/ranges/templates, create and share ranges, blueprints and sources, snapshots of some VMs, testing allow list. **Lab 2026-12-22 (Debian 13):** every button used in a browser on Linux VMs; GOAD installed from its source, not deployed. |
 | 7 | New version notice and `lanista-server --upgrade` | ✅ | Admins see a newer release in the web UI and `lanista version` (`check_for_updates`). `--upgrade` checks, saves version and database, installs, and goes back when the new version does not answer. **Lab 2026-12-22 (Debian 13):** good, broken and tampered releases, a lost connection, and running from cron's environment. |
 | — | KMS / licensing | ❌ | Out of scope (decision D3). |
-| — | Anti-sandbox | ⏸ | Deferred. |
 | 9 | Own copies of what we depend on | ✅ | `haha150/packer-plugin-proxmox` (MPL-2.0, with release files) and its library `haha150/proxmox-api-go` (MIT). No build or install step uses an upstream address any more; the community source is only used when someone adds it. |
-| 9 | Dependencies up to date | ✅ | Go 1.27, all direct Go modules, web UI, CI actions, collections. Held back on purpose: Packer 1.9.5 (later versions are not open source), ansible-core 2.18 (2.19 rejects much of what older roles do, such as those of GOAD; Debian 12 has no Python for 2.20), the collections that need a newer one, and the `lae.proxmox` role (1.10.1 breaks installs on Proxmox 8). |
+| 9 | Dependencies up to date | ✅ | Web UI, CI actions, collections. Held back on purpose: Packer 1.9.5 (later versions are not open source), ansible-core 2.18 (2.19 rejects much of what older roles do, such as those of GOAD; Debian 12 has no Python for 2.20), the collections that need a newer one, and the `lae.proxmox` role (1.10.1 breaks installs on Proxmox 8). |
 | 9 | Less inherited code | 🟨 | Section 10. |
 | — | macOS | ⏸ | Paused, not a priority (section 1). |
 
@@ -446,7 +445,7 @@ config format, so that existing servers keep working.
 |---|---|---|---|
 | done | Inherited CI, developer scripts, logger, tables, snapshots, console | 7,500 | Unused, or easy to do better |
 | 1 | Built-in Packer templates (`lanista-server/packer`) | 3,300 | `templates/_generator` already makes better Windows ones; generate Debian and Kali too |
-| 2 | `install.sh` and the installer (`lanista-server/*.go`, `proxmox-install`) | 6,000 | One installer instead of three stages; L5 tests it completely |
+| 2 | `install.sh` and the installer (`crates/lanista-server`, `proxmox-install`) | 6,000 | One installer instead of three stages; L5 tests it completely |
 | 3 | `dynamic-inventory` | 1,900 | Small and separate; can become a call to the server |
 | 4 | Range deployment (`range-management`) | 7,400 | The heart of it. Router tasks first (L2 covers them), then VM creation |
 | 5 | API: ranges, templates, users, groups, blueprints, sources (`lanista-api`) | 28,000 | One file at a time, behind the tests that call the real routes |
