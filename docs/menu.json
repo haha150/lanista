@@ -65,6 +65,7 @@
     ["auto-shutdown.md", "Turn off ranges that nobody uses"],
     ["schedule-and-end-date.md", "Turn ranges on and off by the clock, and delete them on a date"],
     ["security.md", "What is open, and how to protect the server"],
+    ["certificates.md", "Replace the self-made HTTPS certificate"],
     ["sso.md", "Sign in with your company's accounts"]]},
   {"title": "Ready-made labs", "folder": "environment-guides", "about": "Complete labs to deploy, from a small domain to large attack labs.", "pages": [
     ["basic-ad-network.md", "The config that every new range has"],

@@ -10,7 +10,7 @@ An admin sets the password when adding the user. `lanista user creds get` shows 
 
 The web UI is optional: everything on it can be done with the `lanista` command.
 
-Your browser warns about the certificate the first time, because the server made it itself.
+Your browser warns about the certificate the first time, because the server made it itself. An admin can [use a real one](../administration/certificates.md).
 
 ![The Connect page: how to connect your computer, and every machine with its login](../../static/img/webui/connect.png)
 

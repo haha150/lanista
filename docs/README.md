@@ -113,6 +113,7 @@ For admins: users, limits and security.
 | [Auto Shutdown](docs/administration/auto-shutdown.md) | Turn off ranges that nobody uses |
 | [Schedule and End Date](docs/administration/schedule-and-end-date.md) | Turn ranges on and off by the clock, and delete them on a date |
 | [Security](docs/administration/security.md) | What is open, and how to protect the server |
+| [Use your own certificate](docs/administration/certificates.md) | Replace the self-made HTTPS certificate |
 | [SSO](docs/administration/sso.md) | Sign in with your company's accounts |
 
 ## [Ready-made labs](docs/environment-guides/README.md)

@@ -75,5 +75,5 @@ Automatically created SSO users are standard users. When default range creation 
 <!-- nav -->
 ---
 
-← [Security](security.md) · [All pages](../../README.md) · [Ready-made labs](../environment-guides/README.md) →
+← [Use your own certificate](certificates.md) · [All pages](../../README.md) · [Ready-made labs](../environment-guides/README.md) →
 <!-- /nav -->

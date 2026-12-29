@@ -106,5 +106,5 @@ Simple passwords (often literally `password`) are used throughout Lanista virtua
 <!-- nav -->
 ---
 
-← [Schedule and End Date](schedule-and-end-date.md) · [All pages](../../README.md) · [SSO](sso.md) →
+← [Schedule and End Date](schedule-and-end-date.md) · [All pages](../../README.md) · [Use your own certificate](certificates.md) →
 <!-- /nav -->

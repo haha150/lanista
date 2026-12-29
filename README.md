@@ -1,4 +1,8 @@
-## 🏟️ Lanista
+<img src="docs/static/img/logo.png" alt="The Lanista logo: a sword in an arena" width="110">
+
+# Lanista
+
+[![CI status](https://github.com/haha150/lanista/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/haha150/lanista/actions/workflows/ci.yml?query=branch%3Amain)
 
 Lanista is a system for building cyber ranges: isolated lab networks of VMs (Active Directory domains,
 Kali boxes, detection labs and more) for testing, training and development. It runs on
