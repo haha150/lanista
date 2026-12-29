@@ -1,8 +1,11 @@
 //! The certificate of the API.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
+use axum_server::tls_rustls::RustlsConfig;
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, KeyPair, KeyUsagePurpose,
 };
@@ -17,29 +20,83 @@ pub struct Certificate {
     pub key: PathBuf,
 }
 
+/// How often to look for a new certificate. /etc/pve does not tell about changes.
+pub const CHECK_EVERY: Duration = Duration::from_secs(20);
+
+/// What is in the files: the certificate and its key.
+pub type Pair = (Vec<u8>, Vec<u8>);
+
+impl Certificate {
+    pub fn read(&self) -> std::io::Result<Pair> {
+        Ok((std::fs::read(&self.cert)?, std::fs::read(&self.key)?))
+    }
+}
+
+pub async fn load((cert, key): &Pair) -> std::io::Result<RustlsConfig> {
+    // Our choice of cryptography; an error only means that it was made before
+    let _ = Arc::unwrap_or_clone(lanista_core::tls::provider()).install_default();
+    RustlsConfig::from_pem(cert.clone(), key.clone()).await
+}
+
+/// Uses a new certificate in Proxmox without a restart. Open connections stay. A change counts when two looks in a row
+/// see the same, because the two files are not written at the same moment. Without a usable one, the old one stays.
+pub async fn follow(
+    proxmox_nodes: PathBuf,
+    node: String,
+    mut used: Pair,
+    tls: RustlsConfig,
+    every: Duration,
+) {
+    let mut before = None;
+    let mut refused = None;
+    loop {
+        tokio::time::sleep(every).await;
+        let (nodes, node) = (proxmox_nodes.clone(), node.clone());
+        // /etc/pve can be slow
+        let look = move || in_proxmox(&nodes, &node).and_then(|found| found.read().ok());
+        let now = tokio::task::spawn_blocking(look).await.ok().flatten();
+        let settled = now == before;
+        before.clone_from(&now);
+        let Some(new) = now else { continue };
+        if !settled || new == used || refused.as_ref() == Some(&new) {
+            continue;
+        }
+        match tls.reload_from_pem(new.0.clone(), new.1.clone()).await {
+            Ok(()) => {
+                log!("Using the new certificate from Proxmox");
+                used = new;
+                refused = None;
+            }
+            Err(e) => {
+                log!("Could not use the new certificate from Proxmox, the old one stays: {e}");
+                refused = Some(new);
+            }
+        }
+    }
+}
+
 /// Which certificate to use: one that somebody uploaded to Proxmox (pveproxy-ssl), else the one that Proxmox made
 /// (pve-ssl), else our own.
 pub fn choose(proxmox_nodes: &Path, node: &str, root: &Path) -> Result<Certificate> {
-    let mut last = None;
-    for name in ["pveproxy-ssl", "pve-ssl"] {
-        let file = |extension: &str| proxmox_nodes.join(node).join(format!("{name}.{extension}"));
-        let found = Certificate {
-            cert: file("pem"),
-            key: file("key"),
-        };
-        if is_file(&found.cert) && is_file(&found.key) {
-            return Ok(found);
-        }
-        last = Some(found);
+    if let Some(found) = in_proxmox(proxmox_nodes, node) {
+        return Ok(found);
     }
-    if let Some(Certificate { cert, key }) = last {
-        log!(
-            "Could not find/read {} or {}",
-            cert.display(),
-            key.display()
-        );
-    }
+    log!(
+        "Could not find/read a certificate and its key in {}",
+        proxmox_nodes.join(node).display()
+    );
     own(root)
+}
+
+fn in_proxmox(proxmox_nodes: &Path, node: &str) -> Option<Certificate> {
+    let folder = proxmox_nodes.join(node);
+    ["pveproxy-ssl", "pve-ssl"]
+        .map(|name| Certificate {
+            cert: folder.join(format!("{name}.pem")),
+            key: folder.join(format!("{name}.key")),
+        })
+        .into_iter()
+        .find(|found| is_file(&found.cert) && is_file(&found.key))
 }
 
 /// Our own certificate, which is made when it is not there.
@@ -83,15 +140,56 @@ mod tests {
 
     /// Reads the files as the API does.
     fn check(certificate: &Certificate) -> std::io::Result<()> {
-        let _ = std::sync::Arc::unwrap_or_clone(lanista_core::tls::provider()).install_default();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        let load = axum_server::tls_rustls::RustlsConfig::from_pem_file(
-            &certificate.cert,
-            &certificate.key,
-        );
-        runtime.block_on(load).map(|_| ())
+        runtime.block_on(load(&certificate.read()?)).map(|_| ())
+    }
+
+    #[tokio::test]
+    async fn new_certificate_without_restart() {
+        let every = Duration::from_millis(20);
+        let looks = || tokio::time::sleep(every * 15);
+        let dir = tempfile::tempdir().unwrap();
+        let node = dir.path().join("pve");
+        file::make_dir(&node, 0o755).unwrap();
+        let make = || {
+            let made = rcgen::generate_simple_self_signed(vec!["lab.example.com".into()]).unwrap();
+            let pair = (made.cert.pem(), made.signing_key.serialize_pem());
+            (pair.0.into_bytes(), pair.1.into_bytes())
+        };
+        let write = |name: &str, (cert, key): &Pair| {
+            std::fs::write(node.join(format!("{name}.pem")), cert).unwrap();
+            std::fs::write(node.join(format!("{name}.key")), key).unwrap();
+        };
+        let (first, second, third) = (make(), make(), make());
+        write("pve-ssl", &first);
+        let tls = load(&first).await.unwrap();
+        let (nodes, seen) = (dir.path().to_owned(), tls.clone());
+        tokio::spawn(follow(nodes, "pve".into(), first.clone(), seen, every));
+
+        let start = tls.get_inner();
+        looks().await;
+        assert!(Arc::ptr_eq(&start, &tls.get_inner()), "nothing changed");
+        write("pveproxy-ssl", &second); // uploaded
+        looks().await;
+        let uploaded = tls.get_inner();
+        assert!(!Arc::ptr_eq(&start, &uploaded));
+        write("pveproxy-ssl", &(third.0.clone(), second.1.clone())); // the key of another one
+        looks().await;
+        assert!(Arc::ptr_eq(&uploaded, &tls.get_inner()), "a wrong key");
+        write("pveproxy-ssl", &third); // renewed
+        looks().await;
+        let renewed = tls.get_inner();
+        assert!(!Arc::ptr_eq(&uploaded, &renewed));
+        for gone in ["pveproxy-ssl.pem", "pve-ssl.pem"] {
+            std::fs::rename(node.join(gone), node.join(format!("{gone}.old"))).unwrap();
+        }
+        looks().await;
+        assert!(Arc::ptr_eq(&renewed, &tls.get_inner()), "no files");
+        std::fs::rename(node.join("pve-ssl.pem.old"), node.join("pve-ssl.pem")).unwrap();
+        looks().await;
+        assert!(!Arc::ptr_eq(&renewed, &tls.get_inner()), "deleted");
     }
 
     #[test]

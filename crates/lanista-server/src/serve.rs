@@ -29,23 +29,27 @@ pub fn serve() -> Result<()> {
     app.scheduler.start();
 
     let config = app.config();
-    let certificate = cert::choose(
-        Path::new("/etc/pve/nodes"),
-        &config.proxmox_node,
-        Path::new(INSTALL_PATH),
-    )?;
+    let nodes = Path::new("/etc/pve/nodes");
+    let certificate = cert::choose(nodes, &config.proxmox_node, Path::new(INSTALL_PATH))?;
+    let pair = certificate
+        .read()
+        .with_context(|| format!("could not read {}", certificate.cert.display()))?;
+    let tls = runtime
+        .block_on(cert::load(&pair))
+        .with_context(|| format!("could not use {}", certificate.cert.display()))?;
+    runtime.spawn(cert::follow(
+        nodes.to_owned(),
+        config.proxmox_node.clone(),
+        pair,
+        tls.clone(),
+        cert::CHECK_EVERY,
+    ));
     let address = address(app.is_root, &config)?;
     tracing::debug!("Starting server on {address}");
     let handle = axum_server::Handle::new();
     runtime.spawn(stop_on_signal(handle.clone()));
     let result = runtime
-        .block_on(server::serve(
-            app.clone(),
-            address,
-            &certificate.cert,
-            &certificate.key,
-            handle,
-        ))
+        .block_on(server::serve(app.clone(), address, tls, handle))
         .context("Failed to start the server");
 
     drop(context);

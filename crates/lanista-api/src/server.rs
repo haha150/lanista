@@ -15,7 +15,6 @@ use http::{Method, StatusCode};
 use std::io;
 use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
@@ -238,13 +237,9 @@ where
 pub async fn serve(
     app: Arc<App>,
     address: SocketAddr,
-    certificate: &Path,
-    key: &Path,
+    tls: RustlsConfig,
     handle: axum_server::Handle,
 ) -> anyhow::Result<()> {
-    // Our choice of cryptography; an error only means that it was made before
-    let _ = Arc::unwrap_or_clone(lanista_core::tls::provider()).install_default();
-    let tls = RustlsConfig::from_pem_file(certificate, key).await?;
     startup::begin(&app);
     if !app.is_root
         && let Ok(port) = u16::try_from(app.config().git_port)

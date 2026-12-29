@@ -31,26 +31,26 @@ A certificate from your company's own authority works too, on computers that tru
 
 ## Upload it
 
-> [!WARNING]
-> The second command restarts Lanista. Do it while no range is being deployed and no template is being built.
-
 ```shell-session
 # On the server, as root
 pvenode cert set fullchain.pem privkey.pem --force --restart
-systemctl restart lanista lanista-admin
 ```
 
-Or upload it in the Proxmox web page: choose your node, then **System → Certificates → Upload Custom Certificate**. Lanista
-still needs its restart afterwards.
+Or upload it in the Proxmox web page: choose your node, then **System → Certificates → Upload Custom Certificate**.
+
+Lanista uses the new certificate within a minute. Nothing is interrupted. If the key does not fit the certificate, Lanista
+keeps the old one and says so in its log.
+
+> [!IMPORTANT]
+> Up to v1.10.0, Lanista reads the certificate only when it starts. There, run `systemctl restart lanista lanista-admin`
+> after the upload and after every renewal, while no range is being deployed and no template is being built.
 
 ## Get a free one from Let's Encrypt
 
 Proxmox can do that by itself, on the same **Certificates** page under **ACME**. If the server cannot be reached from the
 internet, use a DNS plugin there. The [Proxmox manual](https://pve.proxmox.com/wiki/Certificate_Management) has the steps.
 
-> [!IMPORTANT]
-> Lanista reads the certificate only when it starts. Proxmox renews these certificates by itself, but Lanista keeps using
-> the old one until you run `systemctl restart lanista lanista-admin`. Do that after every renewal.
+Proxmox renews it by itself, and Lanista uses the renewed one by itself too.
 
 ## Tell the client
 
@@ -76,7 +76,6 @@ echo | openssl s_client -connect 127.0.0.1:8080 2>/dev/null | openssl x509 -noou
 ```shell-session
 # On the server, as root
 pvenode cert delete --restart
-systemctl restart lanista lanista-admin
 ```
 
 On the clients, run `lanista config unset verify` and `lanista config unset url`.

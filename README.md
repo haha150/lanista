@@ -1,4 +1,4 @@
-<img src="docs/static/img/logo.png" alt="The Lanista logo: a sword in an arena" width="110">
+<img src="docs/static/img/logo.png" alt="The Lanista logo" width="110">
 
 # Lanista
 
