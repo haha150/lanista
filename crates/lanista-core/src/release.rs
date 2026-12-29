@@ -153,8 +153,8 @@ pub fn checksum_for(checksums: &str, name: &str) -> anyhow::Result<String> {
         .with_context(|| format!("no checksum for {name} in the release checksums file"))
 }
 
-/// Reads `v1.2.3` with anything after it. The flag is true for test versions (`v1.2.3-beta1`), which come before
-/// `v1.2.3`; a build between releases (`v1.2.3-4-gabcdef`) comes after it.
+/// Reads `v1.2.3` with anything after it. The flag is true for test versions (`v1.2.3-beta1`, `v1.2.3-dev`), which
+/// come before `v1.2.3`; a build between releases (`v1.2.3-4-gabcdef`) comes after it.
 fn parse(version: &str) -> Option<([u64; 3], bool)> {
     let version = version.trim().trim_start_matches('v').split('+').next()?;
     let (numbers, suffix) = version.split_once('-').unwrap_or((version, ""));
@@ -164,7 +164,7 @@ fn parse(version: &str) -> Option<([u64; 3], bool)> {
         .collect::<Option<_>>()?;
     Some((
         numbers.try_into().ok()?,
-        suffix.starts_with("beta") || suffix.starts_with("rc"),
+        ["beta", "rc", "dev"].iter().any(|t| suffix.starts_with(t)),
     ))
 }
 
@@ -197,6 +197,7 @@ mod tests {
             ("v1.2.4", "v1.2.3"),
             ("v1.10.0", "1.9.9+abc"),
             ("v1.2.3", "v1.2.3-beta1"),
+            ("v1.2.3", "v1.2.3-dev+abc"),
         ] {
             assert!(newer(a, b) && !newer(b, a), "{a} {b}");
         }

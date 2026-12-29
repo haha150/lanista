@@ -41,6 +41,8 @@
       echo "cannot find a running sshd to reload" >&2
       exit 1
     fi
+  vars:
+    ansible_ssh_retries: 4 # sshd refuses connections for a moment while it reloads; doing this twice is harmless
   when:
     - lanista_ca_sshd_block is changed
     - not lanista_ca_darwin

@@ -173,7 +173,7 @@ fn parse(version: &str) -> Option<([u64; 3], bool)> {
         .collect::<Option<_>>()?;
     Some((
         numbers.try_into().ok()?,
-        !(suffix.starts_with("beta") || suffix.starts_with("rc")),
+        !["beta", "rc", "dev"].iter().any(|t| suffix.starts_with(t)),
     ))
 }
 
@@ -207,6 +207,8 @@ pub mod tests {
             ("v0.7.0", "v0.6.0-5-gabc", true),
             ("v0.7.0", "v0.7.0-beta1", true),
             ("v0.7.0-beta1", "v0.7.0", false),
+            ("v0.7.0", "v0.7.0-dev+abc", true),
+            ("v0.7.0-dev", "v0.7.0", false),
             ("v0.7.0", "", false),
             ("v0.7.0", "dev", false),
             ("latest", "v0.6.0", false),
