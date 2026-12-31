@@ -310,12 +310,9 @@
   delay: 20
   when: res.reboot_required
 
-- name: Wait for the host's control interface (WinRM via HTTPS) to come up
-  ansible.builtin.wait_for:
-    host: "{{ ansible_host }}"
-    port: 5986
+# Not wait_for on localhost: with SSH keys, the connection settings around this file need facts of the VM
+- name: Wait for the VM to answer after the reboot
+  ansible.builtin.wait_for_connection:
     delay: 10
-    state: started
-  delegate_to: localhost
-  register: wait_result
+    timeout: 900
   when: res.reboot_required

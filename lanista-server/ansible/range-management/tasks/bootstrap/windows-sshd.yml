@@ -54,8 +54,9 @@
         New-NetFirewallRule -Name 'OpenSSH-Server' -DisplayName 'OpenSSH Server' -Enabled True -Direction Inbound `
           -Protocol TCP -LocalPort 22 -Action Allow -Profile Any | Out-Null
         $changed = $true
-      } elseif ($rule.Enabled -ne 'True') {
-        Enable-NetFirewallRule -Name $rule.Name
+      } elseif ($rule.Enabled -ne 'True' -or $rule.Profile -ne 'Any') {
+        # The rule of Windows Server 2025 is only for private networks
+        Set-NetFirewallRule -Name $rule.Name -Enabled True -Profile Any
         $changed = $true
       }
 

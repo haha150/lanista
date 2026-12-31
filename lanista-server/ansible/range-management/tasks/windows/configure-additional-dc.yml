@@ -34,6 +34,33 @@
     lanista_windows_domain_ssh_allow_create: "{{ defaults.cert_auth_create_accounts | default(false) }}"
   when: defaults.use_cert_auth | default(false)
 
+# Windows Server 2025 joins no domain below the level of 2016. This cannot be undone, so it only happens when needed.
+- name: Raise the level of the domain for Windows Server 2025
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Domain: "{{ netbios_name }}.{{ fqdn_tail }}"
+    sensitive_parameters:
+      - name: Credential
+        username: "{{ domain_admin }}@{{ netbios_name }}.{{ fqdn_tail }}"
+        password: "{{ domain_admin_password }}"
+    script: |
+      param([string]$Domain, [pscredential]$Credential)
+      $Ansible.Changed = $false
+      $level2016 = 7
+      $forest = Get-ADForest -Server $Domain -Credential $Credential
+      if ([int]$forest.ForestMode -ge $level2016) { return }
+      foreach ($name in $forest.Domains) {
+        $one = Get-ADDomain -Server $name -Credential $Credential
+        if ([int]$one.DomainMode -ge $level2016) { continue }
+        Set-ADDomainMode -Identity $one.DNSRoot -DomainMode Windows2016Domain -Server $one.PDCEmulator -Credential $Credential -Confirm:$false
+        $Ansible.Changed = $true
+      }
+      Set-ADForestMode -Identity $forest.Name -ForestMode Windows2016Forest -Server $forest.SchemaMaster -Credential $Credential -Confirm:$false
+      $Ansible.Changed = $true
+  delegate_to: "{{ dc_vm_name }}"
+  when: ansible_facts.distribution_version is version('10.0.26100', '>=')
+
 - name: Promoted the server to a DC
   block:
     - name: Promote this server to Additional DC 1

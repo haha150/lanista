@@ -188,7 +188,7 @@ network:
 defaults:
   snapshot_with_RAM: true                  # When entering testing mode, capture the RAM state which allows reverting to a running VM
   stale_hours: 0                           # How many hours until a pre-existing snapshot should be deleted and retaken (if entering and exiting testing mode quickly)
-  # Windows Server 2025 makes no domains below WinThreshold (2016): there, older levels become WinThreshold
+  # Windows Server 2025 needs WinThreshold (2016) or newer. A domain that it starts, or joins as a domain controller, gets that level if yours is older
   ad_domain_functional_level: Win2012R2    # The functional level of each Windows domain created by Lanista - options are: "Win2003", "Win2008", "Win2008R2", "Win2012", "Win2012R2", "WinThreshold", or "Win2025"
   ad_forest_functional_level: Win2012R2    # The functional level of each Windows forest created by Lanista - options are: "Win2003", "Win2008", "Win2008R2", "Win2012", "Win2012R2", "WinThreshold", or "Win2025"
   ad_domain_admin: domainadmin             # The domain admin username for every Windows domain
