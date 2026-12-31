@@ -5,7 +5,7 @@ use crate::range_auth::{self, AuthMaterialPaths};
 use anyhow::ensure;
 use chrono::{Datelike, Timelike, Utc};
 use http::{StatusCode, header};
-use ssh_key::{PrivateKey, PublicKey};
+use russh::keys::ssh_key::{PrivateKey, PublicKey};
 use std::fs::File;
 use std::io::{Cursor, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;

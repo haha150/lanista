@@ -20,7 +20,7 @@ use crate::{range_config, vms};
 use http::StatusCode;
 use lanista_core::proxmox::Resource;
 use lanista_core::{Db, DbResult, Proxmox};
-use rand::Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;

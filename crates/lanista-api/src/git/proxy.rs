@@ -259,7 +259,7 @@ pub async fn listen(app: Arc<App>, address: SocketAddr, tls: RustlsConfig) {
     let mut settings = rustls::ServerConfig::clone(&tls.get_inner());
     settings.alpn_protocols = vec![b"http/1.1".to_vec()];
     let tls = RustlsConfig::from_config(Arc::new(settings));
-    let mut open: Option<axum_server::Handle> = None;
+    let mut open: Option<axum_server::Handle<SocketAddr>> = None;
     loop {
         let (for_check, is_open) = (app.clone(), open.is_some());
         let wanted = tokio::task::spawn_blocking(move || {

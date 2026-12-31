@@ -4,7 +4,7 @@
 //! the name of a profile and a number, from which the serial numbers are made.
 
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]

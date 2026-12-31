@@ -14,7 +14,6 @@ use lanista_core::proxmox::PveError;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json as object};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -121,9 +120,7 @@ fn check_url(url: &str) -> anyhow::Result<()> {
 }
 
 pub fn file_sha256(path: &Path) -> anyhow::Result<String> {
-    let mut hash = Sha256::new();
-    std::io::copy(&mut fs::File::open(path)?, &mut hash)?;
-    Ok(hex::encode(hash.finalize()))
+    Ok(lanista_core::crypto::sha256_hex_of(fs::File::open(path)?)?)
 }
 
 fn staging_path(app: &App, user: &User, name: &str) -> PathBuf {
@@ -368,7 +365,7 @@ mod tests {
         assert_eq!(append_chunk(&path, 3000, &data[3000..]).unwrap(), 7000);
         assert_eq!(
             file_sha256(&path).unwrap(),
-            hex::encode(Sha256::digest(&data))
+            lanista_core::crypto::sha256_hex(&data)
         );
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,

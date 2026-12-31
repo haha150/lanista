@@ -72,7 +72,7 @@ fn address(is_root: bool, config: &Config) -> Result<SocketAddr> {
     )))
 }
 
-async fn stop_on_signal(handle: axum_server::Handle) {
+async fn stop_on_signal(handle: axum_server::Handle<SocketAddr>) {
     let (Ok(mut terminate), Ok(mut interrupt)) = (
         signal(SignalKind::terminate()),
         signal(SignalKind::interrupt()),

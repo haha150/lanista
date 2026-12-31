@@ -24,9 +24,9 @@ collections:
     git: https://github.com/ansible-collections/community.library_inventory_filtering
     commit: 5f70dd8678885157cb186e8b64382a30cab3e12f
   - name: community.proxmox
-    version: 2.1.0
+    version: 2.2.0
     git: https://github.com/ansible-collections/community.proxmox
-    commit: db51fb20d0188635f8a411e28acbdf87d08d0def
+    commit: cb4b69e7a35d88a8c18cee7e464cbe30cab6959e
   - name: community.windows
     version: 3.3.0
     git: https://github.com/ansible-collections/community.windows

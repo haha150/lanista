@@ -1,13 +1,15 @@
 //! Random strings, passwords, encrypted database fields and sign-in tokens. The formats are those of the Go version,
 //! so that its databases, API keys and passwords keep working.
 
+use std::io::{self, Read};
+
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use anyhow::{Context, bail};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
-use rand::Rng;
+use rand::RngExt;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -59,7 +61,7 @@ fn first_72_bytes(text: &str) -> &[u8] {
 pub fn encrypt(text: &str, key: &str) -> anyhow::Result<String> {
     let nonce: [u8; 12] = rand::rng().random();
     let sealed = cipher(key)?
-        .encrypt(Nonce::from_slice(&nonce), text.as_bytes())
+        .encrypt(&Nonce::from(nonce), text.as_bytes())
         .ok()
         .context("encryption failed")?;
     Ok(STANDARD.encode([&nonce[..], &sealed].concat()))
@@ -72,7 +74,7 @@ pub fn decrypt(encrypted: &str, key: &str) -> anyhow::Result<String> {
     }
     let (nonce, sealed) = bytes.split_at(12);
     let text = cipher(key)?
-        .decrypt(Nonce::from_slice(nonce), sealed)
+        .decrypt(&Nonce::try_from(nonce)?, sealed)
         .ok()
         .context("message authentication failed")?;
     Ok(String::from_utf8(text)?)
@@ -122,7 +124,7 @@ pub fn check_token(token: &str, secret: &str) -> Option<Map<String, Value>> {
 }
 
 fn mac(text: &str, secret: &str) -> Hmac<Sha256> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret.as_bytes())
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret.as_bytes())
         .expect("HMAC takes keys of any length");
     mac.update(text.as_bytes());
     mac
@@ -130,6 +132,20 @@ fn mac(text: &str, secret: &str) -> Hmac<Sha256> {
 
 pub fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
+}
+
+/// The same for a file of any size.
+pub fn sha256_hex_of(mut data: impl Read) -> io::Result<String> {
+    let mut hash = Sha256::new();
+    let mut part = vec![0; 64 * 1024];
+    loop {
+        match data.read(&mut part) {
+            Ok(0) => return Ok(hex::encode(hash.finalize())),
+            Ok(size) => hash.update(&part[..size]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 #[cfg(test)]

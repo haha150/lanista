@@ -69,7 +69,7 @@ fn check_machine_credentials(t: &T, c: &Config, r: &Range) {
         .or_fatal(t, "machine-credentials");
     let mut archive =
         zip::ZipArchive::new(File::open(path).or_fatal(t, "open")).or_fatal(t, "not a zip");
-    let mut names: Vec<&str> = archive.file_names().collect();
+    let mut names: Vec<_> = archive.file_names().map(Result::unwrap).collect();
     names.sort_unstable();
     if names
         != [

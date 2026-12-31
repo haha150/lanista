@@ -213,8 +213,10 @@ pub fn extract_zip(archive: &Path, to: &Path, options: ExtractOptions) -> anyhow
     }
     let mut root = SingleRoot::default();
     if options.strip_single_root {
-        zip.file_names()
-            .for_each(|name| root.add(name, name.ends_with('/')));
+        for name in zip.file_names() {
+            let name = name.map_err(broken)?;
+            root.add(&name, name.ends_with('/'));
+        }
     }
     let target = Target::new(to)?;
     let left = Rc::new(Cell::new(match options.max_bytes {
@@ -223,7 +225,7 @@ pub fn extract_zip(archive: &Path, to: &Path, options: ExtractOptions) -> anyhow
     }));
     for i in 0..zip.len() {
         let file = zip.by_index(i).map_err(broken)?;
-        let name = file.name().to_owned();
+        let name = file.name().map_err(broken)?.into_owned();
         let kind = file.unix_mode().unwrap_or(0) & libc::S_IFMT;
         if ![0, libc::S_IFREG, libc::S_IFDIR].contains(&kind) {
             if !options.reject_dangerous_entries {

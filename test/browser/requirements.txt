@@ -1,2 +1,2 @@
 # Browser tests of the web UI (installed by `make test-browser` into .venv)
-playwright==1.65.2
+playwright==1.66.1

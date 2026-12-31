@@ -105,6 +105,19 @@ fn list(ctx: &mut Ctx, _: &Matches) -> Result<()> {
     Ok(())
 }
 
+struct Hash(Sha256);
+
+impl std::io::Write for Hash {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.update(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn upload(ctx: &mut Ctx, m: &Matches) -> Result<()> {
     let file_name = &m.args[0];
     let name = if m.str("name").is_empty() {
@@ -118,9 +131,9 @@ fn upload(ctx: &mut Ctx, m: &Matches) -> Result<()> {
     let total = file.metadata()?.len();
 
     progress!("Hashing {file_name} ...\n");
-    let mut hash = Sha256::new();
+    let mut hash = Hash(Sha256::new());
     std::io::copy(&mut file, &mut hash).map_err(|e| file_error("read", file_name.as_ref(), &e))?;
-    let sum = hex::encode(hash.finalize());
+    let sum = hex::encode(hash.0.finalize());
 
     let resume = m.bool("resume");
     let mut offset = 0;

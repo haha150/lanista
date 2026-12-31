@@ -3,7 +3,7 @@
 This program includes the following third-party software. The license texts follow the list.
 Written by `make notices`: do not edit.
 
-* [Rust standard library 1.94.1](https://github.com/rust-lang/rust): MIT OR Apache-2.0
+* [Rust standard library 1.101.0](https://github.com/rust-lang/rust): MIT OR Apache-2.0
 * [musl (C library, Linux)](https://musl.libc.org): MIT
 * [cfg-if 1.0.5](https://github.com/rust-lang/cfg-if): MIT OR Apache-2.0
 * [equivalent 1.0.3](https://github.com/indexmap-rs/equivalent): Apache-2.0 OR MIT
@@ -14,7 +14,7 @@ Written by `make notices`: do not edit.
 * [libc 0.2.192](https://github.com/rust-lang/libc): MIT OR Apache-2.0
 * [log 0.4.35](https://github.com/rust-lang/log): MIT OR Apache-2.0
 * [once_cell 1.21.4](https://github.com/matklad/once_cell): MIT OR Apache-2.0
-* [proc-macro2 1.0.107](https://github.com/dtolnay/proc-macro2): MIT OR Apache-2.0
+* [proc-macro2 1.0.113](https://github.com/dtolnay/proc-macro2): MIT OR Apache-2.0
 * [quote 1.0.47](https://github.com/dtolnay/quote): MIT OR Apache-2.0
 * [ring 0.17.14](https://github.com/briansmith/ring): Apache-2.0 AND ISC
 * [rustls 0.23.49](https://github.com/rustls/rustls): Apache-2.0 OR ISC OR MIT
@@ -26,13 +26,13 @@ Written by `make notices`: do not edit.
 * [serde_derive 1.0.230](https://github.com/serde-rs/serde): MIT OR Apache-2.0
 * [serde_yaml_ng 0.10.0](https://github.com/acatton/serde-yaml-ng): MIT
 * [subtle 2.6.1](https://github.com/dalek-cryptography/subtle): BSD-3-Clause
-* [syn 3.0.10](https://github.com/dtolnay/syn): MIT OR Apache-2.0
+* [syn 3.0.14](https://github.com/dtolnay/syn): MIT OR Apache-2.0
 * [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident): (MIT OR Apache-2.0) AND Unicode-3.0
 * [unsafe-libyaml 0.2.11](https://github.com/dtolnay/unsafe-libyaml): MIT
 * [untrusted 0.9.0](https://github.com/briansmith/untrusted): ISC
 * [zeroize 1.9.2](https://github.com/RustCrypto/utils): Apache-2.0 OR MIT
 
-## Rust standard library 1.94.1
+## Rust standard library 1.101.0
 
 ```text
 Copyright (c) The Rust Project Contributors
@@ -51,7 +51,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## Rust standard library 1.94.1, cfg-if 1.0.5, equivalent 1.0.3, hashbrown 0.17.2, indexmap 2.15.0, log 0.4.35, once_cell 1.21.4, ring 0.17.14, rustls 0.23.49, zeroize 1.9.2
+## Rust standard library 1.101.0, cfg-if 1.0.5, equivalent 1.0.3, hashbrown 0.17.2, indexmap 2.15.0, log 0.4.35, once_cell 1.21.4, ring 0.17.14, rustls 0.23.49, zeroize 1.9.2
 
 ```text
 Apache License
@@ -684,7 +684,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## itoa 1.0.19, libc 0.2.192, proc-macro2 1.0.107, quote 1.0.47, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, syn 3.0.10, unicode-ident 1.0.27
+## itoa 1.0.19, libc 0.2.192, proc-macro2 1.0.113, quote 1.0.47, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, syn 3.0.14, unicode-ident 1.0.27
 
 ```text
                               Apache License
@@ -865,7 +865,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-## itoa 1.0.19, once_cell 1.21.4, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, syn 3.0.10, unicode-ident 1.0.27, unsafe-libyaml 0.2.11
+## itoa 1.0.19, once_cell 1.21.4, proc-macro2 1.0.113, quote 1.0.47, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, syn 3.0.14, unicode-ident 1.0.27, unsafe-libyaml 0.2.11
 
 ```text
 Permission is hereby granted, free of charge, to any

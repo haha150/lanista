@@ -5,7 +5,7 @@ use anyhow::{Context, bail, ensure};
 use nix::unistd::{Uid, User};
 use parking_lot::{Mutex, MutexGuard};
 use regex::Regex;
-use ssh_key::{LineEnding, PrivateKey, PublicKey};
+use russh::keys::ssh_key::{LineEnding, PrivateKey, PublicKey};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -130,7 +130,7 @@ fn mark_initialized(paths: &AuthMaterialPaths) -> anyhow::Result<()> {
 
 fn generate(paths: &AuthMaterialPaths) -> anyhow::Result<()> {
     DirBuilder::new().mode(0o700).create(&paths.ssh_key_dir)?;
-    let pair = ssh_key::private::Ed25519Keypair::from_seed(&rand::random());
+    let pair = russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&rand::random());
     let mut key = PrivateKey::from(pair);
     let public = key.public_key().to_openssh()?;
     key.set_comment("lanista");

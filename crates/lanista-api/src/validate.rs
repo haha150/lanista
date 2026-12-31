@@ -68,10 +68,10 @@ pub fn check_schema(schema: &Validator, config: &[u8]) -> anyhow::Result<()> {
 
 /// Where a value has the wrong type, nothing else about it matters.
 fn describe_all(errors: &[ValidationError<'_>], to: &mut Vec<String>) {
-    let is_type = |e: &ValidationError<'_>| matches!(e.kind, ValidationErrorKind::Type { .. });
+    let is_type = |e: &ValidationError<'_>| matches!(e.kind(), ValidationErrorKind::Type { .. });
     for error in errors {
         let has_wrong_type =
-            |e: &ValidationError<'_>| is_type(e) && e.instance_path == error.instance_path;
+            |e: &ValidationError<'_>| is_type(e) && e.instance_path() == error.instance_path();
         if is_type(error) || !errors.iter().any(has_wrong_type) {
             describe(error, to);
         }
@@ -81,7 +81,7 @@ fn describe_all(errors: &[ValidationError<'_>], to: &mut Vec<String>) {
 /// Writes an error as `field: reason`.
 fn describe(error: &ValidationError<'_>, to: &mut Vec<String>) {
     use ValidationErrorKind as Kind;
-    let path = error.instance_path.as_str();
+    let path = error.instance_path().as_str();
     let field = if path.is_empty() {
         "(root)".to_owned()
     } else {
@@ -91,7 +91,7 @@ fn describe(error: &ValidationError<'_>, to: &mut Vec<String>) {
             .replace("~0", "~")
     };
     let mut branches: &[Vec<ValidationError<'static>>] = &[];
-    let reason = match &error.kind {
+    let reason = match error.kind() {
         Kind::Required { property } => {
             format!("{} is required", property.as_str().unwrap_or_default())
         }
@@ -103,7 +103,7 @@ fn describe(error: &ValidationError<'_>, to: &mut Vec<String>) {
                     format!("[{}]", kinds.join(","))
                 }
             };
-            let given = type_of(&error.instance);
+            let given = type_of(error.instance());
             format!("Invalid type. Expected: {expected}, given: {given}")
         }
         Kind::AdditionalProperties { unexpected } => {
@@ -151,9 +151,9 @@ fn describe(error: &ValidationError<'_>, to: &mut Vec<String>) {
     to.push(format!("{field}: {reason}"));
     // Also what is wrong in the alternative that was probably meant: not one that wants another type
     let other_type = |branch: &&Vec<ValidationError<'_>>| {
-        branch
-            .iter()
-            .any(|e| matches!(e.kind, Kind::Type { .. }) && e.instance_path == error.instance_path)
+        branch.iter().any(|e| {
+            matches!(e.kind(), Kind::Type { .. }) && e.instance_path() == error.instance_path()
+        })
     };
     if let Some(errors) = branches.iter().min_by_key(other_type) {
         describe_all(errors, to);

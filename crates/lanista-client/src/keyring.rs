@@ -5,29 +5,57 @@ pub use system::{get, set};
 
 #[cfg(target_os = "linux")]
 mod system {
-    use anyhow::Result;
-    use keyring::secret_service::SsCredential;
-    use keyring::{Entry, Error};
+    use std::collections::HashMap;
+
+    use anyhow::{Context, Result};
+    use secret_service::EncryptionType;
+    use secret_service::blocking::{Item, SecretService};
+
+    /// Does something with every key that is stored for this. Without a "target", this also finds what other programs
+    /// stored.
+    fn each<T>(
+        service: &SecretService,
+        attributes: &HashMap<&str, &str>,
+        what: impl Fn(&Item) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        let found = service.search_items(attributes.clone())?;
+        let open = found.unlocked.iter().map(&what);
+        let locked = found.locked.iter().map(|item| {
+            item.unlock()?; // asks the user
+            what(item)
+        });
+        open.chain(locked).collect()
+    }
 
     pub fn get(service: &str, user: &str) -> Result<String> {
-        // Without a "target", this also finds what other programs stored, and asks to unlock the keyring
-        let found = SsCredential::new_with_no_target(service, user)?.get_all_passwords()?;
+        let secrets = SecretService::connect(EncryptionType::Dh)?;
+        let attributes = HashMap::from([("service", service), ("username", user)]);
+        let found = each(&secrets, &attributes, |item| {
+            Ok(String::from_utf8(item.get_secret()?)?)
+        })?;
         found
             .into_iter()
             .next()
-            .ok_or_else(|| Error::NoEntry.into())
+            .context("No matching entry found in secure storage")
     }
 
     pub fn set(service: &str, user: &str, secret: &str) -> Result<()> {
-        let changed = SsCredential::new_with_no_target(service, user)?.map_matching_items(
-            |item| {
-                item.set_secret(secret.as_bytes(), "text/plain")
-                    .map_err(|e| Error::PlatformFailure(Box::new(e)))
-            },
-            false,
-        )?;
+        let secrets = SecretService::connect(EncryptionType::Dh)?;
+        let mut attributes = HashMap::from([("service", service), ("username", user)]);
+        let changed = each(&secrets, &attributes, |item| {
+            Ok(item.set_secret(secret.as_bytes(), "text/plain")?)
+        })?;
         if changed.is_empty() {
-            Entry::new(service, user)?.set_password(secret)?;
+            let collection = secrets
+                .get_default_collection()
+                .or_else(|_| secrets.create_collection("default", "default"))?;
+            collection
+                .ensure_unlocked()
+                .or_else(|_| collection.unlock())?;
+            // As in every version since v1.0.0
+            attributes.extend([("target", "default"), ("application", "rust-keyring")]);
+            let label = format!("{user}@{service}");
+            collection.create_item(&label, attributes, secret.as_bytes(), true, "text/plain")?;
         }
         Ok(())
     }
@@ -35,11 +63,16 @@ mod system {
 
 #[cfg(windows)]
 mod system {
-    use anyhow::{Result, ensure};
-    use keyring::Entry;
+    use std::collections::HashMap;
 
-    fn entry(service: &str, user: &str) -> keyring::Result<Entry> {
-        Entry::new_with_target(&format!("{service}:{user}"), service, user)
+    use anyhow::{Result, ensure};
+    use keyring_core::{Entry, api::CredentialStoreApi};
+    use windows_native_keyring_store::Store;
+
+    fn entry(service: &str, user: &str) -> keyring_core::Result<Entry> {
+        let target = format!("{service}:{user}");
+        let place = HashMap::from([("target", target.as_str())]);
+        Store::new()?.build(service, user, Some(&place))
     }
 
     pub fn get(service: &str, user: &str) -> Result<String> {
@@ -60,8 +93,10 @@ fn decode_blob(blob: &[u8]) -> String {
         return as_is();
     }
     let units: Vec<u16> = blob
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     String::from_utf16(&units).unwrap_or_else(|_| as_is())
 }

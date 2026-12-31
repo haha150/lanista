@@ -226,11 +226,7 @@ impl Db {
             "SELECT * FROM `{}` WHERE {condition}",
             collection.name
         ))?;
-        let names: Vec<String> = statement
-            .column_names()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
         let mut rows = statement.query(values)?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
@@ -814,10 +810,12 @@ mod tests {
                         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
                         .unwrap();
                     assert_eq!(mode, "wal");
-                    let count: usize = sql
-                        .query_row("SELECT count(*) FROM _migrations", [], |r| r.get(0))
+                    let count = sql
+                        .query_row("SELECT count(*) FROM _migrations", [], |r| {
+                            r.get::<_, i64>(0)
+                        })
                         .unwrap();
-                    assert_eq!(count, Db::STEPS.len());
+                    assert_eq!(count, Db::STEPS.len() as i64);
                 });
             }
         });

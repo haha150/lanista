@@ -1,0 +1,18 @@
+# Daily: look for known vulnerabilities in the libraries that we use. The job fails when there is one, so GitHub sends a mail.
+name: vulnerabilities
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  libraries:
+    name: known vulnerabilities in libraries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: make check-vulnerabilities

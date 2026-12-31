@@ -84,6 +84,10 @@ addons: $(ADDONS) ## Get the Ansible collections and roles that the server conta
 check-addons: $(VENV)/.ok ## Network: are there newer versions of the Ansible collections and roles?
 	$(PY) scripts/addons.py check
 
+.PHONY: check-vulnerabilities
+check-vulnerabilities: ## Network: do the Rust and web UI libraries that we use have known vulnerabilities?
+	python3 scripts/check-vulnerabilities.py
+
 .PHONY: build-server
 build-server: build-inventory $(ADDONS) ## Build lanista-server (Linux x86_64, static)
 	@mkdir -p $(DIST)

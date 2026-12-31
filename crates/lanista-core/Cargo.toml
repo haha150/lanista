@@ -25,7 +25,6 @@ hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
 libc.workspace = true
-multer.workspace = true
 nix.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
@@ -33,15 +32,16 @@ regex.workspace = true
 rusqlite.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true
-semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
 sha2.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 ureq.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

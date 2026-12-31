@@ -16,7 +16,7 @@ use http::StatusCode;
 use http::header::CACHE_CONTROL;
 use lanista_core::{crypto, tls};
 use russh::client::{self, AuthResult, KeyboardInteractiveAuthResponse};
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKey};
+use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{ChannelMsg, ChannelWriteHalf, Disconnect};
 use serde::Deserialize;
 use serde_json::json;
@@ -147,17 +147,15 @@ struct AnyHost;
 impl client::Handler for AnyHost {
     type Error = russh::Error;
 
-    async fn check_server_key(&mut self, _: &PublicKey) -> Result<bool, russh::Error> {
+    async fn check_server_key(&mut self, _: &PublicKeyOrCertificate) -> Result<bool, russh::Error> {
         Ok(true)
     }
 }
 
 impl SshTarget {
     async fn sign_in(&self, connection: TcpStream) -> anyhow::Result<client::Handle<AnyHost>> {
-        let config = client::Config {
-            keepalive_interval: Some(Duration::from_secs(30)),
-            ..Default::default()
-        };
+        let mut config = client::Config::default();
+        config.keepalive_interval = Some(Duration::from_secs(30));
         let mut ssh = client::connect_stream(Arc::new(config), connection, AnyHost).await?;
         let done = |result: AuthResult| matches!(result, AuthResult::Success);
         match &self.login {
@@ -436,6 +434,7 @@ mod tests {
     use crate::proxmox::pretend;
     use futures_util::SinkExt;
     use parking_lot::Mutex;
+    use russh::keys::PublicKey;
     use russh::server::{self, Auth, Session};
     use russh::{Channel, ChannelId};
     use tokio::net::TcpListener;
@@ -619,17 +618,23 @@ mod tests {
             })
         }
 
-        async fn auth_publickey(&mut self, _: &str, key: &PublicKey) -> Result<Auth, Self::Error> {
-            let same = key.key_data() == self.key.key_data();
+        async fn auth_publickey(
+            &mut self,
+            _: &str,
+            key: server::VerifiedPublicKey<'_>,
+        ) -> Result<Auth, Self::Error> {
+            let same = key.public_key.key_data() == self.key.key_data();
             Ok(if same { Auth::Accept } else { Auth::reject() })
         }
 
         async fn channel_open_session(
             &mut self,
             _: Channel<server::Msg>,
+            open: server::ChannelOpenHandle,
             _: &mut Session,
-        ) -> Result<bool, Self::Error> {
-            Ok(true)
+        ) -> Result<(), Self::Error> {
+            open.accept().await;
+            Ok(())
         }
 
         async fn window_change_request(
@@ -651,7 +656,7 @@ mod tests {
             data: &[u8],
             session: &mut Session,
         ) -> Result<(), Self::Error> {
-            session.data(channel, [b"ran ", data].concat().into())?;
+            session.data(channel, [b"ran ", data].concat())?;
             session.exit_status_request(channel, 3)?;
             session.close(channel)
         }
@@ -668,11 +673,10 @@ mod tests {
             key: key.public_key().clone(),
             size: size.clone(),
         };
-        let config = Arc::new(server::Config {
-            keys: vec![key.clone()],
-            auth_rejection_time: Duration::ZERO,
-            ..Default::default()
-        });
+        let mut config = server::Config::default();
+        config.keys = vec![key.clone()];
+        config.auth_rejection_time = Duration::ZERO;
+        let config = Arc::new(config);
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let address = listener.local_addr().unwrap();

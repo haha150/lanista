@@ -484,12 +484,13 @@ pub mod tests {
     fn a_console_reaches_the_vnc_server() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
         let url = format!("https://{}", listener.local_addr().unwrap());
         let router = axum::Router::new().fallback(proxmox);
         let tls = axum_server::tls_rustls::RustlsConfig::from_config(certificate());
-        runtime
-            .spawn(axum_server::from_tcp_rustls(listener, tls).serve(router.into_make_service()));
+        runtime.spawn(async {
+            let server = axum_server::from_tcp_rustls(listener, tls).unwrap();
+            server.serve(router.into_make_service()).await
+        });
         let t = testing::app(&format!("proxmox_url: {url}\nproxmox_invalid_cert: true\n"));
         let (_, key) = t.user("ALI", 2, false);
         let ticket = |id: &str| {

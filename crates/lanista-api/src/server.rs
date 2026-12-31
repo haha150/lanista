@@ -238,7 +238,7 @@ pub async fn serve(
     app: Arc<App>,
     address: SocketAddr,
     tls: RustlsConfig,
-    handle: axum_server::Handle,
+    handle: axum_server::Handle<SocketAddr>,
 ) -> anyhow::Result<()> {
     startup::begin(&app);
     if !app.is_root
@@ -255,7 +255,7 @@ async fn listen(
     app: Arc<App>,
     address: SocketAddr,
     tls: RustlsConfig,
-    handle: axum_server::Handle,
+    handle: axum_server::Handle<SocketAddr>,
 ) -> io::Result<()> {
     listen_with(address, tls, handle, move |remote, request| {
         self::handle(app.clone(), remote, request)
@@ -267,7 +267,7 @@ async fn listen(
 pub async fn listen_with<F>(
     address: SocketAddr,
     tls: RustlsConfig,
-    handle: axum_server::Handle,
+    handle: axum_server::Handle<SocketAddr>,
     handler: impl Fn(SocketAddr, Request) -> F + Clone + Send + Sync + 'static,
 ) -> io::Result<()>
 where
