@@ -2214,9 +2214,20 @@ paths:
                 limit:
                   type: string
                   description: >-
-                    limit the deploy to VM that match the specified pattern
-                    (must include localhost or no plays will run)
-                  example: JD-kali1
+                    only deploy to these VMs or groups, with commas between
+                    them. `*` and `?` match any text, and `!` leaves a VM out.
+                    The range ID in front of a name is optional. A name that
+                    does not exist is an error
+                  example: kali1
+                exclude:
+                  type: array
+                  items:
+                    type: string
+                    example: web01
+                  description: >-
+                    VMs to leave alone: they are not made, started or changed.
+                    Not for the router, or for a primary domain controller that
+                    is off while other VMs need it
             examples: {}
       responses:
         '201':

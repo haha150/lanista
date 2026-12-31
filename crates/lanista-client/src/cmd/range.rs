@@ -54,9 +54,14 @@ pub fn register(root: &mut Command) {
             ),
             Flag::str(
                 "limit",
-                "limit the deploy to VM that match the specified pattern",
+                "only these VMs or groups, comma separated: web01, 'web*', or '!web01' for all others",
             )
             .short('l'),
+            Flag::slice(
+                "exclude",
+                "leave these VMs alone, comma separated: they are not made, started or changed",
+            )
+            .short('x'),
         ])
         .run(deploy),
     );
@@ -593,6 +598,7 @@ fn deploy(ctx: &mut Ctx, m: &Matches) -> Result<()> {
     let body = json!({
         "tags": m.str("tags"), "force": m.bool("force"), "verbose": m.bool("verbose-ansible"),
         "only_roles": m.str("only-roles").split(',').collect::<Vec<_>>(), "limit": m.str("limit"),
+        "exclude": m.list("exclude"),
     });
     print_result(&ctx.post("/range/deploy", &body)?)
 }

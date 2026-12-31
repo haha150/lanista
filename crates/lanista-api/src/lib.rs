@@ -22,6 +22,7 @@ pub mod console;
 mod contract_tests;
 pub mod default_range;
 pub mod default_roles;
+pub mod deploy_targets;
 pub mod diagnostics;
 pub mod dto;
 pub mod evaluation;

@@ -57,6 +57,25 @@ lanista range deploy -t user-defined-roles
 lanista range deploy -t network,vm-deploy
 ```
 
+## Only Some VMs
+
+`--limit` (`-l`) picks the VMs of a deploy, and `--exclude` (`-x`) leaves some out. Both combine with tags. You can leave out the range
+ID in front of a name.
+
+```shell-session
+lanista range deploy --limit web01,db01
+lanista range deploy --limit 'web*'
+lanista range deploy --exclude web01,db01
+```
+
+- A VM that you leave out is not made, started or changed, even when it is off or broken. DNS keeps its name. `--limit '!web01'` does the same.
+- With `--limit`, the router stays as it is too. Lanista still makes and starts other VMs of the config that are missing or have no address.
+- The router cannot be left out. Neither can the primary domain controller when it is not running and other VMs need it for their domain.
+- A role that waits for a role of a VM you left out runs without waiting.
+- A name that does not exist stops the deploy before it starts. `--limit` also takes the groups that [`lanista range inventory`](cli/range.md#lanista-range-inventory) shows.
+
+In the web UI, tick VMs on the **Range** page, then open **Choose what to deploy** to deploy only these or all others.
+
 ## Common Use Cases
 
 ### Adding a single VM to a range, then configuring it.

@@ -166,6 +166,7 @@
         unmanaged: false
       loop: "{{ lanista }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - 'item.windows is defined'
         - 'item.domain is defined'
         - 'item.domain.role is defined'
@@ -202,6 +203,7 @@
         unmanaged: "{{ item.unmanaged | default(false) }}"
       loop: "{{ lanista }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - 'item.linux is defined or item.macos is defined or (item.windows is defined and (item.domain is defined and item.domain.role is defined and item.domain.role == "member")) or (item.windows is defined and item.domain is undefined)'
 
 - name: Collect VM names
@@ -213,13 +215,16 @@
       ansible.builtin.set_fact:
         range_vms: "{{ ((range_vms | default([])) + [item.vm_name]) }}"
       loop: "{{ lanista }}"
-      when: item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
+      when:
+        - item.vm_name not in lanista_excluded_vms | default([])
+        - item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
 
     - name: Collect managed Windows SSH bootstrap hosts
       ansible.builtin.set_fact:
         windows_ssh_vms: "{{ ((windows_ssh_vms | default([])) + [item.vm_name]) | unique }}"
       loop: "{{ lanista }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - item.windows is defined
         - not item.unmanaged | default(false)
 
@@ -289,6 +294,7 @@
       loop_control:
         label: "{{ item.vm_name }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
         - item.windows is defined
         - not defaults.use_cert_auth | default(false)
@@ -304,6 +310,7 @@
       loop_control:
         label: "{{ item.vm_name }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - item.unmanaged is not defined or (item.unmanaged is defined and not item.unmanaged)
         - (item.linux is defined and item.linux) or (item.macos is defined and item.macos)
 
@@ -1093,6 +1100,7 @@
         vm_name: "{{ item.vm_name }}"
       loop: "{{ lanista }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - item.ansible_groups is defined
         - 'item.linux is defined or item.macos is defined or (item.windows is defined and (item.domain is defined and item.domain.role is defined and item.domain.role == "member")) or (item.windows is defined and item.domain is undefined)'
     - name: Set custom ansible groups for DC VMs
@@ -1106,6 +1114,7 @@
         vm_name: "{{ item.vm_name }}"
       loop: "{{ lanista }}"
       when:
+        - item.vm_name not in lanista_excluded_vms | default([])
         - item.ansible_groups is defined
         - 'item.windows is defined'
         - 'item.domain is defined'
@@ -1133,9 +1142,9 @@
         - '"share" not in ansible_run_tags'
 
 # ==========================================================
-# VMs with anti-sandbox were not touched
+# VMs that were not touched
 # ==========================================================
-- name: Check for VMs with anti-sandbox
+- name: Check for VMs that were left alone
   tags: [always]
   hosts: localhost
   gather_facts: false
@@ -1144,6 +1153,10 @@
       ansible.builtin.debug:
         msg: "Left alone because of anti-sandbox: {{ lanista_hidden_vms | join(', ') }}. Turn it off to change them: lanista antisandbox disable"
       when: lanista_hidden_vms is defined
+    - name: Say which VMs were left out
+      ansible.builtin.debug:
+        msg: "Left out of this deploy: {{ lanista_excluded_vms | join(', ') }}"
+      when: lanista_excluded_vms is defined
 
 # ==========================================================
 # Alert the user on failed office install

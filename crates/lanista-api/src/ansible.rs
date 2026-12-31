@@ -1,6 +1,7 @@
 //! Runs Ansible.
 
 use crate::app::App;
+use crate::deploy_targets::Targets;
 use crate::files;
 use crate::http::Caller;
 use crate::log_history::{self, LogOf};
@@ -55,6 +56,8 @@ pub struct Playbook {
     pub tags: String,
     pub verbose: bool,
     pub limit: String,
+    /// The full names of VMs that the deployment leaves alone.
+    pub excluded: Vec<String>,
     /// Where the output goes. `None`: the `ansible.log` of the range.
     pub log_file: Option<PathBuf>,
 }
@@ -115,15 +118,20 @@ pub fn run_playbook(caller: &Caller, playbook: Playbook) -> Result<String, Ansib
         // Setting them up again would bring back what tells that they are VMs
         let hidden = antisandbox::hidden_vms(app, range)
             .context("unable to find out which VMs use anti-sandbox")?;
+        let excluded = playbook.excluded;
+        if limit.is_empty() && !(hidden.is_empty() && excluded.is_empty()) {
+            vars.insert("lanista_limit_is_automatic".into(), true.into());
+            limit = "all".into();
+        }
+        for vm in hidden.iter().chain(&excluded) {
+            limit += &format!(",!{vm}");
+        }
         if !hidden.is_empty() {
-            if limit.is_empty() {
-                vars.insert("lanista_limit_is_automatic".into(), true.into());
-                limit = "all".into();
-            }
-            for vm in &hidden {
-                limit += &format!(",!{vm}");
-            }
             vars.insert("lanista_hidden_vms".into(), hidden.into());
+        }
+        // Plays on localhost do not know the limit
+        if !excluded.is_empty() {
+            vars.insert("lanista_excluded_vms".into(), excluded.into());
         }
     }
     if !limit.is_empty() && !limit.contains("localhost") {
@@ -197,7 +205,7 @@ pub fn run_range_management(
     tags: &str,
     verbose: bool,
     only_roles: &[String],
-    limit: &str,
+    targets: Targets,
 ) -> Result<String, AnsibleError> {
     let app = &caller.app;
     let range = caller.range()?;
@@ -219,7 +227,8 @@ pub fn run_range_management(
         extra_vars,
         tags: tags.into(),
         verbose,
-        limit: limit.into(),
+        limit: targets.limit,
+        excluded: targets.excluded,
         ..Playbook::default()
     };
     // A mistake in our code must not leave a range that is being deployed forever

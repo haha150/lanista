@@ -107,9 +107,10 @@ lanista range deploy
 With the command: `lanista range config set -f range.yml`, `lanista range plan`, `lanista range deploy`
 
 Did you change one thing in a range that is deployed already? Open **Choose what to deploy** on **Range** or **Builder**, and tick only
-the steps you need, such as `network` for firewall rules. [Deploy tags](tags.md) has common choices.
+the steps you need, such as `network` for firewall rules. [Deploy tags](tags.md) has common choices. On **Range**, tick VMs in the list to
+deploy only these, or all others.
 
-With the command: `lanista range deploy -t network`
+With the command: `lanista range deploy -t network`, `--limit web01` or `--exclude web01`
 
 ## Use your machines
 

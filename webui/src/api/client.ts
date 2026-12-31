@@ -512,6 +512,7 @@ export class LanistaClient {
     if (req.tags) body.tags = req.tags;
     if (req.force) body.force = true;
     if (req.limit) body.limit = req.limit;
+    if (req.exclude?.length) body.exclude = req.exclude;
     if (req.only_roles && req.only_roles.length) body.only_roles = req.only_roles;
     return this.request('POST', '/range/deploy', { scoped: true, json: body });
   }

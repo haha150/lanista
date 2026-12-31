@@ -101,6 +101,8 @@ export interface DeployRequest {
   force?: boolean;
   only_roles?: string[];
   limit?: string;
+  /** VMs to leave alone. */
+  exclude?: string[];
 }
 
 export interface Snapshot {

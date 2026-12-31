@@ -3,6 +3,7 @@
 use crate::access::vms_for_range;
 use crate::app::App;
 use crate::cluster;
+use crate::deploy_targets::{self, Targets};
 use crate::http::{Answer, ApiError, Caller, Ctx, Response, fail, failed, json, ok, result};
 use crate::middleware::admin_endpoint_error;
 use crate::models::{Range, Table, User};
@@ -20,12 +21,13 @@ use lanista_core::record::format_time;
 use lanista_core::{DbError, DbResult, Proxmox};
 use parking_lot::{Condvar, Mutex};
 use regex::Regex;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -289,6 +291,7 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
             )));
         }
     }
+    let targets = deploy_targets(ctx, &caller, &range, &body, tags)?;
     cluster::check_vms_reachable(ctx, &range)?;
     cluster::check_targets(ctx, &range)?;
     match quotas::check_deploy(app, user, range.range_id()) {
@@ -326,11 +329,87 @@ pub fn deploy_range(ctx: &Ctx) -> Answer {
                 &tags,
                 body.force,
                 &body.only_roles,
-                &body.limit,
+                targets,
             );
         })
         .map_err(failed("Cannot start the deployment"))?;
     ok("Range deploy started")
+}
+
+/// Finds the VMs that a deploy is for, and refuses names that do not exist: Ansible only warns about those.
+fn deploy_targets(
+    ctx: &Ctx,
+    caller: &Caller,
+    range: &Range,
+    body: &dto::DeployRangeRequest,
+    tags: &str,
+) -> Result<Targets, ApiError> {
+    if body.limit.trim().is_empty() && body.exclude.is_empty() {
+        return Ok(Targets::default());
+    }
+    let (app, id) = (&ctx.app, range.range_id());
+    let config = if range_config::path(app, id).exists() {
+        range_config::RangeConfig::of(app, id).map_err(|e| bad_request(format!("{e:#}")))?
+    } else {
+        range_config::RangeConfig::default()
+    };
+    let name = |vm: &range_config::Vm| range_config::insert_range_id(&vm.vm_name, id);
+    let vms: Vec<_> = config.lanista.iter().map(name).collect();
+    let router = range_config::router_vm_name(app, range)?;
+    let targets = deploy_targets::resolve(&body.limit, &body.exclude, &vms, &router, id)
+        .map_err(bad_request)?;
+    if !targets.unknown.is_empty() {
+        let output = inventory_command(ctx, range, false)?
+            .arg("--list")
+            .output()
+            .map_err(failed("Cannot read the inventory"))?;
+        let inventory: serde_json::Map<String, Value> =
+            serde_json::from_slice(&output.stdout).map_err(failed("Cannot read the inventory"))?;
+        let is_known = |name: &str| {
+            let meta = inventory.get("_meta");
+            inventory.contains_key(name) || meta.is_some_and(|m| m["hostvars"].get(name).is_some())
+        };
+        let mut unknown = targets.unknown.clone();
+        unknown.retain(|name| !is_known(name));
+        if !unknown.is_empty() {
+            return Err(bad_request(format!(
+                "limit: no such VM or group in this range: {}",
+                unknown.join(", ")
+            )));
+        }
+    }
+
+    // Without its domain, a VM would fail in the middle of the deploy
+    let needs_domain = |tag| ["all", "dcs", "domain-join"].contains(&tag);
+    if targets.limit.is_empty() && tags.split(',').any(needs_domain) {
+        let is_excluded = |vm: &range_config::Vm| targets.excluded.contains(&name(vm));
+        let is_main = |vm: &range_config::Vm| vm.domain.role == "primary-dc";
+        let needed = config.lanista.iter().filter(|dc| {
+            let has_members = config
+                .lanista
+                .iter()
+                .any(|vm| vm.domain.fqdn == dc.domain.fqdn && !is_main(vm) && !is_excluded(vm));
+            is_main(dc) && is_excluded(dc) && has_members
+        });
+        let needed: Vec<_> = needed.map(name).collect();
+        if !needed.is_empty() {
+            let proxmox = caller.proxmox()?;
+            let vms = proxmox::read_vms_for_pool(&proxmox, id)
+                .map_err(failed("failed to get VMs for range"))?;
+            // The state in the list of the pool can be some seconds old
+            let is_on = |name: &str| {
+                let vm = vms.iter().find(|vm| vm.name == name);
+                vm.and_then(|vm| proxmox.vm(&vm.node, vm.vmid).ok())
+                    .is_some_and(|vm| vm.status == "running")
+            };
+            if let Some(dc) = needed.iter().find(|dc| !is_on(dc)) {
+                return Err(bad_request(format!(
+                    "{dc} cannot be left out: other VMs need it for their domain, and it is not running"
+                )));
+            }
+        }
+    }
+    Ok(targets)
 }
 
 pub fn abort_ansible(ctx: &Ctx) -> Answer {
@@ -725,8 +804,9 @@ pub fn put_config(ctx: &Ctx) -> Answer {
     }
 }
 
-pub fn get_ansible_inventory_for_range(ctx: &Ctx) -> Answer {
-    let (app, range, user) = (&ctx.app, ctx.range()?, ctx.user()?);
+/// Asks for the inventory of a range, as the user.
+fn inventory_command(ctx: &Ctx, range: &Range, all_ranges: bool) -> Result<Command, ApiError> {
+    let (app, user) = (&ctx.app, ctx.user()?);
     let secret = app
         .decrypt(user.proxmox_token_secret())
         .map_err(failed("Could not decrypt proxmox token secret"))?;
@@ -735,7 +815,6 @@ pub fn get_ansible_inventory_for_range(ctx: &Ctx) -> Answer {
     command
         .arg("-i")
         .arg(app.path("ansible/range-management/dynamic-inventory"))
-        .args(["--list", "-y"])
         .env(
             "ANSIBLE_HOME",
             app.path(format!("users/{}/.ansible", user.proxmox_username())),
@@ -759,11 +838,14 @@ pub fn get_ansible_inventory_for_range(ctx: &Ctx) -> Answer {
         )
         .env("LANISTA_RANGE_NUMBER", range.range_number().to_string())
         .env("LANISTA_RANGE_ID", range.range_id())
-        .env(
-            "LANISTA_RETURN_ALL_RANGES",
-            (ctx.query("allranges") == "true").to_string(),
-        )
+        .env("LANISTA_RETURN_ALL_RANGES", all_ranges.to_string())
         .env("LANISTA_USER_IS_ADMIN", user.is_admin().to_string());
+    Ok(command)
+}
+
+pub fn get_ansible_inventory_for_range(ctx: &Ctx) -> Answer {
+    let mut command = inventory_command(ctx, &ctx.range()?, ctx.query("allranges") == "true")?;
+    command.args(["--list", "-y"]);
     let run = || -> std::io::Result<(bool, String)> {
         // One pipe for both, so that warnings stand where they belong
         let (mut reader, writer) = std::io::pipe()?;
@@ -1579,6 +1661,62 @@ mod tests {
             log.contains("range_id") && !log.contains("only_roles"),
             "{log}"
         );
+        // Names are completed, and wrong ones are refused before anything starts
+        let config = "lanista:\n- {vm_name: '{{ range_id }}-web'}\n- {vm_name: '{{ range_id }}-dc', domain: {fqdn: a.b, role: primary-dc}}\n- {vm_name: '{{ range_id }}-pc', domain: {fqdn: a.b, role: member}}\n";
+        fs::write(range_config::path(&t, "DEPLOYTEST"), config).unwrap();
+        t.program(
+            "ansible-inventory",
+            "echo '{\"_meta\": {\"hostvars\": {\"old\": {}}}, \"windows\": {}}'",
+        );
+        for (body, want) in [
+            (json!({"limit": "web"}), "--limit DEPLOYTEST-web,localhost"),
+            (
+                json!({"limit": "windows,old"}),
+                "--limit windows,old,localhost",
+            ),
+            (
+                json!({"exclude": ["web"]}),
+                "--limit all,!DEPLOYTEST-web,localhost",
+            ),
+            (
+                json!({"limit": "!web"}),
+                "\"lanista_excluded_vms\":[\"DEPLOYTEST-web\"]",
+            ),
+            (
+                json!({"exclude": ["dc"], "tags": "network"}),
+                "!DEPLOYTEST-dc",
+            ),
+        ] {
+            assert_eq!(t.call("POST", "/range/deploy", &key, body).0, 200);
+            deployments.wait_for_end(&range, Duration::from_secs(20));
+            let log = fs::read_to_string(t.path("ranges/DEPLOYTEST/ansible.log")).unwrap();
+            assert!(log.contains(want), "{want}: {log}");
+        }
+        for (body, want) in [
+            (
+                json!({"limit": "web,wbe"}),
+                "no such VM or group in this range: wbe",
+            ),
+            (
+                json!({"exclude": ["wbe"]}),
+                "no such VM in the range config: wbe",
+            ),
+            (
+                json!({"exclude": ["router-debian13-x64"]}),
+                "The router cannot be left out",
+            ),
+            (
+                json!({"exclude": ["dc"]}),
+                "DEPLOYTEST-dc cannot be left out",
+            ),
+        ] {
+            let (status, answer) = t.call("POST", "/range/deploy", &key, body);
+            let text = answer["error"].as_str().unwrap_or_default();
+            assert!(
+                status == 400 && text.contains(want),
+                "{want}: {status} {answer}"
+            );
+        }
         assert_eq!(deploy("exec sleep 60").0, 200);
         assert_eq!(state(&t, &range), DEPLOYING);
         // Not with deploy(): the program may be about to start, and must not be written to then
@@ -1589,7 +1727,10 @@ mod tests {
         assert_eq!(answer["result"], "Ansible process aborted");
         assert!(!deployments.has(&range));
         assert_eq!(state(&t, &range), ABORTED);
-        assert_eq!(history(), "success failure success aborted");
+        assert_eq!(
+            history(),
+            format!("success failure success{} aborted", " success".repeat(5))
+        );
     }
 
     /// Access of users and of groups, with a router that is on, off or missing.

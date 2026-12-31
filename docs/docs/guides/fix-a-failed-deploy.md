@@ -38,6 +38,8 @@ lanista range deploy --limit pc01
 lanista range deploy -t user-defined-roles --limit pc01
 ```
 
+Or finish the others first and look at the broken machine later: `lanista range deploy --exclude pc01`.
+
 ## 3. Find the error in this list
 
 | The error says | Reason | What to do |

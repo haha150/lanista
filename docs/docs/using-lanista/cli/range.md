@@ -557,7 +557,9 @@ lanista range deploy [flags]
 ```bash
 lanista range deploy
 # Only run the Ansible roles, and only on one VM
-lanista range deploy -t user-defined-roles -l JD-web01
+lanista range deploy -t user-defined-roles -l web01
+# Everything except two VMs, which stay as they are
+lanista range deploy --exclude web01,db01
 # Another range than your default one
 lanista range deploy -r LAB1
 ```
@@ -566,8 +568,9 @@ lanista range deploy -r LAB1
 
 | Option | Meaning |
 | --- | --- |
+| `-x`, `--exclude <a,b,…>` | leave these VMs alone, comma separated: they are not made, started or changed |
 | `--force` | force the deployment if testing is enabled (default: false) |
-| `-l`, `--limit <text>` | limit the deploy to VM that match the specified pattern |
+| `-l`, `--limit <text>` | only these VMs or groups, comma separated: web01, 'web\*', or '!web01' for all others |
 | `--only-roles <text>` | limit the user defined roles to be run to this comma separated list of roles |
 | `-t`, `--tags <text>` | the ansible tags to run for this deploy (default: all) |
 | `-v`, `--verbose-ansible` | enable verbose output from ansible during the deploy (default: false) |

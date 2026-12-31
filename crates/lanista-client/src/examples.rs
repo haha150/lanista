@@ -371,7 +371,9 @@ const TEXT: &str = r#"
 = range deploy
   lanista range deploy
   # Only run the Ansible roles, and only on one VM
-  lanista range deploy -t user-defined-roles -l JD-web01
+  lanista range deploy -t user-defined-roles -l web01
+  # Everything except two VMs, which stay as they are
+  lanista range deploy --exclude web01,db01
   # Another range than your default one
   lanista range deploy -r LAB1
 

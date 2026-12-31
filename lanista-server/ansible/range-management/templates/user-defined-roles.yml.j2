@@ -18,7 +18,7 @@
     - name: Check if {{ item.vm_name }} is in the inventory
       ansible.builtin.fail:
         msg: "{{ item.vm_name }} is not in the Ansible inventory. Perhaps the VM is not built yet and you need to do a full deploy?"
-      when: '"{{ item.vm_name }}" not in groups["all"]'
+      when: '"{{ item.vm_name }}" not in groups["all"] + (lanista_excluded_vms | default([]))'
 {% endif %}
 - name: Run user-defined roles
   tags: [user-defined-roles]

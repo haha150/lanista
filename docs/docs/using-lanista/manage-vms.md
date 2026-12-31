@@ -53,6 +53,7 @@ lanista range rm --all                    # deletes them too
 ```
 
 - The next deploy makes the missing VMs again. It also runs on the VM that stayed, with its roles, and can change back what you set by hand.
+  `lanista range deploy --exclude logs` [leaves it alone](tags.md#only-some-vms).
 - Don't keep a VM of a Windows domain without its domain controller: the new domain does not know it.
 - In testing mode, stop testing first. That sets the VM back to its snapshot, unless `testing.snapshot` is off for it.
 - The [end date](../administration/schedule-and-end-date.md) of a range, `lanista vm destroy` and deleting the range or its user do not leave the VM.

@@ -726,6 +726,12 @@ def test_ticked_machines(browser, key):
     p.wait_for_timeout(500)
     assert "Only on: X-web01, X-pc01" in s.dialogs[-1], s.dialogs
     assert asked == [{"tags": "user-defined-roles", "limit": "X-web01"}, {"name": "X-pc01"}, {"limit": "X-web01,X-pc01"}], asked
+    p.locator("text=Choose what to deploy").click()
+    p.get_by_label("deploy all others").check()
+    p.locator("button", has_text="Deploy only a part").click()
+    p.wait_for_timeout(500)
+    assert "All except: X-web01, X-pc01" in s.dialogs[-1] and asked[-1] == {"exclude": ["X-web01", "X-pc01"]}, (s.dialogs, asked)
+    s.shot("all-except-ticked")
 
     s.open("connect")
     with p.expect_download() as d:

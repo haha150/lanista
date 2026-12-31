@@ -23,6 +23,7 @@ export function RangePage() {
   const [alsoKept, setAlsoKept] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [limit, setLimit] = useState('');
+  const [except, setExcept] = useState(false);
   const [force, setForce] = useState(false);
   const [updating, setUpdating] = useState(false);
 
@@ -35,6 +36,7 @@ export function RangePage() {
   const target = selected.size ? `${selected.size} selected VM(s)` : 'all VMs';
   // Ticked VMs count for every button of the page
   const only = selected.size ? [...selected].join(',') : limit.trim();
+  const exclude = except ? [...selected] : [];
   const runRoles = () =>
     act(() => client.deploy({ tags: 'user-defined-roles', limit: selected.size ? only : '', force }), `Run the Ansible roles of ${target} again, with the settings that are in the saved config?`);
   const updateWindows = () =>
@@ -87,7 +89,7 @@ export function RangePage() {
             <button
               className="primary"
               disabled={action.busy || busy}
-              onClick={() => act(() => client.deploy({ tags: tags.join(','), limit: only, force }), ['Deploy the range?', partText(tags), only && `Only on: ${only.split(',').join(', ')}`].filter(Boolean).join('\n\n'))}
+              onClick={() => act(() => client.deploy({ tags: tags.join(','), limit: exclude.length ? '' : only, exclude, force }), ['Deploy the range?', partText(tags), only && `${exclude.length ? 'All except' : 'Only on'}: ${only.split(',').join(', ')}`].filter(Boolean).join('\n\n'))}
             >
               {busy ? 'Deploying…' : tags.length || only ? 'Deploy only a part' : 'Deploy'}
             </button>
@@ -167,9 +169,17 @@ export function RangePage() {
           <DeployTags value={tags} onChange={setTags} />
           <div className="row wrap">
             {selected.size ? (
-              <span>Only on the {selected.size} VM(s) you ticked below</span>
+              <>
+                <span>You ticked {selected.size} VM(s) below:</span>
+                <label>
+                  <input type="radio" name="ticked" checked={!except} onChange={() => setExcept(false)} /> deploy only these
+                </label>
+                <label>
+                  <input type="radio" name="ticked" checked={except} onChange={() => setExcept(true)} /> deploy all others, and leave these alone
+                </label>
+              </>
             ) : vms.length ? (
-              <span>To deploy only some VMs, tick them below, or write a pattern:</span>
+              <span>To deploy only some VMs, tick them below, or write their names:</span>
             ) : null}
             {selected.size ? null : <input aria-label="Only these VMs" placeholder="for example web*" value={limit} onChange={(e) => setLimit(e.target.value)} />}
             <label>

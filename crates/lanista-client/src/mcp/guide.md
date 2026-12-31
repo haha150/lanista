@@ -28,7 +28,7 @@ Lanista builds cyber ranges: networks of VMs on a Proxmox server, for training, 
 - A deploy does not change the CPUs, RAM, VLAN or template of a VM that exists, and does not remove VMs that are no
   longer in the config. Delete such a VM with `destroyVM` first, after asking the user.
 - `tags` in `deployRange` runs only a part, for example `user-defined-roles` with `only_roles`. See the guide `tags`.
-- `limit` in `deployRange` picks VMs, and must include `localhost`: `localhost:JD-web01`.
+- `limit` in `deployRange` picks VMs, for example `web01` or `web*`. `exclude` leaves VMs alone: `["web01"]`.
 
 ## When a deploy fails
 

@@ -201,6 +201,9 @@ pub struct DeployRangeRequest {
     pub only_roles: Vec<String>,
     #[serde(skip_serializing_if = "empty")]
     pub limit: String,
+    /// The VMs to leave alone.
+    #[serde(skip_serializing_if = "empty")]
+    pub exclude: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

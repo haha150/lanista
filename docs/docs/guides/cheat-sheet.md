@@ -29,6 +29,7 @@ the [CLI reference](../using-lanista/cli.md).
 | Allow a port | `lanista range config rule add web --from 20 --to web01 --ports 80,443` |
 | See what a deploy would do | `lanista range plan` |
 | Deploy | `lanista range deploy` |
+| Deploy all but one VM | `lanista range deploy --exclude web01` |
 | Follow the log | `lanista range logs -f` |
 | Only run the roles, on one VM | `lanista range deploy -t user-defined-roles --limit web01` |
 | See what went wrong | `lanista range errors` |
