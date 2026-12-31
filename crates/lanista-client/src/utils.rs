@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
-use crate::ansible_log::Handled;
+use crate::ansible_log::{Handled, is_failure};
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, FixedOffset, Local, TimeZone};
 use regex::Regex;
@@ -295,12 +295,11 @@ pub fn tar_directory(path: &Path) -> Result<Vec<u8>> {
     Ok(tar.into_inner()?)
 }
 
-static FATAL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^fatal:.*$|^failed:.*$|^ERROR! .*$").expect("fixed pattern"));
 static UNREACHABLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"fatal: ([^:]+): UNREACHABLE!").expect("fixed pattern"));
-static MISSING_ROLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"the role '([\w._-]+)'").expect("fixed pattern"));
+static MISSING_ROLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:ERROR! t|\[ERROR\]: T)he role '([\w._-]+)'").expect("fixed pattern")
+});
 
 /// The errors in an Ansible log that neither Ansible nor the playbook dealt with.
 pub fn fatal_errors(log: &str) -> Vec<&str> {
@@ -312,7 +311,7 @@ pub fn fatal_errors(log: &str) -> Vec<&str> {
     for (at, line) in lines
         .iter()
         .enumerate()
-        .filter(|(_, line)| FATAL.is_match(line))
+        .filter(|(_, line)| is_failure(line))
     {
         let ignored = lines
             .get(at + 1)
@@ -380,7 +379,7 @@ fn template_log(log: &str, verbose: bool, now: &str) -> String {
             out += &format!("{now} Waiting for the VM to boot and complete initial setup...\n");
             continue;
         }
-        if line.contains("ERROR! the role '") && line.contains("was not found in") {
+        if MISSING_ROLE.is_match(line) && line.contains("was not found in") {
             if verbose {
                 out += &format!("{line}\n");
             }
@@ -655,6 +654,8 @@ mod tests {
             "{out}"
         );
         assert!(template_log(log, true, "NOW").starts_with("noise\n"));
+        let new = "x: [ERROR]: The role 'my.role' was not found in: /x";
+        assert!(template_log(new, false, "NOW").contains("lanista ansible role add my.role\n"));
     }
 
     #[test]

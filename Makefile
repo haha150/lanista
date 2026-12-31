@@ -11,7 +11,8 @@ TAGS      ?=
 OUT       ?= test/out
 VENV      ?= .venv
 TOOLS     ?= .tools
-PACKER_VERSION ?= 1.9.5
+PACKER_VERSION := 1.9.5
+PACKER_SHA256 := 6f8272658a6d606583c2b3deaad272233db6e84a6ee651bf17a0d46d8cea4a9c
 
 # Build tools for Linux x86_64, each checked against its SHA-256. The Rust version is in rust-toolchain.toml.
 ZIG_VERSION := 0.17.1
@@ -151,6 +152,7 @@ $(VENV)/.ok: test/tools/requirements.txt
 $(PACKER):
 	@mkdir -p $(TOOLS)
 	curl -fsSL -o $(TOOLS)/packer.zip https://releases.hashicorp.com/packer/$(PACKER_VERSION)/packer_$(PACKER_VERSION)_linux_amd64.zip
+	echo "$(PACKER_SHA256)  $(TOOLS)/packer.zip" | sha256sum -c --quiet -
 	cd $(TOOLS) && python3 -c "import zipfile; zipfile.ZipFile('packer.zip').extract('packer')" && chmod +x packer && rm packer.zip
 
 # $(call fetch,url,sha256): unpack an archive with one top directory into the directory of the target

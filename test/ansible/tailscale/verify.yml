@@ -30,7 +30,7 @@
     - name: Package, repository, forwarding
       ansible.builtin.assert:
         that:
-          - sec.version | regex_search('^[0-9]+\.[0-9]+\.[0-9]+')
+          - sec.version | regex_search('^[0-9]+\.[0-9]+\.[0-9]+') is not none
           - "'https://pkgs.tailscale.com/stable/debian trixie main' in sec.repo"
           - sec.forward.startswith('1')
 

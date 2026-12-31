@@ -5,7 +5,6 @@ skip_list:
 
 mock_roles:
   - lae.proxmox
-  - geerlingguy.packer
 
 extra_vars:
   range_id: "JD"

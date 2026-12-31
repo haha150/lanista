@@ -77,7 +77,8 @@
     validate_certs: false
     node: "{{ effective_target_node }}"
     vmid: "{{ vm_id }}"
-    description: '{ "groups": [{{ vm_groups }}] }'
+    # vm_groups can end with a comma: as YAML that is fine, and it becomes proper JSON
+    description: "{{ ('{ \"groups\": [' ~ vm_groups ~ '] }') | from_yaml | to_json }}"
     # This must be set to update the config
     update: true
   when: clone_vm is changed and clone_vm.vmid != -1
@@ -95,7 +96,7 @@
         validate_certs: false
         node: "{{ effective_target_node }}"
         name: "{{ vm_name }}"
-        description: '{ "groups": [{{ vm_groups }}] }'
+        description: "{{ ('{ \"groups\": [' ~ vm_groups ~ '] }') | from_yaml | to_json }}"
         update: true
   rescue:
     - name: Pause a little more to allow the vmid to become populated
@@ -113,7 +114,7 @@
         validate_certs: false
         node: "{{ effective_target_node }}"
         name: "{{ vm_name }}"
-        description: '{ "groups": [{{ vm_groups }}] }'
+        description: "{{ ('{ \"groups\": [' ~ vm_groups ~ '] }') | from_yaml | to_json }}"
         update: true
 
 - name: Update the VM's options

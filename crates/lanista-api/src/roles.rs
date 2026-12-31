@@ -23,7 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 /// The roles and collections of `ansible/requirements.yml`. Deployments fail without them.
-const CORE_ROLES: &[&str] = &["lae.proxmox", "geerlingguy.packer"];
+const CORE_ROLES: &[&str] = &["lae.proxmox"];
 const CORE_COLLECTIONS: &[&str] = &[
     "ansible.windows",
     "ansible.posix",

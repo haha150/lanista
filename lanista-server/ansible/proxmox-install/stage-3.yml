@@ -17,6 +17,9 @@
       ansible.builtin.meta: end_play
       when: stat_result.stat.exists
 
+    - name: Install Packer
+      ansible.builtin.include_tasks: tasks/packer.yml
+
     # These have to be present for the pve_acls to work
     - name: Configure Proxmox pools (SHARED)
       proxmox_pool:
@@ -38,8 +41,6 @@
 
               ████████████████████████████████████████████████░░░░░░░░░░░░ 80%
   roles:
-    - role: geerlingguy.packer
-      packer_version: "1.9.5"
     - role: lae.proxmox
       pve_group: "{{ proxmox_node }}"
       pve_run_system_upgrades: false

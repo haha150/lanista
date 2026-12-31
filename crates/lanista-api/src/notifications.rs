@@ -9,9 +9,7 @@ use crate::app::App;
 use crate::range_config;
 use anyhow::Context;
 use chrono::{Local, SecondsFormat};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
 use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -133,8 +131,6 @@ fn duration_text(duration: Duration) -> String {
 /// The lines about fatal errors in the output of Ansible, without those that are ignored.
 fn fatal_errors(output: &str) -> Vec<String> {
     let handled = lanista_core::ansible_log::Handled::new(output);
-    static FATAL: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new("^(fatal:|failed:|ERROR! )").expect("a valid pattern"));
     // This task always fails when the server needs a restart, and is repeated then
     const TASK: &str = "TASK [Promote this server to Additional DC 2]";
     const RESTART: &str = "Unhandled exception while executing module: Verification of prerequisites for Domain Controller promotion failed. Role change is in progress or this computer needs to be restarted";
@@ -143,7 +139,10 @@ fn fatal_errors(output: &str) -> Vec<String> {
         let is_ignored = lines.get(i + 1).is_some_and(|l| l.ends_with("...ignoring"));
         let before = &lines[i.saturating_sub(2)..i];
         let is_expected = line.contains(RESTART) && before.iter().any(|l| l.contains(TASK));
-        FATAL.is_match(line) && !is_ignored && !is_expected && !handled.has(i, line)
+        lanista_core::ansible_log::is_failure(line)
+            && !is_ignored
+            && !is_expected
+            && !handled.has(i, line)
     };
     let errors = lines.iter().enumerate().filter(|(i, l)| is_real(*i, l));
     errors

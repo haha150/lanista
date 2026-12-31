@@ -309,6 +309,14 @@ mod tests {
     }
 
     #[test]
+    fn installer_gets_the_same_packer() {
+        let tasks =
+            include_str!("../../../lanista-server/ansible/proxmox-install/tasks/packer.yml");
+        let url = format!("/packer/{MIN_PACKER}/packer_{MIN_PACKER}_linux_amd64.zip\n");
+        assert!(tasks.contains(&url) && tasks.contains(&format!("sha256:{PACKER_SHA256}\n")));
+    }
+
+    #[test]
     fn packer_needs_its_checksum() {
         let dir = tempfile::tempdir().unwrap();
         let (source, target) = (dir.path().join("source.zip"), dir.path().join("packer"));

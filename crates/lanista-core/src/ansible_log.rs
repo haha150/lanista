@@ -2,6 +2,22 @@
 
 use std::collections::HashMap;
 
+/// The text of an error of Ansible itself: `ERROR! …`, since ansible-core 2.19 `[ERROR]: …`.
+pub fn own_error(line: &str) -> Option<&str> {
+    let text = line
+        .strip_prefix("ERROR!")
+        .or_else(|| line.strip_prefix("[ERROR]:"))?;
+    Some(text.trim_start())
+}
+
+/// Is this line about a failure? Whether the playbook dealt with it is another question.
+pub fn is_failure(line: &str) -> bool {
+    // Since 2.19 a failed task has two lines. The one that starts with "fatal" or "failed" names the host.
+    line.starts_with("fatal:")
+        || line.starts_with("failed:")
+        || own_error(line).is_some_and(|text| !text.starts_with("Task failed"))
+}
+
 /// The hosts that ended well, from the summary (`PLAY RECAP`) of each run in a log. What failed on them before was
 /// ignored or rescued: a VM that drops the connection while Windows resets itself, for example.
 pub struct Handled<'a>(Vec<(usize, HashMap<&'a str, bool>)>);
@@ -35,7 +51,7 @@ impl<'a> Handled<'a> {
         let host = line
             .split_once('[')
             .and_then(|(_, rest)| rest.split_once(']'));
-        let Some((host, _)) = host.filter(|_| !line.starts_with("ERROR!")) else {
+        let Some((host, _)) = host.filter(|_| own_error(line).is_none()) else {
             return false;
         };
         let host = host.split(" -> ").next().unwrap_or(host);
@@ -47,6 +63,27 @@ impl<'a> Handled<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_of_old_and_new_versions() {
+        for line in [
+            "ERROR! the role 'a' was not found",
+            "[ERROR]: The role 'a' was not found",
+            "fatal: [x]: FAILED!",
+            "failed: [x] (item=1)",
+        ] {
+            assert!(is_failure(line), "{line}");
+        }
+        for line in [
+            "[ERROR]: Task failed: Module failed: non-zero return code",
+            "[WARNING]: x",
+            "ok: [x]",
+            "",
+        ] {
+            assert!(!is_failure(line), "{line}");
+        }
+        assert_eq!(own_error("[ERROR]: no"), own_error("ERROR! no"));
+    }
 
     #[test]
     fn summary_of_a_run() {

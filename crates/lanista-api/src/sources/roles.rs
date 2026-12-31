@@ -13,6 +13,7 @@ use crate::app::App;
 use crate::dto::BlueprintCreatedResponseAnsibleResult as AnsibleResult;
 use crate::range_config;
 use anyhow::{Context, bail};
+use lanista_core::ansible_log::own_error;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -303,9 +304,9 @@ fn role_results(output: &str) -> Vec<AnsibleResult> {
             });
             continue;
         }
-        let upper = line.to_uppercase();
-        if upper.starts_with("ERROR") && !upper.starts_with("ERROR! - YOU CAN USE --IGNORE-ERRORS")
-        {
+        let is_advice =
+            own_error(line).is_some_and(|e| e.starts_with("- you can use --ignore-errors"));
+        if (own_error(line).is_some() || line.to_uppercase().starts_with("ERROR")) && !is_advice {
             results.push(failure("", "", line.into()));
         }
     }
@@ -321,8 +322,8 @@ fn role_results(output: &str) -> Vec<AnsibleResult> {
 fn collection_results(output: &str) -> Vec<AnsibleResult> {
     let mut results: Vec<AnsibleResult> = Vec::new();
     for line in output.lines().map(str::trim) {
-        if let Some(error) = line.strip_prefix("ERROR!") {
-            results.push(failure("", "", error.trim_start().into()));
+        if let Some(error) = own_error(line) {
+            results.push(failure("", "", error.into()));
         } else if line.starts_with("Installing '") || line.contains("was installed successfully") {
             let Some(quoted) = line.split('\'').nth(1).filter(|q| !q.is_empty()) else {
                 continue;
@@ -422,7 +423,8 @@ mod tests {
             - a.docker (6.0.0) was installed successfully\n[WARNING]: - b.c (1.0) is already installed - use --force\n\
             - the role d.e is already installed, skipping.\n[DEPRECATION WARNING]: ERROR\n[WARNING]: something\n\
             [WARNING]: - x.y was NOT installed successfully: - sorry, x.y was not found\n\
-            ERROR! - you can use --ignore-errors to skip failed roles\nERROR! Unexpected\n";
+            ERROR! - you can use --ignore-errors to skip failed roles\nERROR! Unexpected\n\
+            [ERROR]: - you can use --ignore-errors to skip failed roles\n[ERROR]: New\n";
         let results: Vec<_> = role_results(output)
             .into_iter()
             .map(|r| (r.name, r.version, r.ok, r.error))
@@ -437,6 +439,7 @@ mod tests {
                 row("d.e", "", true, skipped),
                 row("x.y", "", false, "- sorry, x.y was not found"),
                 row("", "", false, "ERROR! Unexpected"),
+                row("", "", false, "[ERROR]: New"),
             ]
         );
         let output = "Installing 'c.general:9.0.0' to '/x'\nc.general:9.0.0 was installed successfully\n\

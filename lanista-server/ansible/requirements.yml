@@ -51,7 +51,3 @@ roles:
     git: https://github.com/lae/ansible-role-proxmox
     commit: a83346eff8ee4e63f972dd87078ed9369e000658
     stay: "1.10.1 leaves the enterprise repository enabled on Proxmox 8, and the install fails"
-  - name: geerlingguy.packer
-    version: 1.0.2
-    git: https://github.com/geerlingguy/ansible-role-packer
-    commit: ea7446da235640e8c2add4bb6da5fd328ae091ea

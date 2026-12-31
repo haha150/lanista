@@ -1,0 +1,34 @@
+- name: Look for Packer
+  ansible.builtin.stat:
+    path: /usr/local/bin/packer
+  register: packer_program
+
+- name: Install Packer
+  when: not packer_program.stat.exists
+  block:
+    - name: Install unzip
+      ansible.builtin.apt:
+        name: unzip
+
+    # The same version and checksum as crates/lanista-server/src/dependency_updates.rs
+    - name: Download Packer
+      ansible.builtin.get_url:
+        url: https://releases.hashicorp.com/packer/1.9.5/packer_1.9.5_linux_amd64.zip
+        checksum: sha256:6f8272658a6d606583c2b3deaad272233db6e84a6ee651bf17a0d46d8cea4a9c
+        dest: /root/packer.zip
+        mode: "0600"
+
+    - name: Unpack Packer
+      ansible.builtin.unarchive:
+        src: /root/packer.zip
+        dest: /usr/local/bin
+        include: [packer]
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Remove the download
+      ansible.builtin.file:
+        path: /root/packer.zip
+        state: absent
