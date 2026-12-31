@@ -473,7 +473,7 @@ function NodeSelect({ value, nodes, onChange }: { value: string; nodes: ClusterN
 
 /** What most VMs do not need. */
 function MoreSettings({ vm, onChange }: { vm: BuilderVM; onChange: (c: VMChange) => void }) {
-  const [open] = useState(!!(vm.autologonUser || vm.autologonPassword || vm.additionalTools || vm.sysprep || vm.dnsNames.length || !vm.testing.snapshot || !vm.testing.blockInternet));
+  const [open] = useState(!!(vm.autologonUser || vm.autologonPassword || vm.additionalTools || vm.sysprep || vm.dnsNames.length || !vm.testing.snapshot || !vm.testing.blockInternet || vm.keep));
   const check = (label: string, checked: boolean, change: (on: boolean) => VMChange) => (
     <label className="check small">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(change(e.target.checked))} /> <span>{label}</span>
@@ -509,6 +509,7 @@ function MoreSettings({ vm, onChange }: { vm: BuilderVM; onChange: (c: VMChange)
       </Field>
       {check('Testing mode takes a snapshot, and goes back to it at the end', vm.testing.snapshot, (snapshot) => ({ testing: { ...vm.testing, snapshot } }))}
       {check('Testing mode cuts it off from the internet', vm.testing.blockInternet, (blockInternet) => ({ testing: { ...vm.testing, blockInternet } }))}
+      {check('Keep this VM when you delete all VMs of the range', vm.keep, (keep) => ({ keep }))}
     </details>
   );
 }

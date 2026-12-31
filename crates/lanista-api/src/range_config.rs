@@ -41,6 +41,8 @@ pub struct Vm {
     /// Names, or objects with `name` and `depends_on`.
     pub roles: Value,
     pub force_ip: bool,
+    /// Deleting the VMs of the range leaves this one.
+    pub keep: bool,
     #[serde(deserialize_with = "text")]
     pub target_node: String,
 }

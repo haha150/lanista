@@ -62,7 +62,7 @@ the [CLI reference](../using-lanista/cli.md).
 | I want to | Command |
 | --- | --- |
 | Delete one VM | `lanista vm destroy web01` |
-| Delete all VMs, keep the config | `lanista range rm` |
+| Delete all VMs, keep the config | `lanista range rm`, with `--all` also the VMs [to keep](../using-lanista/manage-vms.md#keep-a-vm) |
 | Delete the range too | `lanista range rm-range --force` |
 
 ## For admins

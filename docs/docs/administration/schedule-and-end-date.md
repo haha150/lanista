@@ -47,7 +47,7 @@ What happens at these times:
 ## End date
 
 > [!WARNING]
-> At the end date Lanista deletes **all VMs of the range with everything on them**, like `lanista range rm`. This cannot be undone.
+> At the end date Lanista deletes **all VMs of the range with everything on them**, like `lanista range rm --all`. This cannot be undone.
 
 
 ```bash

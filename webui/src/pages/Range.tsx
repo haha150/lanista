@@ -20,6 +20,7 @@ export function RangePage() {
   const range = useAsync(() => client.getRange(), [client]);
   const action = useAction();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [alsoKept, setAlsoKept] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [limit, setLimit] = useState('');
   const [force, setForce] = useState(false);
@@ -284,14 +285,18 @@ export function RangePage() {
       {r?.rangeID && vms.length > 0 ? (
         <Card title="Start over">
           <p className="small">
-            Deletes every VM in {r.rangeID} with everything on it. The range and its config stay, so you can deploy again.
+            Deletes the VMs in {r.rangeID} with everything on them. The range and its config stay, so you can deploy again. VMs that the config
+            says to keep stay too, with the router.
           </p>
+          <label className="check small">
+            <input type="checkbox" checked={alsoKept} onChange={(e) => setAlsoKept(e.target.checked)} /> <span>Also delete the VMs to keep</span>
+          </label>
           <button
             className="danger"
             disabled={action.busy || busy}
             onClick={() => {
               const id = r.rangeID ?? '';
-              if (confirmByTyping(`Delete all ${vms.length} VMs of range ${id}?`, id)) void act(() => client.destroyRangeVMs(id));
+              if (confirmByTyping(`Delete the VMs of range ${id}${alsoKept ? ', also those to keep' : ''}?`, id)) void act(() => client.destroyRangeVMs(id, alsoKept));
             }}
           >
             Delete all VMs

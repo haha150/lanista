@@ -1796,6 +1796,9 @@ paths:
         Stops and deletes all the range VMs. Used to start fresh. This endpoint
         keeps the range object in the database.
 
+        VMs with `keep: true` in the config stay, and then the router too. The answer
+        names them. In testing mode this is refused when there are such VMs.
+
         Use rangeID in the path to specify which range to delete VMs from.
         Use userID to delete VMs from a different user's range (admins only).
       operationId: deleteRangeVMs
@@ -1809,6 +1812,13 @@ paths:
           example: {}
           schema:
             $ref: '#/components/schemas/rangeID'
+        - name: all
+          in: query
+          description: Also delete the VMs with `keep` in the config
+          required: false
+          schema:
+            type: boolean
+            default: false
         - name: userID
           in: query
           description: >

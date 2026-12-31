@@ -186,7 +186,7 @@ pub fn register(root: &mut Command) {
     );
 }
 
-fn vm_flags() -> [Flag; 21] {
+fn vm_flags() -> [Flag; 22] {
     [
         Flag::str(
             "template",
@@ -262,6 +262,10 @@ fn vm_flags() -> [Flag; 21] {
             "cut the VM off from the internet while testing",
         )
         .default("true"),
+        Flag::bool(
+            "keep",
+            "leave the VM when 'lanista range rm' deletes the others",
+        ),
         FORCE,
     ]
 }
@@ -290,6 +294,7 @@ struct Wanted {
     dns: Option<Vec<String>>,
     testing_snapshot: Option<bool>,
     testing_block_internet: Option<bool>,
+    keep: Option<bool>,
     packages: Option<Vec<String>>,
     roles: Option<Vec<String>>,
     role_vars: Vec<String>,
@@ -333,6 +338,7 @@ fn given(ctx: &Ctx, m: &Matches) -> Result<Wanted> {
         dns: names("dns"),
         testing_snapshot: switch("testing-snapshot"),
         testing_block_internet: switch("testing-block-internet"),
+        keep: switch("keep"),
         packages: names("packages"),
         roles: names("roles"),
         role_vars: m.list("role-var").to_vec(),
@@ -610,6 +616,11 @@ impl Config {
             None => {}
         }
         set_testing(vm, wanted);
+        match wanted.keep {
+            Some(true) => drop(vm.insert("keep".into(), true.into())),
+            Some(false) => drop(vm.shift_remove("keep")),
+            None => {}
+        }
         if let Some(roles) = &wanted.roles {
             set_roles(vm, roles);
         }
@@ -1333,6 +1344,7 @@ network:
         all.sysprep = Some(true);
         all.dns = names(&["www.corp.lab", "*.corp.lab"]);
         all.testing_snapshot = Some(false);
+        all.keep = Some(true);
         let text = edit(OWN, 0, all.clone()).unwrap();
         check(
             &text,
@@ -1343,6 +1355,7 @@ network:
                 "sysprep: true",
                 "dns_rewrites:\n      - www.corp.lab\n      - '*.corp.lab'",
                 "testing:\n      snapshot: false\n      block_internet: true",
+                "keep: true",
             ],
         );
         // The password stays when only the user changes, and the other half of the testing settings too
@@ -1363,12 +1376,20 @@ network:
             additional_tools: Some(false),
             dns: names(&[]),
             testing_snapshot: Some(true),
+            keep: Some(false),
             ..login("", None)
         };
         let text = edit(&text, 0, undo).unwrap();
         check(
             &text,
-            &["!tools", "!autologon", "!dns_rewrites", "!testing", "gpos"],
+            &[
+                "!tools",
+                "!autologon",
+                "!dns_rewrites",
+                "!testing",
+                "!keep:",
+                "gpos",
+            ],
         );
         assert!(edit(OWN, 0, login("bob", None)).is_err(), "no password");
         all.testing_snapshot = None;

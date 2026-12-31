@@ -443,16 +443,71 @@ pub fn delete_range_vms(ctx: &Ctx) -> Answer {
         return Err(fail(StatusCode::FORBIDDEN, message));
     }
     let proxmox = proxmox::client_for_user(ctx)?;
+    let all = parse_bool(ctx.query("all"), "Invalid all parameter")?;
+    let kept = if all {
+        Vec::new()
+    } else {
+        kept_vms(app, &proxmox, &range)?
+    };
+    if !kept.is_empty() && range.testing_enabled() {
+        return Err(conflict(format!(
+            "The range is in testing mode and has VMs to keep: {}. Stop testing first, or use --all to delete them too",
+            kept.join(", ")
+        )));
+    }
     // A running deploy would make new VMs while the old ones are deleted
     stop_deploy(app, &range).map_err(failed("failed to stop the running deploy"))?;
     set_state(app, &range, DESTROYING)?;
-    destroy_vms_and_finish(app, &proxmox, &range)?;
-    ok("Range VMs Destroyed")
+    destroy_vms_and_finish(app, &proxmox, &range, &kept)?;
+    if kept.is_empty() {
+        return ok("Range VMs Destroyed");
+    }
+    ok(format!("Range VMs Destroyed. Kept: {}", kept.join(", ")))
 }
 
-/// Deletes the VMs of a range that has the state DESTROYING already, and writes how it went into the state.
-pub fn destroy_vms_and_finish(app: &App, proxmox: &Proxmox, range: &Range) -> Result<(), ApiError> {
-    let work = AssertUnwindSafe(|| destroy_vms(proxmox, range));
+/// The VMs with `keep: true` that exist, and the router, without which they have no network.
+fn kept_vms(app: &App, proxmox: &Proxmox, range: &Range) -> Result<Vec<String>, ApiError> {
+    let id = range.range_id();
+    if !range_config::path(app, id).exists() {
+        return Ok(Vec::new());
+    }
+    let config = range_config::RangeConfig::of(app, id).map_err(|e| {
+        conflict(format!(
+            "Cannot read which VMs to keep: {e:#}. Correct the range config, or use --all to delete all VMs"
+        ))
+    })?;
+    let wanted: Vec<_> = config
+        .lanista
+        .iter()
+        .filter(|vm| vm.keep)
+        .map(|vm| range_config::insert_range_id(&vm.vm_name, id))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vms =
+        proxmox::read_vms_for_pool(proxmox, id).map_err(failed("failed to get VMs for range"))?;
+    let mut kept: Vec<_> = vms
+        .iter()
+        .map(|vm| vm.name.clone())
+        .filter(|name| wanted.contains(name))
+        .collect();
+    let router = range_config::router_vm_name(app, range)?;
+    if !kept.is_empty() && vms.iter().any(|vm| vm.name == router) && !kept.contains(&router) {
+        kept.push(router);
+    }
+    Ok(kept)
+}
+
+/// Deletes the VMs of a range that has the state DESTROYING already, except for those in `kept`, and writes how it went
+/// into the state.
+pub fn destroy_vms_and_finish(
+    app: &App,
+    proxmox: &Proxmox,
+    range: &Range,
+    kept: &[String],
+) -> Result<(), ApiError> {
+    let work = AssertUnwindSafe(|| destroy_vms(proxmox, range, kept));
     let done = catch_unwind(work).unwrap_or_else(|_| {
         Err(fail(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -475,9 +530,10 @@ pub fn destroy_vms_and_finish(app: &App, proxmox: &Proxmox, range: &Range) -> Re
     Ok(())
 }
 
-fn destroy_vms(proxmox: &Proxmox, range: &Range) -> Result<(), ApiError> {
-    let vms = proxmox::read_vms_for_pool(proxmox, range.range_id())
+fn destroy_vms(proxmox: &Proxmox, range: &Range, kept: &[String]) -> Result<(), ApiError> {
+    let mut vms = proxmox::read_vms_for_pool(proxmox, range.range_id())
         .map_err(failed("failed to get VMs for range"))?;
+    vms.retain(|vm| !kept.contains(&vm.name));
     let mut errors = Vec::new();
     for vm in &vms {
         if let Err(e) = vms::destroy(proxmox, vm.vmid) {
@@ -1091,7 +1147,10 @@ mod tests {
         handler: fn(&Ctx) -> Answer,
     ) -> Result<(), ApiError> {
         let user = User::find(&t.db, "userID", user).unwrap().unwrap();
-        let request = http::Request::new(axum::body::Body::empty());
+        let mut request = http::Request::new(axum::body::Body::empty());
+        if let Some((_, all)) = params.iter().find(|(name, _)| *name == "all") {
+            *request.uri_mut() = format!("/?all={all}").parse().unwrap();
+        }
         let mut ctx = Ctx::new(t.app.clone(), ([127, 0, 0, 1], 1).into(), request);
         for (name, value) in params {
             ctx.params.insert((*name).into(), (*value).into());
@@ -1293,6 +1352,59 @@ mod tests {
                 "DELETE /nodes/pve/qemu/102"
             ]
         );
+    }
+
+    #[test]
+    fn keeps_vms() {
+        let pve = pretend::start(|what, _| {
+            let vm = |id: i64, name: &str| json!({"type": "qemu", "vmid": id, "name": name, "node": "pve"});
+            let all = [
+                vm(101, "ALI-web"),
+                vm(102, "ALI-logs"),
+                vm(103, "ALI-router"),
+            ];
+            Ok(match what {
+                "GET /pools/?poolid=ALI&type=qemu" => json!([{"members": all}]),
+                "GET /cluster/resources?type=vm" => json!(all),
+                w if w.starts_with("GET /nodes") => json!({"status": "stopped"}),
+                w if w.starts_with("GET") => json!({}),
+                _ => json!("UPID:pve:0:0:0:x:101:u:"),
+            })
+        });
+        let t = pve.app("");
+        t.user("AD", 3, true);
+        let mut range = t.range("ALI", 2);
+        fs::create_dir_all(t.path("ranges/ALI")).unwrap();
+        let config = |text: &str| fs::write(t.path("ranges/ALI/range-config.yml"), text).unwrap();
+        let call = |all: &str| {
+            let done = direct(
+                &t,
+                "AD",
+                &[("rangeID", "ALI"), ("all", all)],
+                delete_range_vms,
+            );
+            (done.map(|_| ()).map_err(|e| e.message), pve.changes())
+        };
+        // Without a VM to keep that exists, the router goes too
+        config("lanista: [{vm_name: '{{ range_id }}-web'}, {vm_name: gone, keep: true}]");
+        assert_eq!(call("").1.len(), 3);
+
+        config(
+            "router: {vm_name: '{{ range_id }}-router'}\n\
+             lanista: [{vm_name: '{{ range_id }}-web'}, {vm_name: '{{ range_id }}-logs', keep: true}]",
+        );
+        let before = pve.changes().len();
+        assert_eq!(call("").1[before..], ["DELETE /nodes/pve/qemu/101"]);
+        range.set("testingEnabled", true);
+        t.db.save(&mut range).unwrap();
+        let (error, changes) = call("");
+        assert!(error.unwrap_err().contains("ALI-logs, ALI-router"));
+        assert_eq!(changes.len(), before + 1);
+
+        // Nobody knows which to keep: delete none
+        config("lanista: [");
+        assert!(call("").0.unwrap_err().starts_with("Cannot read"));
+        assert_eq!(call("true").1.len(), before + 4);
     }
 
     #[test]

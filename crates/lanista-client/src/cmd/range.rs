@@ -124,10 +124,10 @@ pub fn register(root: &mut Command) {
     );
     range.add(
         Command::new("rm", "Destroy all VMs in your range (keeps range)")
-            .long("Destroy all VMs in your range but keep the range object in the database. Use this to start fresh with your range configuration.")
+            .long("Destroy all VMs in your range but keep the range object in the database. Use this to start fresh with your range configuration.\nVMs with `keep: true` in the config stay, and then the router too.")
             .aliases(&["rm-vms", "destroy"])
             .args(Args::None)
-            .flag(no_prompt())
+            .flags([no_prompt(), Flag::bool("all", "also destroy the VMs that the config says to keep")])
             .run(destroy_vms),
     );
     range.add(
@@ -665,16 +665,22 @@ fn delete(ctx: &mut Ctx, m: &Matches) -> Result<()> {
 
 fn destroy_vms(ctx: &mut Ctx, m: &Matches) -> Result<()> {
     let range = target_range(ctx, "destroy")?;
+    let kept = if m.bool("all") {
+        "\nAlso those with `keep: true` in the config."
+    } else {
+        "\nVMs with `keep: true` in the config stay."
+    };
     if !m.bool("no-prompt") {
         confirm(&format!(
-            "\n!!! This will destroy all VMs for the range: {range} !!!\n\
+            "\n!!! This will destroy all VMs for the range: {range} !!!{kept}\n\
              The range object will be kept in the database.\n\nDo you want to continue? (y/N): "
         ))?;
     }
-    print_result(
-        &ctx.client()?
-            .delete(&ctx.path(&format!("/range/{}/vms", escape(&range))))?,
-    )
+    let mut path = ctx.path(&format!("/range/{}/vms", escape(&range)));
+    if m.bool("all") {
+        path = with_param(&path, "all", "true");
+    }
+    print_result(&ctx.client()?.delete(&path)?)
 }
 
 fn inventory(ctx: &mut Ctx, m: &Matches) -> Result<()> {

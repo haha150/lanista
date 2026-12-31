@@ -285,7 +285,7 @@ fn expire(app: &App, range: &Range) -> anyhow::Result<()> {
         "the end date of range {id} is reached: deleting {}",
         vms.join(", ")
     );
-    ranges::destroy_vms_and_finish(app, &proxmox, range)
+    ranges::destroy_vms_and_finish(app, &proxmox, range, &[])
         .map_err(|e| anyhow::anyhow!("{}", e.message))?;
     clear(app, range)?;
     let details = format!("the end date was reached; {}", vms.join(", "));

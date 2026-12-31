@@ -480,9 +480,9 @@ export class LanistaClient {
     return this.request('DELETE', `/vm/${vmid}`, { scoped: true });
   }
 
-  /** Deletes every VM and keeps the range and its config. */
-  destroyRangeVMs(rangeID: string): Promise<ResultMessage> {
-    return this.request('DELETE', `/range/${encodeURIComponent(rangeID)}/vms`, { query: { rangeID } });
+  /** Deletes the VMs and keeps the range and its config. all: also the VMs to keep. */
+  destroyRangeVMs(rangeID: string, all = false): Promise<ResultMessage> {
+    return this.request('DELETE', `/range/${encodeURIComponent(rangeID)}/vms`, { query: all ? { rangeID, all } : { rangeID } });
   }
 
   /** Deletes the range with its config, and its VMs. */

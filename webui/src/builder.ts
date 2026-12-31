@@ -34,6 +34,8 @@ export interface BuilderVM {
   dnsNames: string[];
   /** What testing mode does with it. */
   testing: TestingMode;
+  /** Deleting the VMs of the range leaves it. */
+  keep: boolean;
 }
 
 export interface TestingMode {
@@ -133,6 +135,7 @@ export function readRange(text: string): BuilderRange {
         sysprep: v.windows?.sysprep === true,
         dnsNames: strings(v.dns_rewrites),
         testing: { snapshot: v.testing?.snapshot !== false, blockInternet: v.testing?.block_internet !== false },
+        keep: v.keep === true,
       };
     }),
     betweenNetworks: js.network?.inter_vlan_default ?? 'ACCEPT',
@@ -265,6 +268,7 @@ export interface VMChange {
   sysprep?: boolean;
   dnsNames?: string[];
   testing?: TestingMode;
+  keep?: boolean;
 }
 
 export function changeVM(text: string, index: number, c: VMChange): string {
@@ -304,6 +308,8 @@ export function changeVM(text: string, index: number, c: VMChange): string {
   if (c.dnsNames?.length) vm.set('dns_rewrites', doc.createNode(c.dnsNames));
   else if (c.dnsNames) vm.delete('dns_rewrites');
   if (c.testing) setTesting(doc, vm, c.testing);
+  if (c.keep) vm.set('keep', true);
+  else if (c.keep === false) vm.delete('keep');
   return print(doc);
 }
 

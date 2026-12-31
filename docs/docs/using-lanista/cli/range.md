@@ -200,6 +200,7 @@ lanista range config add-vm pc01 -t win11-25h2-x64-pro --domain corp.lab --offic
 | `--domain-role <text>` | Windows: primary-dc, alt-dc or member (default member) |
 | `--force` | change the config even while testing mode is on |
 | `--ip <number>` | the last number of the IP address, 1 to 253 (default: a free one) |
+| `--keep` | leave the VM when `lanista range rm` deletes the others |
 | `--node <text>` | in a cluster: the node for a new VM (default: the one with the most free resources). "" removes it |
 | `--office <number>` | Windows: Microsoft Office 2013, 2016, 2019 or 2021 |
 | `--packages <a,b,…>` | programs to install, separated by commas (Windows: Chocolatey names) |
@@ -268,6 +269,7 @@ lanista range config edit-vm web01 --roles geerlingguy.docker --role-var docker_
 | `--domain-role <text>` | Windows: primary-dc, alt-dc or member (default member) |
 | `--force` | change the config even while testing mode is on |
 | `--ip <number>` | the last number of the IP address, 1 to 253 (default: a free one) |
+| `--keep` | leave the VM when `lanista range rm` deletes the others |
 | `--name <text>` | a new name |
 | `--node <text>` | in a cluster: the node for a new VM (default: the one with the most free resources). "" removes it |
 | `--office <number>` | Windows: Microsoft Office 2013, 2016, 2019 or 2021 |
@@ -968,7 +970,7 @@ See also: [Share a range](../sharing.md)
 
 ## `lanista range rm`
 
-Destroy all VMs in your range but keep the range object in the database. Use this to start fresh with your range configuration.
+Destroy all VMs in your range but keep the range object in the database. Use this to start fresh with your range configuration. VMs with `keep: true` in the config stay, and then the router too.
 
 ```text
 lanista range rm [flags]
@@ -979,12 +981,15 @@ lanista range rm [flags]
 ```bash
 # Deletes the VMs; the range and its config stay
 lanista range rm -r LAB1
+# Also those with `keep: true` in the config
+lanista range rm -r LAB1 --all
 ```
 
 **Options**
 
 | Option | Meaning |
 | --- | --- |
+| `--all` | also destroy the VMs that the config says to keep |
 | `--no-prompt` | skip the confirmation prompt |
 
 Also: `rm-vms`, `destroy`

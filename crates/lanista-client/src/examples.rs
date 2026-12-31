@@ -441,6 +441,8 @@ const TEXT: &str = r#"
 = range rm
   # Deletes the VMs; the range and its config stay
   lanista range rm -r LAB1
+  # Also those with `keep: true` in the config
+  lanista range rm -r LAB1 --all
 
 = range rm-range
   # Deletes the range itself, and with --force also its VMs

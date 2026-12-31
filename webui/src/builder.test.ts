@@ -166,14 +166,14 @@ describe('role settings', () => {
 
 describe('more settings of a VM', () => {
   it('writes them, and removes them when they are off', () => {
-    const on = { autologonUser: 'bob', autologonPassword: '123', additionalTools: true, sysprep: true, dnsNames: ['a.lab', '*.b.lab'], testing: { snapshot: false, blockInternet: true } };
+    const on = { autologonUser: 'bob', autologonPassword: '123', additionalTools: true, sysprep: true, dnsNames: ['a.lab', '*.b.lab'], testing: { snapshot: false, blockInternet: true }, keep: true };
     let text = changeVM(OWN, 0, on);
     expect(readRange(text).vms[0]).toMatchObject(on);
     expect(text).toContain('testing:\n      snapshot: false\n      block_internet: true');
     expect(text).toMatch(/gpos: \[ ?disable_defender/);
     expect(findProblems(readRange(text), 'JD', [SRV, DEB])).toEqual([]);
-    text = changeVM(text, 0, { autologonUser: '', autologonPassword: '', additionalTools: false, sysprep: false, dnsNames: [], testing: { snapshot: true, blockInternet: true } });
-    for (const gone of ['autologon', 'additional', 'dns_rewrites', 'testing']) expect(text).not.toContain(gone);
+    text = changeVM(text, 0, { autologonUser: '', autologonPassword: '', additionalTools: false, sysprep: false, dnsNames: [], testing: { snapshot: true, blockInternet: true }, keep: false });
+    for (const gone of ['keep: ', 'autologon', 'additional', 'dns_rewrites', 'testing']) expect(text).not.toContain(gone);
     expect(text).toContain('sysprep: false');
   });
   it('finds mistakes', () => {

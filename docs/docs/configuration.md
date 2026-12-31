@@ -59,6 +59,7 @@ lanista:
     dns_rewrites:           # Any values in this array will be added to DNS for the range and return an A record for this VM's IP
       - example.com         # rewrites responses for this domain name only
       - '*.example.com'     # rewrites responses for all example.com subdomains but *not* example.com
+    keep: false             # Set this to true to leave this VM, and the router, when you delete the VMs of the range with `lanista range rm`. See "Keep a VM" in Manage VMs. Default: false
     unmanaged: false        # Set this to true for VMs that cannot report an IP to ansible via proxmox (no qemu-guest-agent, i.e. EDR appliances). You will have to manually configure this VM to have the IP defined in the config. Default: false
     primary_dns_server: 1.1.1.1   # Set a primary DNS server to be set for this VM. Defaults to 10.range_number1.vlan.254 (the router) when not set
     secondary_dns_server: 8.8.8.8 # Set a secondary DNS server for this VM

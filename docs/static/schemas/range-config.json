@@ -421,6 +421,11 @@
                     "type": "boolean",
                     "description": "Set this to true for VMs that cannot report an IP to ansible via proxmox (no qemu-guest-agent, i.e. EDR appliances)"
                 },
+                "keep": {
+                    "type": "boolean",
+                    "description": "Leave this VM, and the router, when the VMs of the range are deleted with `lanista range rm`. With `--all` it is deleted too, and so it is at the end date of the range. Default: false",
+                    "default": false
+                },
                 "roles": {
                     "$ref": "#/definitions/Roles"
                 },

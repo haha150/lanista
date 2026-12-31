@@ -36,6 +36,27 @@ lanista range rm-range -r old-lab --force # the range, its config and its VMs
 
 Each asks first; `--no-prompt` skips that in scripts.
 
+### Keep a VM
+
+Some VMs take work by hand, such as one that collects logs, while you make the others again for every exercise. Set `keep` for such a VM in the
+[range config](../configuration.md), with `lanista range config edit-vm logs --keep`, or in the web UI's Builder under **More settings**:
+
+```yaml
+lanista:
+  - vm_name: "{{ range_id }}-logs"
+    keep: true
+```
+
+```bash
+lanista range rm                          # leaves that VM and the router, without which it has no network
+lanista range rm --all                    # deletes them too
+```
+
+- The next deploy makes the missing VMs again. It also runs on the VM that stayed, with its roles, and can change back what you set by hand.
+- Don't keep a VM of a Windows domain without its domain controller: the new domain does not know it.
+- In testing mode, stop testing first. That sets the VM back to its snapshot, unless `testing.snapshot` is off for it.
+- The [end date](../administration/schedule-and-end-date.md) of a range, `lanista vm destroy` and deleting the range or its user do not leave the VM.
+
 ## In Proxmox
 
 Lanista leaves the rest to Proxmox, at `https://<server IP>:8006` with the login that `lanista user creds get` shows: backups, moving VMs between
