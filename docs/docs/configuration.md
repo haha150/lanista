@@ -198,6 +198,7 @@ defaults:
   timezone: America/New_York               # The timezone for all VMs, use the TZ identifier format from https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
   enable_dynamic_wallpaper: true           # Enable dynamic wallpaper (red/green) for all Windows VMs in the range
   target_node: pve1                        # The proxmox node to deploy the range to (cluster mode only) if a vm object does not have it's own target_node value. Leave empty for Lanista to decide the node for each VM based on resource utilization
+  # ansible_version: "2.18"                # Set up this range with the older Ansible: for roles that don't work with the newer one, and for Linux with a Python older than 3.9
   use_cert_auth: false                    # SSH keys on Linux, macOS, and Windows, including DCs; see below before enabling
   cert_auth_create_accounts: false        # Opt in to creating or enabling the selected SSH provisioning accounts
 

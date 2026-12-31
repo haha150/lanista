@@ -102,6 +102,25 @@ lanista:
 
 You can define any variables that will be passed to the role with `role_vars` as seen above. Note that all variable in `role_vars` will be passed to all roles.
 
+## Ansible versions
+
+Lanista runs roles with Ansible 2.22 when the server has Debian 13, and with Ansible 2.18 when it has Debian 12. Both are installed on Debian 13.
+
+Most older roles work with both. If one fails with 2.22, choose the older version for that range and deploy again:
+
+```yaml title="range-config.yml"
+defaults:
+  ansible_version: "2.18"
+```
+
+These are signs of a role that is too old for 2.22:
+
+- A task fails because a text is used where a list or a dictionary has to be, for example `Invalid data passed to 'loop'`.
+- A task fails because a condition is put together from templates, for example `that: "{{ a }} {{ operator }} {{ b }}"`.
+- The VM has a Python older than 3.9.
+
+Templates are built with the newer version.
+
 ## Ansible Collections
 
 Ansible collections bundle modules, roles, and plugins under a namespaced name (`namespace.name`). Like roles, collections install per-user by default, and any collection on [Ansible Galaxy](https://galaxy.ansible.com/ui/standalone/collections/) works with Lanista. Admins can install a collection instance-wide for all users with `--global`.

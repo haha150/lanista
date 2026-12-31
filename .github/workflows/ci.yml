@@ -70,11 +70,15 @@ jobs:
       - run: make test-webui
 
   ansible:
-    name: L2 ansible
+    name: L2 ansible ${{ matrix.version }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["2.22", "2.18"]
     steps:
       - uses: actions/checkout@v7
-      - run: make test-ansible
+      - run: make test-ansible ANSIBLE=${{ matrix.version }}
 
   guacamole:
     name: L2 guacamole

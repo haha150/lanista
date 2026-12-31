@@ -410,7 +410,7 @@ router:
 | 7 | New version notice and `lanista-server --upgrade` | ✅ | Admins see a newer release in the web UI and `lanista version` (`check_for_updates`). `--upgrade` checks, saves version and database, installs, and goes back when the new version does not answer. **Lab 2026-12-22 (Debian 13):** good, broken and tampered releases, a lost connection, and running from cron's environment. |
 | — | KMS / licensing | ❌ | Out of scope (decision D3). |
 | 9 | Own copies of what we depend on | ✅ | `haha150/packer-plugin-proxmox` (MPL-2.0, with release files) and its library `haha150/proxmox-api-go` (MIT). No build or install step uses an upstream address any more; the community source is only used when someone adds it. |
-| 9 | Dependencies up to date | ✅ | Web UI, CI actions, collections. Held back on purpose: Packer 1.9.5 (later versions are not open source), ansible-core 2.18 (2.19 rejects much of what older roles do, such as those of GOAD; Debian 12 has no Python for 2.20), the collections that need a newer one, and the `lae.proxmox` role (1.10.1 breaks installs on Proxmox 8). |
+| 9 | Dependencies up to date | ✅ | Web UI, CI actions, collections. Held back on purpose: Packer 1.9.5 (later versions are not open source), ansible-core 2.22 on Debian 13, next to 2.18, which a range can choose for older roles and Debian 12 always uses (no Python for 2.20); 2.23 will drop the setting that lets conditions of older roles work, the collections that need a newer one, and the `lae.proxmox` role (1.10.1 breaks installs on Proxmox 8). |
 | 9 | Less inherited code | 🟨 | Section 10. |
 | — | macOS | ⏸ | Paused, not a priority (section 1). |
 

@@ -2,7 +2,7 @@
 """The Ansible collections and roles of lanista-server/ansible/requirements.yml.
 
 addons.py build   get them from Git and write lanista-server/ansible/addons, which lanista-server contains
-addons.py check   is there a newer version for our ansible-core? Then it prints it and ends with 1
+addons.py check   is there a newer version for both of our ansible-core versions? Then it prints it and ends with 1
 """
 import gzip
 import io
@@ -121,23 +121,23 @@ def supports(addon, commit, core):
     return core in SpecifierSet(yaml.safe_load(text).get("requires_ansible", ""))
 
 
-def newer(kind, addon, core):
+def newer(kind, addon, cores):
     current = Version(str(addon["version"]))
     for version, tag, commit in versions(addon["git"]):
         if version <= current:
             return None
-        if kind == "roles" or supports(addon, commit, core):
+        if kind == "roles" or all(supports(addon, commit, core) for core in cores):
             return tag, commit
     return None
 
 
 def check(wanted):
     code = (ANSIBLE.parent.parent / "crates/lanista-server/src/dependency_updates.rs").read_text()
-    core = Version(re.search(r'MIN_ANSIBLE_CORE: &str = "([^"]+)"', code)[1])
+    cores = [Version(v) for v in re.findall(r'ANSIBLE_CORE: &str = "([^"]+)"', code)]
     found = False
     for kind in ("collections", "roles"):
         for addon in wanted[kind]:
-            result = newer(kind, addon, core)
+            result = newer(kind, addon, cores)
             if result is None:
                 print(f"ok     {addon['name']} {addon['version']}")
             elif "stay" in addon:

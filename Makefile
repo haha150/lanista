@@ -273,8 +273,8 @@ test-guacamole: ## L2: test the Guacamole sync with a real Guacamole (needs dock
 	test/guacamole/run.sh
 
 .PHONY: test-ansible
-test-ansible: ## L2: run Lanista Ansible task tests in Debian containers (needs docker)
-	bash test/ansible/run.sh $(ROLE)
+test-ansible: ## L2: run Lanista Ansible task tests in Debian containers (needs docker; ANSIBLE=2.18 for the older version)
+	ANSIBLE=$(ANSIBLE) bash test/ansible/run.sh $(ROLE)
 
 .PHONY: test
 test: lint test-unit test-install-script test-docs test-ansible test-git test-guacamole ## L0-L2: everything that needs no lab

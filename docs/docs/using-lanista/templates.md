@@ -82,7 +82,8 @@ local:~$ lanista templates logs -f
 ...
 ```
 
-Lanista sets up VMs with Ansible 2.18, which needs Python 3.8 or newer on Linux and is made for PowerShell 5.1 on Windows.
+Lanista sets up VMs with Ansible 2.22, which needs Python 3.9 or newer on Linux and PowerShell 5.1 on Windows.
+For Python 3.8, choose [Ansible 2.18](roles.md#ansible-versions) for the range. A server with Debian 12 always uses 2.18.
 If you make a template of an older Linux yourself, add a newer Python to it, as the community templates for Debian 10 and
 Rocky 8 do, or deploy it as an [`unmanaged`](../configuration.md) VM.
 

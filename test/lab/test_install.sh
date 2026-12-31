@@ -64,6 +64,9 @@ check "server reports a Lanista build"   '/opt/lanista/lanista-server --version'
 check "services did not crash on the way"  '! journalctl -u lanista -u lanista-admin -o cat | grep -q "^panic"'
 # shellcheck disable=SC2016
 check "the server can save blueprints and sources" 'for d in blueprints sources; do test "$(stat -c %U /opt/lanista/$d)" = lanista || exit 1; done'
+check "Packer is the last open source version" 'packer version | grep -qF v1.9.5'
+# shellcheck disable=SC2016
+check "Debian 13 has the newer Ansible next to 2.18" 'ansible --version | grep -qF "core 2.18" && { grep -q "^12" /etc/debian_version || { test -s /usr/local/lib/lanista/ansible/ready && su lanista -s /bin/sh -c "/usr/local/lib/lanista/ansible/bin/ansible --version" | grep -qF "core $(cat /usr/local/lib/lanista/ansible/ready)"; }; }'
 check "Proxmox kernel is running"        'uname -r | grep -q pve'
 check "NAT bridge exists"                'ip link show lanista || ip link show vmbr1000'
 # shellcheck disable=SC2016

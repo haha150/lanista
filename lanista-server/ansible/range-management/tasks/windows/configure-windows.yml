@@ -60,7 +60,7 @@
 
 - name: Debug secondary DNS server
   ansible.builtin.debug:
-    var: secondary_dns_server
+    msg: "secondary_dns_server: {{ secondary_dns_server | default('none', true) }}"
 
 # We only set the DNS server is not domain joined as things like GOAD set up domains outside of Lanista
 - name: Set DNS if not domain joined

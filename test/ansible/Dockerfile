@@ -7,6 +7,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/ansible && /opt/ansible/bin/pip install -q ansible-core==2.18.20 \
     && ln -s /opt/ansible/bin/ansible* /usr/local/bin/ \
+    && python3 -m venv /usr/local/lib/lanista/ansible \
+    && /usr/local/lib/lanista/ansible/bin/pip install -q ansible-core==2.22.1 \
     && { update-alternatives --set iptables /usr/sbin/iptables-legacy || true; }
 # From Galaxy, or from GitHub when Galaxy does not answer
 RUN cd /usr/share && mkdir -p ansible/collections \

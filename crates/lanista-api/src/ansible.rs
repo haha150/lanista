@@ -133,6 +133,7 @@ pub fn run_playbook(caller: &Caller, playbook: Playbook) -> Result<String, Ansib
     let mut command = playbook_command(
         app,
         &Arguments {
+            old_ansible: wants_old_ansible(&defaults),
             vars: &vars,
             files: &files,
             inventory: if is_root {
@@ -304,6 +305,7 @@ fn run_user_management(
         from_file(private.path()),
     ];
     let arguments = Arguments {
+        old_ansible: false,
         vars: &Map::new(),
         files: &files,
         inventory: "127.0.0.1".into(),
@@ -324,8 +326,9 @@ pub fn run_on_new_config(caller: &Caller, playbook: &Path) -> Result<String, Ans
     let app = &caller.app;
     let range = caller.range()?;
     let config = app.path(format!("ranges/{}/.tmp-range-config.yml", range.range_id()));
-    let (files, _) = config_vars(app, Some(&config));
+    let (files, defaults) = config_vars(app, Some(&config));
     let arguments = Arguments {
+        old_ansible: wants_old_ansible(&defaults),
         vars: &range_vars(caller, range),
         files: &files,
         inventory: "127.0.0.1".into(),
@@ -359,6 +362,8 @@ fn range_vars(caller: &Caller, range: &Range) -> Map<String, Value> {
 }
 
 struct Arguments<'a> {
+    /// `defaults.ansible_version` of the range.
+    old_ansible: bool,
     vars: &'a Map<String, Value>,
     /// `@file` or JSON. Later ones count more than earlier ones and `vars`.
     files: &'a [String],
@@ -374,6 +379,9 @@ fn playbook_command(app: &App, arguments: &Arguments<'_>) -> Command {
         Ok(binary) if !binary.is_empty() => other_ansible(app, &binary),
         _ => app.command("ansible-playbook"),
     };
+    if arguments.old_ansible {
+        lanista_core::ansible::use_from_system(&mut command);
+    }
     if !arguments.vars.is_empty() {
         command
             .arg("--extra-vars")
@@ -654,6 +662,15 @@ pub fn merged_defaults(server_config: &Path, range_config: &Path) -> Map<String,
     merged
 }
 
+/// `defaults.ansible_version: "2.18"`, also without the quotes.
+fn wants_old_ansible(defaults: &Map<String, Value>) -> bool {
+    match defaults.get("ansible_version") {
+        Some(Value::String(version)) => version == "2.18",
+        Some(Value::Number(version)) => version.as_f64() == Some(2.18),
+        _ => false,
+    }
+}
+
 pub fn cert_auth_enabled(defaults: &Map<String, Value>) -> anyhow::Result<bool> {
     match defaults.get("use_cert_auth") {
         None => Ok(false),
@@ -887,6 +904,7 @@ mod tests {
         let t = testing::app("");
         let vars = json!({"a": {"b": [1]}});
         let mut arguments_of = Arguments {
+            old_ansible: false,
             vars: vars.as_object().unwrap(),
             files: &["@/x.yml".into()],
             inventory: "127.0.0.1".into(),
@@ -913,6 +931,23 @@ mod tests {
                 "/p.yml"
             ]
         );
+    }
+
+    #[test]
+    fn a_range_can_use_the_old_ansible() {
+        for (config, old) in [
+            ("{ansible_version: '2.18'}", true),
+            ("{ansible_version: 2.18}", true),
+            ("{timezone: UTC}", false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("range-config.yml");
+            std::fs::write(&file, format!("defaults: {config}")).unwrap();
+            let server = dir.path().join("server-config.yml");
+            std::fs::write(&server, "defaults: {}").unwrap();
+            let defaults = merged_defaults(&server, &file);
+            assert_eq!(wants_old_ansible(&defaults), old, "{config}");
+        }
     }
 
     #[test]

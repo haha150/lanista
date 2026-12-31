@@ -7,7 +7,7 @@ Everything runs through `make`. The levels below follow `PLAN.md` §4.
 | L0 | `make lint` | Rust (rustup), Python 3, internet on first run | rustfmt/clippy, licenses of the libraries, shellcheck, yamllint, Ansible syntax checks of the range playbooks, range configs against the JSON schema, `packer fmt`/`validate` + Autounattend rendering for every template in `templates/` |
 | L1 | `make test-unit`, `make test-webui` | Rust, Node or Docker | Unit tests of every Rust crate, the helpers of the lab tests among them, and of the web UI |
 | L1 | `make test-install-script`, `make test-docs` | Rust, Python 3 | `install.sh` against a fake release server; every `lanista` command in the docs exists |
-| L2 | `make test-ansible [ROLE=suite]` | Docker | Ansible tasks in a privileged Debian container: converge, **idempotence**, verify, cleanup |
+| L2 | `make test-ansible [ROLE=suite]` | Docker | Ansible tasks in a privileged Debian container: converge, **idempotence**, verify, cleanup. `ANSIBLE=2.18` uses the older version |
 | L2 | `make test-guacamole` | Docker | The sync with a real Guacamole: permissions, live and shared sessions |
 | L3 | `make test-api` | A server | Access, quotas, exercises, blueprints and exit codes through the real CLI. No VMs |
 | L4 | `make test-e2e [FEATURE=...] [PARALLEL=3]` | A server | Deploys small Linux ranges and checks the behaviour **from inside the VMs** |

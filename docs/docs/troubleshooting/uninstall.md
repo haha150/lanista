@@ -21,7 +21,7 @@ pveum group delete lanista_users
 pveum group delete lanista_admins
 pvesh delete /pools/SHARED
 pvesh delete /pools/ADMIN # if created
-rm -rf /opt/lanista
+rm -rf /opt/lanista /usr/local/lib/lanista
 rm -f /usr/local/bin/lanista-server
 # The WireGuard server of Lanista
 systemctl disable --now wg-quick@wg0

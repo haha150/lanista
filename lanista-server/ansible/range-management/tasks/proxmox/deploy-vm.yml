@@ -265,7 +265,7 @@
 
 - name: Show last_deployed_ip
   ansible.builtin.debug:
-    var: last_deployed_ip
+    msg: "last_deployed_ip: {{ last_deployed_ip | default('none') }}"
 
 - name: Wait for the host's control interface (WinRM via HTTPS) to come up
   ansible.builtin.wait_for:

@@ -22,6 +22,10 @@ const MIN_PACKER_ANSIBLE_PLUGIN: &str = "1.1.3";
 pub const MIN_ANSIBLE_CORE: &str = "2.18.20";
 /// The release for ansible-core 2.18.
 pub const ANSIBLE_PYPI: &str = "11.13.0";
+/// For Debian 13, in a folder of its own, see `lanista_core::ansible`. The last one where conditions of older roles work.
+const NEWER_ANSIBLE_CORE: &str = "2.22.1";
+/// The release for it.
+const NEWER_ANSIBLE_PYPI: &str = "15.1.0";
 // The Ansible roles and collections and their versions are in lanista-server/ansible/requirements.yml
 
 /// Updates Ansible and Packer when they are older than what we need.
@@ -267,6 +271,51 @@ pub fn install_ansible() -> Result<()> {
     log!("  Printing ansible version...");
     log!("{}", must_run("ansible --version")?);
     Ok(())
+}
+
+/// Installs the newer Ansible next to the one of the system. When that does not work, Lanista goes on with the old one.
+pub fn install_newer_ansible() {
+    let folder = Path::new(lanista_core::ansible::FOLDER);
+    let ready = folder.join(lanista_core::ansible::READY);
+    if fs::read_to_string(&ready).is_ok_and(|version| version.trim() == NEWER_ANSIBLE_CORE) {
+        log!(
+            "Ansible {NEWER_ANSIBLE_CORE} is installed in {}",
+            folder.display()
+        );
+        return;
+    }
+    const PYTHON: &str = "import sys; sys.exit(sys.version_info < (3, 13))";
+    if !process::check(command("python3").args(["-c", PYTHON])).is_ok() {
+        log!("Python is too old for Ansible {NEWER_ANSIBLE_CORE}: Lanista uses {MIN_ANSIBLE_CORE}");
+        return;
+    }
+    log!(
+        "Installing Ansible {NEWER_ANSIBLE_CORE} in {}",
+        folder.display()
+    );
+    let install = || {
+        file::remove(folder)?;
+        must_run(&newer_ansible(folder))?;
+        file::write(&ready, NEWER_ANSIBLE_CORE, 0o644)
+    };
+    if let Err(err) = install() {
+        log!(
+            "Ansible {NEWER_ANSIBLE_CORE} was not installed, so Lanista uses {MIN_ANSIBLE_CORE}. The next update tries it again. {err:#}"
+        );
+    }
+}
+
+/// It sees the Python packages of the system, which the modules of Lanista need.
+fn newer_ansible(folder: &Path) -> String {
+    let folder = folder.display();
+    format!(
+        "set -e
+umask 022
+python3 -m venv --without-pip --system-site-packages {folder}
+python3 -m pip --python {folder}/bin/python install --no-cache-dir ansible=={NEWER_ANSIBLE_PYPI} ansible-core=={NEWER_ANSIBLE_CORE}
+{folder}/bin/ansible --version | grep -F 'core {NEWER_ANSIBLE_CORE}]'
+"
+    )
 }
 
 /// Installs the roles and collections that the installation itself needs, once.

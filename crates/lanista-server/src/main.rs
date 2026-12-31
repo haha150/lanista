@@ -156,6 +156,7 @@ fn install(options: &Options, dir: &Path, interactive: bool) -> Result<()> {
     }
     use_web_proxy(&Path::new(INSTALL_PATH).join("config.yml"))?;
     dependency_updates::install_ansible()?;
+    dependency_updates::install_newer_ansible();
     dependency_updates::install_requirements(Path::new(INSTALL_PATH))?;
     // It also starts the services, which make the first user
     install::run_playbook(existing_proxmox)

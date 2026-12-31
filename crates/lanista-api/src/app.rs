@@ -117,6 +117,12 @@ impl App {
             _ => Command::new(program),
         };
         command.envs(lanista_core::web_proxy::environment());
+        // Also for Packer, which starts Ansible
+        if self.programs.is_none()
+            && let Some(ansible) = lanista_core::ansible::newer()
+        {
+            lanista_core::ansible::use_from(&mut command, &ansible);
+        }
         command
     }
 

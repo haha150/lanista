@@ -3,7 +3,8 @@ ansible_connection: "{{ 'ssh' if defaults.use_cert_auth | default(false) else 'w
 # connection plugins for meta: reset_connection, so the integer port option
 # rejects the Jinja string. The WinRM (5986) and SSH (22) defaults match.
 lanista_windows_control_port: "{{ 22 if defaults.use_cert_auth | default(false) else 5986 }}"
-ansible_shell_type: powershell
+# Over WinRM, Ansible 2.22 only works with cmd and 2.18 only with powershell
+ansible_shell_type: "{{ 'cmd' if ansible_connection == 'winrm' and ansible_version.full is version('2.22', '>=') else 'powershell' }}"
 ansible_become_method: runas
 lanista_template_user: localuser
 lanista_template_password: password

@@ -53,6 +53,7 @@ Move the updated binary to a different location and run it with --update to comp
             return Ok(());
         }
         dependency_updates::update_programs()?;
+        dependency_updates::install_newer_ansible();
         dependency_updates::update_packer_plugins(root)?;
         dependency_updates::update_roles(root)
     };

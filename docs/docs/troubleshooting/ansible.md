@@ -12,6 +12,10 @@ But really, Lanista actions are [idempotent](https://en.wikipedia.org/wiki/Idemp
 
 Ansible errors can be parsed and made more readable with the `lanista range errors` command. It leaves out errors that the playbook dealt with, such as the lost connection when Windows resets itself: those are only in `lanista range logs`.
 
+## A role worked before, and fails since an update of Lanista
+
+Lanista 1.11 brought a newer Ansible, which is stricter. [Choose the older one](../using-lanista/roles.md#ansible-versions) for the range, and tell the author of the role.
+
 ## Ansible "Failed to create temporary directory" Error
 
 ```
