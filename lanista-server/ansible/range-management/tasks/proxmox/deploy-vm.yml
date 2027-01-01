@@ -38,6 +38,12 @@
     storage: "{{ proxmox_vm_storage_pool if (full_clone is defined and full_clone) else omit }}" # proxmox_vm_storage_pool comes from /opt/lanista/config.yml
     timeout: 500
   register: clone_vm
+  # Another deploy can take the free ID first. Then ask for a new one, after a random time so that they do not meet again
+  until: >-
+    clone_vm is succeeded
+    or clone_vm.msg | default('') is not search("VM \\d+( already exists|: config file already exists)|can't lock file")
+  retries: 15
+  delay: "{{ range(1, 8) | random }}"
   when: existing_vm_ids | length == 0
 
 # A fresh clone can reuse template account SIDs, but not its predecessor's state.

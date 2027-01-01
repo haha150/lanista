@@ -44,6 +44,14 @@ impl PveError {
         self.to_string().contains("got timeout")
     }
 
+    /// Somebody else has made a VM with this ID in the meantime.
+    pub fn is_id_taken(&self, id: i64) -> bool {
+        let text = self.to_string();
+        [" already exists", ": config file already exists"]
+            .iter()
+            .any(|end| text.contains(&format!("VM {id}{end}")))
+    }
+
     /// Proxmox did not reach the guest agent, so the VM did not get the question.
     pub fn is_agent_off(&self) -> bool {
         self.to_string().contains("guest agent is not running")
@@ -1001,10 +1009,20 @@ impl Vm {
 
     /// Clones the VM. `options` may have `name`, `pool`, `description`, `full`, `target`… Returns the new VM ID.
     pub fn clone_vm(&self, mut options: Value, max: Duration) -> PveResult<i64> {
-        let id = self.client()?.next_id()?;
-        options["newid"] = id.into();
-        self.run(Method::POST, "/clone", Some(options), max)?;
-        Ok(id)
+        let mut tries = 15;
+        loop {
+            let id = self.client()?.next_id()?;
+            options["newid"] = id.into();
+            tries -= 1;
+            match self.run(Method::POST, "/clone", Some(options.clone()), max) {
+                Ok(()) => return Ok(id),
+                // A deploy has taken the free ID first
+                Err(e) if tries > 0 && e.is_id_taken(id) => {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
 
     pub fn snapshots(&self) -> PveResult<Vec<Snapshot>> {
@@ -1203,6 +1221,40 @@ mod tests {
             thread.join().unwrap()[2]
                 .starts_with("POST /api2/json/nodes/pve/qemu/101/status/stop ")
         );
+    }
+
+    #[test]
+    fn a_clone_takes_another_id_when_it_must() {
+        let task = format!(r#"{{"data":"{UPID}"}}"#);
+        let ended = |status: &str| {
+            let body = format!(r#"{{"data":{{"status":"stopped","exitstatus":"{status}"}}}}"#);
+            answer("200 OK", &body)
+        };
+        let (url, thread) = server(vec![
+            answer("200 OK", r#"{"data":{"name":"a"}}"#),
+            answer("200 OK", r#"{"data":{}}"#),
+            answer("200 OK", r#"{"data":"100"}"#),
+            answer(
+                "500 unable to create VM 100: config file already exists",
+                "",
+            ),
+            answer("200 OK", r#"{"data":"101"}"#),
+            answer("200 OK", &task),
+            ended("VM 101 already exists on node 'pve'"),
+            answer("200 OK", r#"{"data":"102"}"#),
+            answer("200 OK", &task),
+            ended("OK"),
+            answer("200 OK", r#"{"data":"103"}"#),
+            answer("200 OK", &task),
+            ended("disk full"),
+        ]);
+        let p = Proxmox::with_token(&url, true, "t", "s");
+        let vm = p.vm("pve", 9).unwrap();
+        let clone = || vm.clone_vm(json!({"name": "b"}), Duration::from_secs(9));
+        assert_eq!(clone().unwrap(), 102);
+        assert!(clone().unwrap_err().to_string().contains("disk full"));
+        let requests = thread.join().unwrap();
+        assert!(requests[8].contains(r#""newid":102"#), "{}", requests[8]);
     }
 
     #[test]
