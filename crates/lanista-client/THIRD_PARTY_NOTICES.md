@@ -209,9 +209,9 @@ Written by `make notices`: do not edit.
 * [xattr 1.7.0](https://github.com/Stebalien/xattr): MIT OR Apache-2.0
 * [yoke 0.8.4](https://github.com/unicode-org/icu4x): Unicode-3.0
 * [yoke-derive 0.8.4](https://github.com/unicode-org/icu4x): Unicode-3.0
-* [zbus 6.11.1](https://github.com/z-galaxy/zbus/): MIT
-* [zbus_macros 6.11.1](https://github.com/z-galaxy/zbus/): MIT
-* [zbus_utils 6.2.2](https://github.com/z-galaxy/zbus/): MIT
+* [zbus 6.12.0](https://github.com/z-galaxy/zbus/): MIT
+* [zbus_macros 6.12.0](https://github.com/z-galaxy/zbus/): MIT
+* [zbus_utils 6.3.0](https://github.com/z-galaxy/zbus/): MIT
 * [zcheapstr 1.4.0](https://github.com/z-galaxy/zcheapstr/): MIT
 * [zerofrom 0.1.8](https://github.com/unicode-org/icu4x): Unicode-3.0
 * [zerofrom-derive 0.1.8](https://github.com/unicode-org/icu4x): Unicode-3.0
@@ -6859,7 +6859,7 @@ SOFTWARE.
     SOFTWARE
 ```
 
-## zbus 6.11.1, zbus_macros 6.11.1, zbus_utils 6.2.2
+## zbus 6.12.0, zbus_macros 6.12.0, zbus_utils 6.3.0
 
 ```text
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
